@@ -1,0 +1,279 @@
+// Settings: account & sync, my programs, training settings, toggles, data export/restore, admin link, coach card.
+import { icon, esc, n, en, toast, ago, unitWord, toDisp, fromDisp, download, cPrograms } from '../ui.js';
+import { nav, render, open, close, rerenderOverlays, confirm, go } from '../kit.js';
+import { L, isEn, lang } from '../i18n.js';
+import { langSwitch } from '../ui.js';
+import { UNIT_DEFAULTS, toCSV, decodePlan, fmtNum } from '../core.js';
+import { STARTER_PROGRAMS } from '../seed.js';
+import * as M from '../model.js';
+import * as db from '../db.js';
+import * as api from '../api.js';
+import * as sync from '../sync.js';
+import { logout } from '../app.js';
+import { restLabel, openPlateCalc } from './workout.js';
+import { openContact } from './help.js';
+
+// Spreadsheet export: weights in the user's unit, and text that Excel could run as a formula made safe.
+const safeCell = (t) => (typeof t === 'string' && /^[=+\-@\t\r]/.test(t) ? "'" + t : t);
+const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+function csvExport() {
+  const s = M.settings();
+  const exMap = Object.fromEntries(Object.entries(M.exMap()).map(([k, e]) => [k, { ...e, name_ar: safeCell(e.name_ar), name_en: safeCell(e.name_en) }]));
+  const ws = M.finished().map((w) => ({ ...w, name: safeCell(w.name), items: (w.items || []).map((it) => ({ ...it, logs: (it.logs || []).map((l) => ({ ...l, w: toDisp(l.w, s.unit) })) })) }));
+  return toCSV(ws, exMap, s.unit, toDisp(M.bw(), s.unit));
+}
+import { openShareSheet, openChangeProgram, parsePlanInput, importPlan, finishImport } from './programs.js';
+
+const CFG = window.IRONLOG_CONFIG || {};
+const RESTS = [30, 45, 60, 90, 120, 150, 180, 240, 300];
+const PLATE_SETS = { kg: [25, 20, 15, 10, 5, 2.5, 1.25, 0.5], lb: [45, 35, 25, 10, 5, 2.5] };
+const pasted = { v: '' };
+
+function syncLine() {
+  const st = sync.status();
+  const s = api.session();
+  if (api.DEMO || s?.demo) return L('نسخة تجربة · البيانات على الموبايل ده بس', 'Demo · data stays on this phone only');
+  if (s?.expired) return L('لازم تدخل تاني عشان المزامنة ترجع', 'Log in again to turn sync back on');
+  if (db.getMeta('profile')?.status === 'blocked') return L('الحساب موقوف · المزامنة واقفة', 'Account paused · sync is off');
+  if (st.pending) return st.online ? L(`فيه ${n(st.pending)} تغيير بيتبعت دلوقتي`, `Sending ${st.pending} change(s) now`) : L(`فيه ${n(st.pending)} تغيير هيتبعت أول ما النت يرجع`, `${st.pending} change(s) will send when you're back online`);
+  if (st.lastSync) return Date.now() - st.lastSync < 60000 ? L('متزامن · آخر مزامنة من شوية', 'Synced · just now') : L(`متزامن · آخر مزامنة من ${ago(st.lastSync)}`, `Synced · ${ago(st.lastSync)} ago`);
+  return L('لسه مزامنش', 'Not synced yet');
+}
+
+export const settings = {
+  render() {
+    if (pasted.err && pasted.errLang !== lang()) pasted.err = ''; // worded in the other language
+    const s = M.settings(), unit = s.unit, uw = unitWord(unit);
+    const sess = api.session() || {};
+    const email = sess.user?.email || '';
+    const prof = db.getMeta('profile') || {};
+    const isAdmin = !!prof.is_admin || api.DEMO || sess.demo;
+    const act = M.activeProgram();
+    const mine = M.myPrograms();
+    const inc = { ...UNIT_DEFAULTS[unit].inc, ...(s.inc || {}) };
+    const plates = (s.plates || UNIT_DEFAULTS[unit].plates).slice().sort((a, b) => b - a);
+    const rows = [
+      ['unit', L('الوحدة', 'Unit'), unit === 'lb' ? L('رطل', 'lb') : L('كيلو', 'kg')],
+      ['bw', L('وزن جسمك', 'Body weight'), s.bodyWeight ? `${n(fmtNum(toDisp(s.bodyWeight, unit)))} ${uw}` : L('مش متسجل', 'Not set')],
+      ['rest', L('وقت الراحة', 'Rest time'), restLabel(s.rest || 90)],
+      ['bar', L('وزن البار', 'Bar weight'), `${n(fmtNum(s.barWeight ?? UNIT_DEFAULTS[unit].bar))} ${uw}`],
+      ['plates', L('الطارات اللي في الجيم', 'Plates at your gym'), plates.length ? `${n(fmtNum(plates[0]))} ${L('لحد', 'to')} ${n(fmtNum(plates[plates.length - 1]))}` : '—']
+    ];
+    const toggles = [
+      ['keepAwake', L('خلّي الشاشة منوّرة', 'Keep the screen on'), L('طول ما التمرين شغال', 'While a workout is running')],
+      ['sound', L('صوت لما الراحة تخلص أو تكسر رقم', 'Sound when rest ends or you hit a PR'), L('والبرنامج مفتوح', 'While the app is open')],
+      ['vibrate', L('اهتزاز لما الراحة تخلص', 'Vibrate when rest ends'), L('على الأندرويد بس', 'Android only')]
+    ];
+    const prof2 = s.profile;
+    const initial = (email[0] || '?').toUpperCase();
+    return `<div class="screen with-nav">
+      <h1 class="h1">${L('الإعدادات', 'Settings')}</h1>
+      <div class="sec">${L('اللغة', 'Language')}</div>
+      ${langSwitch('lang-full')}
+      <div class="sec">${L('الحساب', 'Account')}</div>
+      <div class="card row gap12"><div class="badge" style="border-radius:50%;width:44px;height:44px;font-size:17px">${esc(initial)}</div>
+        <div class="col grow" style="gap:2px;min-width:0"><span class="bold ellipsis ltr" dir="ltr" style="text-align:start">${esc(email)}</span><span class="small muted">${syncLine()}</span></div>
+        <button class="btn btn-soft btn-xs" data-a="logout">${L('خروج', 'Log out')}</button></div>
+      <button class="card tap row between mt8" style="width:100%;text-align:start" data-a="profile">
+        <div class="col" style="gap:2px"><span>${L('إجاباتك والبرنامج المقترح', 'Your answers and suggested program')}</span><span class="small muted">${prof2 ? esc(prof2.name) : L('جاوب 6 أسئلة', 'Answer 6 questions')}</span></div>${icon('chevR', 16)}</button>
+
+      <div class="card premium mt12">
+        <div class="row gap8"><span class="pill accent sm">${icon('trophy', 14)}${en('Premium')}</span><span class="small muted2 grow">${L('مفتوحة لك كلها', 'All unlocked for you')}</span></div>
+        <div class="bold mt8" style="font-size:16px;color:var(--text)">${L('انت بتستخدم كل مميزات Premium', 'You\'re using every Premium feature')}</div>
+        <ul class="premium-list mt8 small">${[
+          L(`${n(200)} تمرين بشرح ورسم متحرك`, '200 exercises with a guide and a moving drawing'),
+          L('اقتراح الوزن الجاي لكل تمرين', 'The next weight suggested for every exercise'),
+          L('برنامج مقترح على مقاسك مع الإحماء والكارديو', 'A program made for you, with warm-up and cardio'),
+          L(`أدوات المحترفين: ${en('RPE')} و${en('supersets')} وحاسبة البلايتات`, 'Pro tools: RPE, supersets and the plate calculator'),
+          L('مزامنة على أكتر من جهاز ولوحة الصدارة', 'Sync across devices and the leaderboard')
+        ].map((x) => `<li>${icon('check', 14, 3)}<span>${x}</span></li>`).join('')}</ul>
+        <p class="xs muted3 mt8">${L('هدية من الكوتش أحمد جلال.', 'A gift from Coach Ahmed Galal.')}</p>
+      </div>
+
+      <div class="sec">${L('برامجي', 'My programs')}</div>
+      <div class="card">
+        <div class="row between"><div class="col" style="gap:2px"><span class="small muted">${L('البرنامج النشط', 'Active program')}</span><span class="bold" style="font-size:17px">${act ? en(act.name) : L('مفيش', 'None')}</span></div>
+          ${act ? `<button class="btn btn-soft btn-xs" data-a="editProg">${icon('edit', 15)}${L('عدّل', 'Edit')}</button>` : ''}</div>
+        <button class="row between mt12" style="width:100%;height:48px;border-top:1px solid var(--surface2)" data-a="change"><span>${L('غيّر البرنامج', 'Change program')}</span><span class="small muted row gap4">${L(`${n(STARTER_PROGRAMS.length)} جاهز · ${mine.length === 1 ? 'واحد محفوظ' : mine.length === 2 ? 'اتنين محفوظين' : `${n(mine.length)} محفوظين`}`, `${STARTER_PROGRAMS.length} ready · ${mine.length} saved`)}${icon('chevR', 16)}</span></button>
+        ${act ? `<button class="row between" style="width:100%;height:48px;border-top:1px solid var(--surface2)" data-a="share"><span>${L('شارك برنامجي', 'Share my program')}</span>${icon('share', 18)}</button>` : ''}
+        <div class="small muted mt12"><label for="paste-code">${L('عندك كود برنامج؟ الصقه هنا', 'Got a program code? Paste it here')}</label></div>
+        <div class="row gap8 mt8"><input id="paste-code" class="ltr${pasted.err ? ' invalid' : ''}" dir="ltr" placeholder="IRON1-…" value="${esc(pasted.v)}" data-in="paste" data-keep="paste" data-enter="addCode" style="height:48px"${pasted.err ? ' aria-invalid="true" aria-describedby="err-paste"' : ''}>
+          <button class="btn btn-primary btn-sm" style="width:auto;padding:0 18px" data-a="addCode">${L('ضيف', 'Add')}</button></div>
+        ${pasted.err ? `<p class="field-err" id="err-paste" role="alert">${esc(pasted.err)}</p>` : ''}
+      </div>
+
+      <div class="sec">${L('التمرين', 'Training')}</div>
+      <div class="card" style="padding:4px 14px">${rows.map(([k, l, v], i) => `<button class="row between" style="width:100%;height:48px;${i ? 'border-top:1px solid var(--surface2)' : ''}" data-a="row" data-k="${k}"><span>${l}</span><span class="muted2 row gap4">${v}${icon('chevR', 16)}</span></button>`).join('')}</div>
+      <button class="card row between mt8" style="width:100%;text-align:start" data-a="inc">
+        <div class="col" style="gap:2px"><span>${L('الزيادة حسب الأداة', 'Increase by equipment')}</span><span class="small muted">${L('بار', 'Barbell')} ${n(fmtNum(inc.barbell))} · ${L('دمبل', 'Dumbbell')} ${n(fmtNum(inc.dumbbell))} · ${L('جهاز وكابل', 'Machine & cable')} ${n(fmtNum(inc.machine))} · ${L('وزن جسم', 'Bodyweight')} ${n(fmtNum(inc.bodyweight))} ${uw}</span></div>${icon('chevR', 16)}</button>
+
+      <div class="sec">${L('أدوات المحترفين', 'Pro tools')}</div>
+      <div class="card" style="padding:4px 14px">
+        <button class="row between" style="width:100%;min-height:58px;text-align:start" data-a="pro" role="switch" aria-checked="${M.proOn()}">
+          <span class="col" style="gap:2px"><span>${L('شغّل أدوات المحترفين', 'Turn on pro tools')}</span><span class="xs muted">${L(`${en('RPE')} و${en('RIR')}، ${en('supersets')}، مجموعات إحماء لأي تمرين`, 'RPE and RIR, supersets, warm-up sets for any exercise')}</span></span><span class="toggle ${M.proOn() ? 'on' : ''}"></span></button>
+        <button class="row between" style="width:100%;height:48px;border-top:1px solid var(--surface2)" data-a="plateCalc"><span>${L('حاسبة البلايتات', 'Plate calculator')}</span>${icon('plates', 18)}</button>
+        <a class="row between" style="width:100%;height:48px;border-top:1px solid var(--surface2);color:var(--text)" href="#/leaderboard"><span>${L('لوحة الصدارة', 'Leaderboard')} <span class="xs muted">${L('(اختياري)', '(optional)')}</span></span>${icon('chevR', 16)}</a>
+      </div>
+
+      <div class="sec">${L('أثناء التمرين', 'During the workout')}</div>
+      <div class="card" style="padding:4px 14px">${toggles.map(([k, l, sub], i) => `<button class="row between" style="width:100%;min-height:58px;text-align:start;${i ? 'border-top:1px solid var(--surface2)' : ''}" data-a="toggle" data-k="${k}" role="switch" aria-checked="${!!s[k]}">
+        <span class="col" style="gap:2px"><span>${l}</span><span class="xs muted">${sub}</span></span><span class="toggle ${s[k] ? 'on' : ''}"></span></button>`).join('')}</div>
+
+      <div class="sec">${L('بياناتك', 'Your data')}</div>
+      <div class="card">
+        <p class="small muted2">${L('تمارينك متحفظة في حسابك، ومحدش بيشوفها غيرك.', 'Your workouts are saved in your account, and only you can see them.')}</p>
+        <button class="btn btn-outline btn-sm mt12" data-a="export">${icon('download', 18)}${L('صدّر بياناتك: نسخة أو', 'Export your data: backup or')} ${en('CSV')}</button>
+        <button class="btn btn-ghost btn-sm mt4" data-a="restore">${icon('upload', 18)}${L('استرجع من نسخة', 'Restore from a backup')}</button>
+        <input type="file" accept=".json,application/json" id="restore-file" data-ch="file" hidden>
+      </div>
+
+      ${isAdmin ? `<a class="card tap row between mt12" href="#/admin" style="color:var(--text)"><div class="row gap12">${icon('shield', 20)}<div class="col" style="gap:2px"><span class="bold">${L('لوحة الأدمن', 'Admin panel')}</span><span class="small muted">${L('بتظهر لحسابك انت بس', 'Only your account sees this')}</span></div></div>${icon('chevR', 16)}</a>` : ''}
+
+      <a class="card tap row between mt12" href="#/help" style="color:var(--text)"><div class="row gap12">${icon('info', 20)}<div class="col" style="gap:2px"><span class="bold">${L('مش في المود أو عندك مشكلة؟', 'Not in the mood or stuck on something?')}</span><span class="small muted">${L('ردود جاهزة من الكوتش', 'Ready answers from the coach')}</span></div></div>${icon('chevR', 16)}</a>
+
+      <div class="card tint coach mt16">
+        <div class="bold" style="font-size:16px;color:var(--text)">${L('البرنامج ده من كابتن أحمد جلال', 'This app is by Coach Ahmed Galal')}</div>
+        <div class="small mt4">${L('مدرب شخصي معتمد · نصايح تمرين كل يوم', 'Certified personal trainer · training tips every day')}</div>
+        <div class="row gap8 mt12" style="flex-wrap:wrap">
+          <a class="btn btn-primary btn-sm" style="flex:1 1 140px" href="${esc(CFG.INSTAGRAM_URL || 'https://instagram.com/ahmedgalal.fit')}" target="_blank" rel="noopener">${L('تابعني على', 'Follow me on')} ${en('Instagram')}</a>
+          ${CFG.FACEBOOK_URL ? `<a class="btn btn-outline btn-sm" style="flex:1 1 140px" href="${esc(CFG.FACEBOOK_URL)}" target="_blank" rel="noopener">${L('تابعني على', 'Follow me on')} ${en('Facebook')}</a>` : ''}
+        </div>
+        <button class="btn btn-soft btn-sm mt8" data-a="contact">${icon('mail', 18)}${L('تواصل مع المدرب', 'Contact the coach')}</button>
+      </div>
+      <p class="xs muted3 center mt16"><a href="privacy.html" class="muted2 footer-link" style="text-decoration:underline">${L('سياسة الخصوصية', 'Privacy policy')}</a> · ${L('مفيش إعلانات', 'No ads')}</p>
+    </div>${nav('/settings')}`;
+  },
+  actions: {
+    logout: () => logout(false),
+    contact: () => openContact(),
+    profile: () => go('/onboard?redo=1'),
+    editProg: () => { const a = M.activeProgram(); if (a) go(`/program-edit/${a.id}`); },
+    change: () => openChangeProgram(),
+    share: () => { const a = M.activeProgram(); if (a) openShareSheet(a); },
+    paste: (el) => { pasted.v = el.value; if (pasted.err) { pasted.err = ''; el.classList.remove('invalid'); el.removeAttribute('aria-invalid'); document.getElementById('err-paste')?.remove(); } },
+    addCode: async () => {
+      const bad = (m) => { pasted.err = m; pasted.errLang = lang(); render(); requestAnimationFrame(() => document.getElementById('paste-code')?.focus()); };
+      if (!pasted.v.trim()) { bad(L('الصق كود البرنامج الأول.', 'Paste a program code first.')); return; }
+      const code = parsePlanInput(pasted.v);
+      if (!code) { bad(L('الكود ده مش مظبوط. لازم يبدأ بـ IRON1- أو يكون لينك برنامج.', 'This code isn\'t right. It should start with IRON1- or be a program link.')); return; }
+      try {
+        const plan = await decodePlan(code);
+        const p = importPlan(plan);
+        if (!p.days.length) { bad(L('البرنامج ده فاضي', 'This program is empty')); return; }
+        pasted.v = ''; pasted.err = '';
+        finishImport(p);
+      } catch { bad(L('الكود ده بايظ أو ناقص', 'This code is broken or incomplete')); }
+    },
+    toggle: (el) => { const k = el.dataset.k; M.saveSettings({ [k]: !M.settings()[k] }); render(); },
+    pro: () => { const on = !M.proOn(); M.saveSettings({ proTools: on }); render(); toast(on ? L('أدوات المحترفين اشتغلت.. هتلاقيها جوه التمرين', 'Pro tools on.. you\'ll find them in the workout') : L('أدوات المحترفين اتقفلت', 'Pro tools off')); },
+    plateCalc: () => openPlateCalc(),
+    row: (el) => ({ unit: unitSheet, bw: bwSheet, rest: restSheet, bar: barSheet, plates: platesSheet }[el.dataset.k])(),
+    inc: () => incSheet(),
+    export: () => open({
+      render: () => `<div class="h3">${L('صدّر بياناتك', 'Export your data')}</div>
+        <button class="option mt16" data-a="json"><span class="col" style="gap:2px;text-align:start"><span class="bold">${L('نسخة كاملة', 'Full backup')}</span><span class="small muted">${L('ملف بكل حاجة، تقدر ترجّع منه بعدين.', 'One file with everything. You can restore from it later.')}</span></span></button>
+        <button class="option mt8" data-a="csv"><span class="col" style="gap:2px;text-align:start"><span class="bold">${L('ملف', 'File:')} ${en('CSV')}</span><span class="small muted">${L('كل المجاميع في جدول يتفتح في Excel.', 'Every set in a table that opens in Excel.')}</span></span></button>`,
+      actions: {
+        json: () => { download(`ironlog-backup-${localDay()}.json`, M.backupJSON(), 'application/json'); close(); },
+        csv: () => { download(`ironlog-${localDay()}.csv`, csvExport(), 'text/csv'); close(); }
+      }
+    }),
+    restore: () => document.getElementById('restore-file').click(),
+    file: async (el) => {
+      const f = el.files && el.files[0]; el.value = '';
+      if (!f) return;
+      if (f.size > 20 * 1024 * 1024) { toast(L('الملف كبير قوي', 'The file is too big')); return; }
+      const text = await f.text();
+      let d = null; try { d = JSON.parse(text); } catch { /* checked below */ }
+      const notOurs = L('الملف ده مش نسخة من Iron Log', 'This file isn\'t an Iron Log backup');
+      if (!d || d.app !== 'ironlog' || !Array.isArray(d.records)) { toast(notOurs); return; }
+      const ok = await confirm({ title: L('ترجّع من النسخة دي؟', 'Restore this backup?'), body: L('كل البيانات اللي على الموبايل دلوقتي هتتبدل بالنسخة دي، وهتتزامن مع حسابك.', 'All data on this phone will be replaced by this backup and synced to your account.'), ok: L('رجّعها', 'Restore'), danger: true });
+      if (!ok) return;
+      try { const k = M.restoreJSON(text); toast(L(`اترجعت ${fmtNum(k)} حاجة`, `Restored ${fmtNum(k)} items`)); render(); } catch { toast(notOurs); }
+    }
+  }
+};
+
+// ---------------- sheets ----------------
+function unitSheet() {
+  const s = M.settings();
+  open({
+    render: () => `<div class="h3">${L('الوحدة', 'Unit')}</div><p class="small muted mt4">${L('أوزانك القديمة مش هتتغير، العرض بس اللي بيتحوّل. وزن البار والطارات والزيادات هترجع للافتراضي.', 'Your old weights don\'t change, only how they\'re shown. Bar, plates and increases go back to defaults.')}</p>
+      <div class="col mt12" style="gap:8px">${[['kg', L('كيلو', 'Kilograms (kg)')], ['lb', L('رطل', 'Pounds (lb)')]].map(([k, l]) => `<button class="option ${s.unit === k ? 'on' : ''}" data-a="pick" data-v="${k}"><span class="radio"></span><span>${l}</span></button>`).join('')}</div>`,
+    actions: { pick: (el) => { M.saveSettings({ unit: el.dataset.v }); close(); render(); } }
+  });
+}
+function numberSheet({ title, sub = '', value, unit, min, max, placeholder, onSave, clearable = false }) {
+  let v = value == null ? '' : String(value), err = '';
+  open({
+    render: () => `<div class="h3">${title}</div>${sub ? `<p class="small muted mt4">${sub}</p>` : ''}
+      <div class="row mt16"><input type="number" inputmode="decimal" step="any" min="${min}" max="${max}" class="ltr${err ? ' invalid' : ''}" style="text-align:center;font-size:22px;font-weight:800" placeholder="${placeholder}" value="${esc(v)}" data-in="v" data-enter="ok" data-keep="numsheet" autofocus aria-label="${esc(title)}"${err ? ' aria-invalid="true" aria-describedby="err-num"' : ''}><span class="muted bold" style="min-width:36px">${unit}</span></div>
+      ${err ? `<p class="field-err" id="err-num" role="alert">${esc(err)}</p>` : ''}
+      <button class="btn btn-primary mt16" data-a="ok">${L('احفظ', 'Save')}</button>${clearable && value != null ? `<button class="btn btn-ghost mt4" data-a="clear">${L('امسحه', 'Clear it')}</button>` : ''}`,
+    actions: {
+      v: (el) => { v = el.value; },
+      ok: () => {
+        const x = parseFloat(v);
+        if (String(v).trim() === '' || !Number.isFinite(x)) { err = L('اكتب رقم الأول.', 'Type a number first.'); rerenderOverlays(); return; }
+        if (!(x >= min && x <= max)) { err = L(`الرقم لازم يكون بين ${n(min)} و ${n(max)}.`, `The number must be between ${min} and ${max}.`); rerenderOverlays(); return; }
+        onSave(x); close(); render();
+      },
+      clear: () => { onSave(null); close(); render(); }
+    }
+  });
+}
+function bwSheet() {
+  const s = M.settings();
+  numberSheet({ title: L('وزن جسمك', 'Body weight'), sub: L('بيحسب صح تمارين زي العقلة والمتوازي.', 'Used to count exercises like pull-ups and dips correctly.'), value: s.bodyWeight ? toDisp(s.bodyWeight, s.unit) : null, unit: unitWord(s.unit), min: 20, max: 400, placeholder: s.unit === 'lb' ? '170' : '75', clearable: true,
+    onSave: (x) => { M.saveSettings({ bodyWeight: x == null ? null : fromDisp(x, s.unit) }); M.recomputePRs(); } });
+}
+function barSheet() {
+  const s = M.settings();
+  numberSheet({ title: L('وزن البار', 'Bar weight'), value: s.barWeight, unit: unitWord(s.unit), min: 0, max: 100, placeholder: String(UNIT_DEFAULTS[s.unit].bar), onSave: (x) => M.saveSettings({ barWeight: x }) });
+}
+function restSheet() {
+  const s = M.settings();
+  open({
+    render: () => `<div class="h3">${L('وقت الراحة الافتراضي', 'Default rest time')}</div><p class="small muted mt4">${L('للتمارين اللي برّه البرنامج. كل تمرين في البرنامج ليه راحته.', 'For exercises outside your program. Each program exercise has its own rest.')}</p>
+      <div class="col mt12" style="gap:8px">${RESTS.map((r) => `<button class="option ${s.rest === r ? 'on' : ''}" data-a="pick" data-v="${r}"><span class="radio"></span><span>${restLabel(r)}</span></button>`).join('')}</div>`,
+    actions: { pick: (el) => { M.saveSettings({ rest: Number(el.dataset.v) }); close(); render(); } }
+  });
+}
+function platesSheet() {
+  const s = M.settings();
+  const all = PLATE_SETS[s.unit];
+  const on = new Set(s.plates || UNIT_DEFAULTS[s.unit].plates);
+  let err = '';
+  open({
+    render: () => `<div class="h3">${L('الطارات اللي في الجيم', 'Plates at your gym')}</div><p class="small muted mt4">${L('علّم على الطارات الموجودة، عشان نقولك تحط إيه على كل ناحية.', 'Mark the plates you have, so we can tell you what to load on each side.')}</p>
+      <div class="row wrap gap8 mt16">${all.map((p) => `<button class="chip ${on.has(p) ? 'on' : ''}" data-a="t" data-v="${p}">${n(fmtNum(p))}</button>`).join('')}</div>
+      ${err ? `<p class="field-err" role="alert">${esc(err)}</p>` : ''}
+      <button class="btn btn-primary mt20" data-a="ok">${L('احفظ', 'Save')}</button>`,
+    actions: {
+      t: (el) => { const v = Number(el.dataset.v); if (on.has(v)) on.delete(v); else on.add(v); err = ''; rerenderOverlays(); },
+      ok: () => { if (!on.size) { err = L('اختار طارة واحدة على الأقل.', 'Pick at least one plate.'); rerenderOverlays(); return; } M.saveSettings({ plates: [...on].sort((a, b) => b - a) }); close(); render(); }
+    }
+  });
+}
+function incSheet() {
+  const s = M.settings();
+  const v = { ...UNIT_DEFAULTS[s.unit].inc, ...(s.inc || {}) };
+  const LBL = [['barbell', L('بار', 'Barbell')], ['dumbbell', L('دمبل', 'Dumbbell')], ['machine', L('جهاز وكابل', 'Machine & cable')], ['bodyweight', L('وزن جسم', 'Bodyweight')]];
+  const bad = new Set();
+  open({
+    render: () => `<div class="h3">${L('الزيادة حسب الأداة', 'Increase by equipment')}</div><p class="small muted mt4">${L('أقل زيادة البرنامج هيقترحها لما تكمّل العدّات.', 'The smallest increase the app suggests when you hit your reps.')}</p>
+      ${LBL.map(([k, l]) => `<div class="row between mt12"><span>${l}</span><div class="row gap6" style="width:150px"><input type="number" inputmode="decimal" step="any" min="0" max="50" class="ltr${bad.has(k) ? ' invalid' : ''}" style="text-align:center;height:44px" value="${esc(v[k])}" data-in="v" data-k="${k}" data-keep="inc-${k}" aria-label="${L(`أقل زيادة ${l} ب${unitWord(s.unit)}`, `Smallest ${l} increase in ${unitWord(s.unit)}`)}"${bad.has(k) ? ' aria-invalid="true"' : ''}><span class="small muted">${unitWord(s.unit)}</span></div></div>`).join('')}
+      ${bad.size ? `<p class="field-err" role="alert">${L('كل خانة لازم يكون فيها رقم أكبر من صفر ولحد 50.', 'Each box needs a number above 0 and up to 50.')}</p>` : ''}
+      <button class="btn btn-primary mt20" data-a="ok">${L('احفظ', 'Save')}</button><button class="btn btn-ghost mt4" data-a="reset">${L('رجّع الافتراضي', 'Reset to defaults')}</button>`,
+    actions: {
+      v: (el) => { v[el.dataset.k] = el.value; },
+      ok: () => {
+        const out = {}; bad.clear();
+        for (const [k] of LBL) { const x = parseFloat(v[k]); if (!(x > 0 && x <= 50)) bad.add(k); else out[k] = x; }
+        if (bad.size) { rerenderOverlays(); return; }
+        M.saveSettings({ inc: out }); close(); render();
+      },
+      reset: () => { M.saveSettings({ inc: { ...UNIT_DEFAULTS[s.unit].inc } }); close(); render(); }
+    }
+  });
+}

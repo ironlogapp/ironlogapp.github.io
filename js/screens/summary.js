@@ -1,0 +1,253 @@
+// Workout summary (after «خلّصت») and the 1080×1920 share card drawn on a canvas.
+import { icon, esc, n, en, fmtW, toDisp, unitWord, dateLong, plainDate, MONTHS, cSets, cPRs, cExercises, toast } from '../ui.js';
+import { go, params } from '../kit.js';
+import { L, isEn } from '../i18n.js';
+import { compareShared, itemStatus, setE1rm, effLoad, isWorking, fmtInt, fmtNum, round2 } from '../core.js';
+import * as M from '../model.js';
+import { COACH, pick } from '../coach.js';
+import { countUp } from '../fx.js';
+import { dayFocus, stretchCard, cardioCard } from '../conditioning.js';
+
+const HANDLE = '@ahmedgalal.fit';
+
+// The cardio question's answer per workout (kept while the app is open).
+const cardioAnswer = new Map();
+const cardioHTML = (w) => cardioCard(M.settings().profile?.goal, M.bw(), cardioAnswer.get(w.id));
+function answerCardio(a) {
+  const w = M.workout(params().id); if (!w) return;
+  cardioAnswer.set(w.id, a);
+  const el = document.getElementById('cardio');
+  if (el) { el.outerHTML = cardioHTML(w); document.getElementById('cardio')?.querySelector('button, a')?.focus({ preventScroll: true }); }
+}
+
+const suggestedProgram = (w) => !!(w.programId && M.program(w.programId)?.suggested);
+
+function prevSameDay(w) {
+  if (!w.dayId) return null;
+  return M.finished().find((x) => x.id !== w.id && x.dayId === w.dayId && Date.parse(x.startedAt) < Date.parse(w.startedAt)) || null;
+}
+const fmtSet = (s, ex, unit) => (ex.mode === 'time' ? `${s.r}s` : `${fmtW(s.w, unit)} × ${s.r}`);
+
+// One PR entry per exercise: the best flagged set, with what it beat.
+export function prsOf(w) {
+  const out = [];
+  const b = M.bw();
+  w.items.forEach((it, i) => {
+    const ex = M.exById(it.ex);
+    let best = null;
+    it.logs.forEach((s, j) => {
+      if (!s.pr || !isWorking(s)) return;
+      const score = ex.mode === 'time' ? s.r : (setE1rm(s, ex, b) ?? effLoad(s, ex, b));
+      if (!best || score > best.score) best = { s, j, score };
+    });
+    if (!best) return;
+    const prior = M.priorSets(it.ex, w, i, best.j);
+    let before = null;
+    const kind = best.s.pr;
+    if (prior.length) {
+      if (kind === 'time') before = prior.reduce((a, p) => (!a || p.r > a.r ? p : a), null);
+      else if (kind === '1rm') before = prior.reduce((a, p) => (!a || (setE1rm(p, ex, b) ?? 0) > (setE1rm(a, ex, b) ?? 0) ? p : a), null);
+      else if (kind === 'weight') before = prior.reduce((a, p) => (!a || effLoad(p, ex, b) > effLoad(a, ex, b) ? p : a), null);
+      else {
+        const load = effLoad(best.s, ex, b);
+        before = prior.filter((p) => Math.abs(effLoad(p, ex, b) - load) < 1e-9).reduce((a, p) => (!a || p.r > a.r ? p : a), null);
+      }
+    }
+    out.push({ i, ex, set: best.s, kind, before, e1rm: setE1rm(best.s, ex, b) });
+  });
+  return out;
+}
+
+// Best e1RM (or seconds) per session for one exercise, oldest first, up to and including this workout.
+function trend(exId, w, limit = 8) {
+  const ex = M.exById(exId), b = M.bw();
+  const pts = M.finished().filter((x) => Date.parse(x.startedAt) <= Date.parse(w.startedAt))
+    .map((x) => {
+      const sets = (x.items || []).filter((it) => it.ex === exId).flatMap((it) => it.logs || []).filter(isWorking);
+      if (!sets.length) return null;
+      const v = ex.mode === 'time' ? Math.max(...sets.map((s) => s.r)) : Math.max(...sets.map((s) => setE1rm(s, ex, b) ?? effLoad(s, ex, b)));
+      return { t: Date.parse(x.startedAt), v };
+    }).filter(Boolean).sort((a, c) => a.t - c.t);
+  return pts.slice(-limit);
+}
+
+export const summary = {
+  mount(root) { countUp(root, (v, el) => (el.dataset.fmt === 'int' ? fmtInt(v) : String(v))); },
+  render(p) {
+    const w = M.workout(p.id);
+    if (!w) return `<div class="screen"><div class="empty">${L('التمرين ده مش موجود.', 'This workout doesn\'t exist.')}</div><a class="btn btn-outline mt16" href="#/home">${L('رجوع للرئيسية', 'Back home')}</a></div>`;
+    const s = M.settings(), unit = s.unit, map = M.exMap(), b = M.bw();
+    const sets = w.items.reduce((a, it) => a + it.logs.filter(isWorking).length, 0);
+    const vol = toDisp(M.volumeOf(w), unit);
+    const prev = prevSameDay(w);
+    const cmp = compareShared(w, prev, map, b);
+    let cmpHTML = '';
+    if (cmp) {
+      const pct = Math.round(cmp.pct);
+      const diff = Math.round(Math.abs(toDisp(cmp.diff, unit)));
+      const head = pct !== 0 ? L(`${n(`${pct > 0 ? '+' : ''}${pct}%`)} حجم عن آخر ${en(prev.name)}`, `${pct > 0 ? '+' : ''}${pct}% volume vs last ${en(prev.name)}`) : L(`نفس حجم آخر ${en(prev.name)}`, `Same volume as last ${en(prev.name)}`);
+      const sub = pct === 0 ? L('على نفس التمارين بس', 'On the same exercises only') : L(`على نفس التمارين بس · حوالي ${n(fmtInt(diff))} ${unitWord(unit)} ${pct > 0 ? 'زيادة' : 'أقل'}`, `On the same exercises only · about ${fmtInt(diff)} ${unitWord(unit)} ${pct > 0 ? 'more' : 'less'}`);
+      cmpHTML = `<div class="card tint row gap8 mt12" style="padding:10px 14px">${icon('progress', 20, 2.4)}<div class="col" style="gap:0">
+        <span class="bold" style="color:var(--accent)">${head}</span><span class="small" style="color:#D8D8DB">${sub}</span></div></div>`;
+    }
+    const prs = prsOf(w);
+    const prIdx = new Set(prs.map((x) => x.i));
+    const kind = prs.length ? 'with_prs' : cmp && cmp.pct > 0 ? 'progressed_no_pr' : 'maintenance_or_comeback';
+    const lines = COACH.workout_summary[kind];
+    const prCards = prs.map((x, k) => {
+      let sub = '';
+      if (x.kind === 'reps' && x.before) sub = L(`${n(`+${x.set.r - x.before.r}`)} عدّة بنفس الوزن`, `+${x.set.r - x.before.r} reps at the same weight`);
+      else if (x.kind === 'time') sub = L('أطول وقت', 'Longest time');
+      else if (x.e1rm != null) sub = L(`${en('1RM')} تقديري ${n(Math.round(toDisp(x.e1rm, unit)))}`, `Est. ${en('1RM')} ${Math.round(toDisp(x.e1rm, unit))}`);
+      else sub = L('أتقل وزن', 'Heaviest weight');
+      return `<div class="card row between rise" style="padding:12px 14px;animation-delay:${280 + k * 50}ms">
+        <div class="col" style="gap:2px"><span class="bold">${esc(M.exName(x.ex))}</span>
+          <span class="small muted">${x.before ? `${L('قبلها', 'Before')} ${n(fmtSet(x.before, x.ex, unit))}` : L('أول مرة', 'First time')}</span></div>
+        <div class="col" style="gap:2px;align-items:flex-start"><span style="font-size:20px;font-weight:800;color:var(--accent)">${n(fmtSet(x.set, x.ex, unit))}</span>
+          <span class="xs" style="color:#C9C9CC">${sub}</span></div></div>`;
+    }).join('');
+    const rest = w.items.map((it, i) => ({ it, i })).filter(({ i }) => !prIdx.has(i));
+    const shown = rest.slice(0, 4);
+    const rows = shown.map(({ it }) => {
+      const ex = M.exById(it.ex);
+      const pi = prev ? (prev.items || []).find((x) => x.ex === it.ex) : null;
+      const st = itemStatus(it, pi, ex, b);
+      const top = it.logs.filter(isWorking).reduce((a, s2) => (!a || effLoad(s2, ex, b) > effLoad(a, ex, b) || (effLoad(s2, ex, b) === effLoad(a, ex, b) && s2.r > a.r) ? s2 : a), null);
+      let pill = '';
+      if (st) {
+        const upTxt = () => {
+          if (st.by === 'w') { const dv = fmtNum(Math.round(toDisp(st.delta, unit) * 10) / 10); return `${n(`+${dv}`)} ${unitWord(unit)}`; }
+          if (st.by === 't') return L(`${n(`+${st.delta}`)} ثانية`, `+${st.delta} sec`);
+          return L(`${n(`+${st.delta}`)} عدّة`, `+${st.delta} ${st.delta === 1 ? 'rep' : 'reps'}`);
+        };
+        const txt = st.dir === 'up' ? `↑ ${upTxt()}` : st.dir === 'down' ? `↓ ${L('قلّ', 'down')}` : `= ${L('ثابت', 'same')}`;
+        pill = `<span class="pill sm ${st.dir === 'up' ? 'up' : st.dir === 'down' ? 'down' : ''}">${txt}</span>`;
+      }
+      return `<div class="row gap8" style="height:40px;border-bottom:1px solid var(--surface2)"><span class="grow">${esc(M.exName(ex))}</span>
+        ${top ? `<span class="xs muted">${L('أعلى', 'Top')} ${n(fmtSet(top, ex, unit))}</span>` : ''}${pill}</div>`;
+    }).join('');
+    const more = rest.length - shown.length;
+    return `<div class="screen" style="display:flex;flex-direction:column;min-height:100dvh">
+      <div class="col center" style="align-items:center;text-align:center;gap:2px">
+        <span style="width:60px;height:60px;border-radius:50%;background:var(--tint);border:1.5px solid var(--tint-border);color:var(--accent);display:flex;align-items:center;justify-content:center">${icon('trophy', 30, 2)}</span>
+        <h1 class="h1" style="margin-top:10px">${esc(pick(lines.title, w.id + 't'))}</h1>
+        <p class="small muted2" style="max-width:300px">${esc(pick(lines.subtitle, w.id + 's'))}</p>
+        <span class="small muted">${en(w.name)} · ${dateLong(w.startedAt)}</span></div>
+      <div class="grid3 mt16">
+        <div class="stat center" style="align-items:center"><span class="n" data-count="${M.durationMin(w)}">${n(M.durationMin(w))}</span><span class="l">${L('دقيقة', 'min')}</span></div>
+        <div class="stat center" style="align-items:center"><span class="n" data-count="${Math.round(vol)}" data-fmt="int">${n(fmtInt(vol))}</span><span class="l">${L(`${unitWord(unit)} حجم كلي`, `${unitWord(unit)} total volume`)}</span></div>
+        <div class="stat center" style="align-items:center"><span class="n" data-count="${sets}">${n(sets)}</span><span class="l">${L(sets === 1 || sets > 10 ? 'مجموعة' : 'مجاميع', sets === 1 ? 'set' : 'sets')}</span></div>
+      </div>
+      ${cmpHTML}
+      ${prs.length ? `<h2 class="h3" style="margin:16px 0 8px">${cPRs(prs.length)}</h2><div class="col" style="gap:8px">${prCards}</div>` : ''}
+      ${rows ? `<div class="col mt12" style="gap:4px">${rows}</div>` : ''}
+      ${more > 0 ? `<div class="small muted" style="height:40px;display:flex;align-items:center">+ ${cExercises(more)} ${L('كمان', 'more')}</div>` : ''}
+      ${suggestedProgram(w) ? `${stretchCard(dayFocus(w.items, M.exMap()))}${cardioHTML(w)}` : ''}
+      <div style="margin-top:auto;padding-top:20px">
+        ${prs.length ? `<button class="btn btn-primary" data-a="share">${icon('share', 20, 2.4)}${L('شارك الرقم الجديد', 'Share your new PR')}</button>` : ''}
+        <button class="btn btn-outline mt8" data-a="done">${L('تم', 'Done')}</button></div>
+    </div>`;
+  },
+  actions: {
+    done: () => go('/home', true),
+    cardioYes: () => answerCardio('yes'),
+    cardioNo: () => answerCardio('no'),
+    share: async (el) => {
+      const w = M.workout(params().id); const prs = prsOf(w);
+      if (!prs.length) return;
+      el.disabled = true;
+      try { await shareCard(w, prs[0]); } catch (e) { if (e && e.name !== 'AbortError') toast(L('معرفناش نعمل الصورة.. جرّب تاني', 'Couldn\'t make the image. Try again.')); }
+      el.disabled = false;
+    }
+  }
+};
+
+// ---------------- share card ----------------
+const C = { bg: '#0B0B0C', text: '#F5F5F2', muted: '#A1A1A6', muted2: '#C9C9CC', border: '#2A2A2E', accent: '#E6F23A' };
+function rrect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+
+export async function drawCard(w, pr) {
+  const unit = M.settings().unit;
+  const F = 'Tajawal, sans-serif';
+  try { await Promise.all(['400', '700', '800', '900'].map((wt) => document.fonts.load(`${wt} 20px Tajawal`, 'رقم 0123'))); } catch { /* fall back */ }
+  const S = 3, W = 360, H = 640;
+  const cv = document.createElement('canvas'); cv.width = W * S; cv.height = H * S;
+  const ctx = cv.getContext('2d'); ctx.scale(S, S);
+  ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = C.accent; ctx.fillRect(0, 0, 8, H);
+  const EN = isEn();
+  const R = EN ? 26 : W - 26; // start edge: right in Arabic, left in English
+  const fwd = EN ? 1 : -1;     // direction text grows from the start edge
+  const txt = (t, x, y, { size = 14, weight = 400, color = C.text, align = EN ? 'left' : 'right', dir = EN ? 'ltr' : 'rtl' } = {}) => {
+    ctx.font = `${weight} ${size}px ${F}`; ctx.fillStyle = color; ctx.textAlign = align; ctx.direction = dir; ctx.textBaseline = 'alphabetic';
+    ctx.fillText(t, x, y); return ctx.measureText(t).width;
+  };
+  const exNm = M.exName(pr.ex);
+  // header: logo tile + name on the right, date on the left
+  const tileX = EN ? R : R - 30;
+  ctx.fillStyle = C.accent; rrect(ctx, tileX, 28, 30, 30, 9); ctx.fill();
+  ctx.save(); ctx.translate(tileX + 6, 28 + 6); ctx.scale(0.75, 0.75); ctx.strokeStyle = C.bg; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+  ctx.beginPath(); [[6, 7, 6, 17], [18, 7, 18, 17], [3, 9, 3, 15], [21, 9, 21, 15], [6, 12, 18, 12]].forEach(([a, b, c, d]) => { ctx.moveTo(a, b); ctx.lineTo(c, d); }); ctx.stroke(); ctx.restore();
+  txt('Iron Log', R + fwd * 38, 48, { size: 16, weight: 800, dir: 'ltr' });
+  const d = new Date(w.startedAt);
+  txt(EN ? `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}` : `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`, EN ? W - 26 : 26, 48, { size: 12, color: C.muted, align: EN ? 'right' : 'left' });
+  // pill
+  const pillT = L('رقم قياسي جديد', 'NEW PR');
+  ctx.font = `800 14px ${F}`; const pw = ctx.measureText(pillT).width + 28;
+  ctx.fillStyle = C.accent; rrect(ctx, EN ? R : R - pw, 102, pw, 30, 15); ctx.fill();
+  txt(pillT, R + fwd * 14, 122, { size: 14, weight: 800, color: C.bg });
+  // exercise name (shrink to fit)
+  let ns = 28; ctx.font = `800 ${ns}px ${F}`;
+  while (ctx.measureText(exNm).width > W - 60 && ns > 18) { ns -= 1; ctx.font = `800 ${ns}px ${F}`; }
+  txt(exNm, R, 176, { size: ns, weight: 800 });
+  // big number
+  const timeMode = pr.ex.mode === 'time';
+  const big = timeMode ? String(pr.set.r) : String(toDisp(pr.set.w, unit));
+  const unitTxt = timeMode ? L('ثانية', 'sec') : unitWord(unit);
+  let bs = 104; ctx.font = `900 ${bs}px ${F}`;
+  ctx.font = `700 22px ${F}`; const uw = ctx.measureText(unitTxt).width;
+  ctx.font = `900 ${bs}px ${F}`;
+  while (ctx.measureText(big).width + uw + 10 > W - 60 && bs > 56) { bs -= 4; ctx.font = `900 ${bs}px ${F}`; }
+  const bw2 = txt(big, R, 270, { size: bs, weight: 900, color: C.accent, dir: 'ltr' });
+  txt(unitTxt, R + fwd * (bw2 + 10), 270, { size: 22, weight: 700 });
+  if (!timeMode) {
+    txt(EN ? `× ${pr.set.r} ${pr.set.r === 1 ? 'rep' : 'reps'}` : `× ${pr.set.r} ${pr.set.r === 1 ? 'عدّة' : pr.set.r === 2 ? 'عدّتين' : pr.set.r <= 10 ? 'عدّات' : 'عدّة'}`, R, 306, { size: 24, weight: 800 });
+    if (pr.e1rm != null) txt(EN ? `Est. 1RM: ${Math.round(toDisp(pr.e1rm, unit))} ${unitWord(unit)}` : `1RM تقديري: ${Math.round(toDisp(pr.e1rm, unit))} ${unitWord(unit)}`, R, 330, { size: 14, color: C.muted2 });
+  }
+  // trend
+  const pts = trend(pr.ex.id, w);
+  const gx = 26, gy = 356, gw = W - 52, gh = 80;
+  ctx.strokeStyle = C.border; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(gx, gy + 76); ctx.lineTo(gx + gw, gy + 76); ctx.stroke();
+  if (pts.length >= 2) {
+    const vs = pts.map((p) => p.v), lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
+    const xy = pts.map((p, k) => [gx + 6 + (k * (gw - 12)) / (pts.length - 1), gy + 64 - ((p.v - lo) / span) * 50]);
+    ctx.strokeStyle = C.accent; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); xy.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
+    const [lx, ly] = xy[xy.length - 1];
+    ctx.fillStyle = C.accent; ctx.beginPath(); ctx.arc(lx, ly, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 0.35; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(lx, ly, 11, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
+    txt(EN ? `Last ${Math.min(pts.length, 8)} workouts` : pts.length >= 8 ? 'آخر 8 تمرينات' : `آخر ${pts.length} ${pts.length <= 10 && pts.length > 2 ? 'تمرينات' : 'تمرين'}`.replace('آخر 2 تمرين', 'آخر تمرينين'), R, gy + 96, { size: 12, color: C.muted });
+  } else {
+    txt(L('أول رقم ليك في التمرين ده', 'Your first number on this exercise'), R, gy + 96, { size: 12, color: C.muted });
+  }
+  // footer
+  ctx.strokeStyle = C.border; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(26, H - 110); ctx.lineTo(W - 26, H - 110); ctx.stroke();
+  txt(L('اتسجّل على Iron Log · مجاني', 'Logged on Iron Log · free'), R, H - 82, { size: 13, color: C.muted2 });
+  txt(HANDLE, R, H - 52, { size: 22, weight: 800, color: C.accent, dir: 'ltr' });
+  txt(L('اللينك في البايو', 'Link in bio'), R, H - 28, { size: 13, color: C.muted2 });
+  return cv;
+}
+
+export async function shareCard(w, pr) {
+  const cv = await drawCard(w, pr);
+  const blob = await new Promise((res) => cv.toBlob(res, 'image/png'));
+  const file = new File([blob], 'ironlog-pr.png', { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    await navigator.share({ files: [file], title: L('رقم قياسي جديد', 'New PR') });
+    return;
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'ironlog-pr.png';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast(L('الصورة اتنزلت', 'Image downloaded'));
+}

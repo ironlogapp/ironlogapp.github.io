@@ -1,0 +1,15 @@
+<!doctype html><html dir="ltr"><meta charset="utf-8"><link rel="stylesheet" href="../styles.css">
+<style>body{direction:ltr;background:#0B0B0C;color:#fff;font:11px sans-serif}.g{display:grid;grid-template-columns:repeat(2,max-content);gap:4px;padding:6px}.c{border:1px solid #333;padding:2px}.c svg{display:inline-block}</style>
+<div class="g" id="g"></div>
+<script type="module">
+// Dev sheet: each drawing at a few points of its rep (?ids=a,b&s=size&n=frames).
+import { PATTERNS, VARIANTS, exerciseStill } from '../js/anim.js';
+const q = new URLSearchParams(location.search);
+const g = document.getElementById('g');
+const only = (q.get('ids') || '').split(',').filter(Boolean), SZ = +(q.get('s') || 130), n = +(q.get('n') || 4);
+for (const id of (only.length ? only : [...Object.keys(PATTERNS), ...Object.keys(VARIANTS)])) {
+  let html = '';
+  for (let i = 0; i < n; i++) html += exerciseStill(id, i / (n - 1), { size: SZ });
+  g.insertAdjacentHTML('beforeend', `<div class="c">${id}<br>${html}</div>`);
+}
+</script>

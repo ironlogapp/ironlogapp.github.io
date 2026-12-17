@@ -1,0 +1,148 @@
+// Home: today's workout (or resume), week strip, streak, quick stats, recent workouts.
+import { icon, esc, en, n, toDisp, unitWord, WEEK_SHORT, WEEKDAYS, MONTHS, cExercises, cWeeks, fmtW } from '../ui.js';
+import { go, render, nav, open, close, confirm } from '../kit.js';
+import { L } from '../i18n.js';
+import * as M from '../model.js';
+import { COACH, pick } from '../coach.js';
+import { nextDayIndex, streakWeeks, weekStart, addDays, dayKey, fmtInt, isWorking } from '../core.js';
+
+let chosenDay = null; // index override for today's card
+
+// Captain Ahmed's line for the top of Home, from the real training record.
+// The "we lowered the weight" line only shows after 14+ days, because that's when the app lowers it.
+export function coachLine(fin, streak, now = Date.now()) {
+  const B = COACH.home_banner, day = dayKey(now);
+  const gap = fin.length ? Math.floor((now - Date.parse(fin[0].startedAt)) / 86400000) : 0;
+  if (fin.length && gap >= 10) {
+    const list = gap >= 14 ? B.comeback_10_plus_days : B.comeback_10_plus_days.filter((l) => !l.includes('نزلنا الوزن') && !l.includes('lowered the weight'));
+    return esc(pick(list, day + 'c'));
+  }
+  if (streak >= 4) return esc(pick(B.streak_4_plus_weeks, day + 's')).replace('{weeks}', cWeeks(streak));
+  return esc(pick(B.streak_1_to_3_weeks, day + 'n'));
+}
+
+function estMinutes(day) {
+  const sec = day.items.reduce((a, it) => a + it.sets * (40 + (it.rest || 90)), 0);
+  return Math.max(10, Math.round(sec / 60 / 5) * 5);
+}
+
+export function resumeCard(w) {
+  const done = (w.items || []).reduce((a, it) => a + (it.logs || []).filter((s) => s.done && s.type !== 'warmup').length, 0);
+  const total = (w.items || []).reduce((a, it) => a + (it.logs || []).filter((s) => s.type !== 'warmup').length, 0);
+  return `<section class="card tint glow mt16">
+    <div class="small bold accent">${L('كمّل تمرينك', 'Finish your workout')}</div>
+    <div class="row between mt8"><h2 class="h2" style="color:var(--text)">${en(w.name)}</h2><span class="small">${L('بدأته', 'Started')} ${new Date(w.startedAt).toDateString() === new Date().toDateString() ? L('النهارده', 'today') : esc(WEEKDAYS[new Date(w.startedAt).getDay()])}</span></div>
+    <div class="bar mt12"><i style="width:${total ? Math.round((done / total) * 100) : 0}%"></i></div>
+    <div class="small mt8">${L(`سجّلت ${n(done)} من ${n(total)} مجموعة`, `Logged ${done} of ${total} sets`)}</div>
+    <a class="btn btn-primary mt16" href="#/workout">${icon('play', 18)}${L('كمّل التمرين', 'Continue the workout')}</a>
+    <button class="btn btn-ghost mt4" data-a="discard">${L('مش عايزه، امسحه', 'I don\'t want it, delete it')}</button>
+  </section>`;
+}
+
+export const home = {
+  enter() { chosenDay = null; },
+  render() {
+    const s = M.settings(), unit = s.unit, now = Date.now();
+    const fin = M.finished();
+    const prog = M.activeProgram();
+    const open_ = M.openWorkout();
+    const streak = streakWeeks(fin.map((w) => Date.parse(w.startedAt)), now);
+    const d = new Date();
+    const pname = (s.profile?.name || '').trim().split(/\s+/)[0];
+    const hello = pname ? L(`أهلاً يا ${esc(pname)}`, `Hi ${esc(pname)}`) : L('أهلاً يا بطل', 'Hi champ');
+
+    // week strip
+    const wsT = weekStart(now);
+    const trained = new Set(fin.map((w) => dayKey(Date.parse(w.startedAt))));
+    const todayK = dayKey(now);
+    const week = WEEK_SHORT.map((lab, i) => {
+      const t = addDays(wsT, i), k = dayKey(t), dd = new Date(t).getDate();
+      const cls = trained.has(k) ? 'done' : k === todayK ? 'today' : t < now ? 'rest' : 'next';
+      return `<div class="d ${cls}" role="listitem"><span>${lab}</span><span class="c">${n(dd)}</span></div>`;
+    }).join('');
+
+    // today card
+    let today = '';
+    if (open_) today = resumeCard(open_);
+    else if (prog && prog.days.length) {
+      const idx = chosenDay ?? nextDayIndex(prog, fin);
+      const day = prog.days[idx];
+      const rows = day.items.slice(0, 3).map((it) => {
+        const ex = M.exById(it.ex), lt = M.lastTop(it.ex);
+        return `<div class="row between small" style="padding:6px 0"><span>${esc(M.exName(ex))}</span><span class="muted">${lt ? n(`${ex.mode === 'time' ? '' : fmtW(lt.w, unit) + ' × '}${lt.r}`) : L('أول مرة', 'First time')}</span></div>`;
+      }).join('');
+      const more = day.items.length - 3;
+      today = `<section class="card glow mt16">
+        <div class="row between"><span class="small bold muted">${L('تمرين النهارده', 'Today\'s workout')}</span>
+          ${prog.days.length > 1 ? `<button class="link small" data-a="pickDay">${L('يوم تاني', 'Another day')}</button>` : ''}</div>
+        <div class="row between mt8" style="align-items:baseline"><h2 class="h2">${en(day.name)}</h2>
+          <span class="small muted">${day.items.length ? `${cExercises(day.items.length)} · ${L(`حوالي ${n(estMinutes(day))} دقيقة`, `about ${estMinutes(day)} min`)}` : L('لسه مفيش تمارين', 'No exercises yet')}</span></div>
+        <div class="mt8">${rows}${more > 0 ? `<span class="small muted3">+ ${cExercises(more)} ${L('كمان', 'more')}</span>` : ''}</div>
+        <button class="btn btn-primary mt16" data-a="start" data-i="${idx}">${icon('play', 18)}${L('ابدأ التمرين', 'Start the workout')}</button>
+      </section>`;
+    } else {
+      today = `<section class="card mt16"><div class="small bold muted">${L('تمرين النهارده', 'Today\'s workout')}</div>
+        <p class="muted2 mt8">${L('مفيش برنامج شغال دلوقتي. اختار برنامج أو ابدأ تمرين فاضي وضيف تمارينك.', 'No active program right now. Pick a program, or start an empty workout and add your exercises.')}</p>
+        <div class="grid2 mt16"><a class="btn btn-outline btn-sm" style="width:100%" href="#/programs">${L('اختار برنامج', 'Pick a program')}</a>
+        <button class="btn btn-primary btn-sm" style="width:100%" data-a="startFree">${L('تمرين فاضي', 'Empty workout')}</button></div></section>`;
+    }
+
+    // stats
+    const vThis = M.weekVolume(0), vLast = M.weekVolume(1);
+    const pct = vLast > 0 ? Math.round(((vThis - vLast) / vLast) * 100) : null;
+    const prs = M.monthPRs();
+    let lastPR = '';
+    if (prs.length) {
+      const w = fin.find((x) => Date.parse(x.startedAt) === prs[0].at);
+      const it = w && w.items.find((i) => i.ex === prs[0].ex);
+      const set = it && it.logs.filter((x) => x.pr && isWorking(x)).pop();
+      const ex = M.exById(prs[0].ex);
+      lastPR = `${L('آخرهم:', 'Latest:')} ${esc(M.exName(ex))} ${set ? n(ex.mode === 'time' ? `${set.r}s` : `${fmtW(set.w, unit)} × ${set.r}`) : ''}`;
+    }
+    const recent = fin.slice(0, 3).map((w) => `<a class="item" href="#/history?d=${dayKey(Date.parse(w.startedAt))}">
+        <span class="badge">${icon('dumbbell', 20)}</span>
+        <div class="grow col" style="gap:2px"><bdi dir="ltr" class="bold" style="text-align:start">${esc(w.name)}</bdi><span class="small muted">${WEEKDAYS[new Date(w.startedAt).getDay()]} · ${n(M.durationMin(w))} ${L('دقيقة', 'min')}</span></div>
+        <span class="small muted">${n(fmtInt(toDisp(M.volumeOf(w), unit)))} ${unitWord(unit)}</span></a>`).join('');
+
+    return `<div class="screen with-nav">
+      <div class="row between">
+        <div class="col" style="gap:2px"><h1 class="title" style="font-size:24px">${hello}</h1>
+          <span class="small muted">${L(`${WEEKDAYS[d.getDay()]}، ${n(d.getDate())} ${MONTHS[d.getMonth()]}`, `${WEEKDAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`)}</span></div>
+        ${streak ? `<span class="pill accent">${icon('flame', 16)}${cWeeks(streak)} ${L('ورا بعض', 'in a row')}</span>` : ''}
+      </div>
+      <p class="coach-line mt12">${coachLine(fin, streak, now)}</p>
+      <div class="week mt12" role="list" aria-label="${L('الأسبوع ده', 'This week')}">${week}</div>
+      ${today}
+      <a class="help-link" href="#/help">${icon('info', 16)}${L('مش في المود أو عندك مشكلة النهارده؟', 'Not in the mood or stuck on something today?')}</a>
+      <div class="grid2 mt12">
+        <div class="stat"><span class="l">${L('حجم الأسبوع', 'Weekly volume')}</span><span class="n">${n(fmtInt(toDisp(vThis, unit)))} <span class="small muted">${unitWord(unit)}</span></span>
+          <span class="xs ${pct > 0 ? 'accent' : 'muted'}">${pct == null ? L('أول أسبوع ليك', 'Your first week') : L(`${n((pct > 0 ? '+' : '') + pct + '%')} عن الأسبوع اللي فات`, `${(pct > 0 ? '+' : '') + pct}% vs last week`)}</span></div>
+        <div class="stat"><span class="l">${L('أرقام قياسية الشهر ده', 'PRs this month')}</span><span class="n">${n(prs.length)}</span>
+          <span class="xs muted ellipsis">${prs.length ? lastPR : L('لسه.. أول واحد جاي', 'None yet.. the first one is coming')}</span></div>
+      </div>
+      ${fin.length ? `<div class="row between mt24"><h2 class="h3">${L('آخر التمرينات', 'Recent workouts')}</h2><a class="link" href="#/history">${L('الكل', 'All')}</a></div>
+      <div class="list mt8">${recent}</div>` : ''}
+    </div>${nav('/home')}`;
+  },
+  actions: {
+    start: (el) => {
+      const prog = M.activeProgram();
+      M.startWorkout(prog, Number(el.dataset.i));
+      go('/workout');
+    },
+    startFree: () => { M.startWorkout(null, 0); go('/workout'); },
+    pickDay: () => {
+      const prog = M.activeProgram();
+      const cur = chosenDay ?? nextDayIndex(prog, M.finished());
+      open({
+        render: () => `<div class="h3">${L('تلعب أنهي يوم؟', 'Which day today?')}</div><div class="col gap8 mt16">${prog.days.map((d, i) =>
+          `<button class="option ${i === cur ? 'on' : ''}" data-a="day" data-i="${i}"><span class="radio"></span><span class="grow"><bdi dir="ltr" class="bold">${esc(d.name)}</bdi><span class="small muted" style="display:block">${cExercises(d.items.length)}</span></span></button>`).join('')}</div>`,
+        actions: { day: (el) => { chosenDay = Number(el.dataset.i); close(); render(); } }
+      });
+    },
+    discard: async () => {
+      const ok = await confirm({ title: L('تمسح التمرين ده؟', 'Delete this workout?'), body: L('المجاميع اللي سجلتها فيه هتتمسح.', 'The sets you logged in it will be deleted.'), ok: L('امسحه', 'Delete'), danger: true });
+      if (ok) { const w = M.openWorkout(); if (w) M.deleteWorkout(w.id); render(); }
+    }
+  }
+};

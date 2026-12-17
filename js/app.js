@@ -1,0 +1,130 @@
+// Iron Log — app shell: routes, guard, login/logout, boot.
+import * as db from './db.js';
+import * as api from './api.js';
+import * as sync from './sync.js';
+import * as M from './model.js';
+import { route, setGuard, resolve, render, startEvents, go, confirm, closeAll, globalAction, rerenderOverlays } from './kit.js';
+import { setLang, L } from './i18n.js';
+import { toast, n } from './ui.js';
+import { login, code, blocked } from './screens/auth.js';
+import { welcome } from './screens/welcome.js';
+import { onboard } from './screens/onboard.js';
+import { home } from './screens/home.js';
+import { workoutScreen, editWorkout } from './screens/workout.js';
+import { summary } from './screens/summary.js';
+import { history } from './screens/history.js';
+import { progress } from './screens/progress.js';
+import { settings } from './screens/settings.js';
+import { programs, programDetail, programEdit, planReceive, importPending } from './screens/programs.js';
+import { admin } from './screens/admin.js';
+import { help } from './screens/help.js';
+import { exercise } from './screens/exercise.js';
+import { leaderboard } from './screens/leaderboard.js';
+
+route('/login', login);
+route('/code', code);
+route('/blocked', blocked);
+route('/welcome', welcome);
+route('/onboard', onboard);
+route('/home', home);
+route('/workout', workoutScreen);
+route('/edit/:id', editWorkout);
+route('/summary/:id', summary);
+route('/history', history);
+route('/progress', progress);
+route('/settings', settings);
+route('/programs', programs);
+route('/program/:id', programDetail);
+route('/program-edit/:id', programEdit);
+route('/p/:code', planReceive);
+route('/admin', admin);
+route('/help', help);
+route('/help/:id', help);
+route('/exercise/:id', exercise);
+route('/leaderboard', leaderboard);
+
+// Language switch: any screen can show it (ui.langSwitch).
+globalAction('setLang', (el) => { setLang(el.dataset.l); render(); rerenderOverlays(); });
+
+const PROGRAM_PAGES = /^\/(programs|program\/|program-edit\/|p\/)/;
+setGuard((p) => {
+  const base = p.split('?')[0];
+  if (base.startsWith('/p/')) return null;                       // a shared plan is public
+  const s = api.session();
+  if (!s) return base === '/login' || base === '/code' ? null : '/login';
+  if (base === '/login' || base === '/code') return '/home';
+  const prof = db.getMeta('profile');
+  if (prof && prof.status === 'blocked') return base === '/blocked' ? null : '/blocked';
+  if (base === '/blocked') return '/home';
+  if (base === '/admin' && !(prof?.is_admin || api.DEMO || s.demo)) return '/settings';
+  if (!M.settings().programChosen && base !== '/welcome' && base !== '/onboard' && !PROGRAM_PAGES.test(base)) return '/welcome';
+  if (base === '/' || base === '') return '/home';
+  return null;
+});
+
+// Called by the Code screen once the code is accepted.
+export async function afterLogin() {
+  const s = api.session();
+  const pending = db.getMeta('pendingPlan');
+  const prevUser = db.getMeta('userId');
+  if (prevUser && prevUser !== s.user.id) {
+    // another account was used on this phone: its local copy goes, the new one syncs down
+    const keep = db.getMeta('session');
+    await db.wipe();
+    db.setMeta('session', keep);
+  }
+  db.setMeta('userId', s.user.id);
+  if (!db.getMeta('createdAt')) db.setMeta('createdAt', new Date().toISOString());
+  if (pending) db.setMeta('pendingPlan', pending);
+  await sync.refreshProfile();
+  sync.refreshVideos();
+  if (db.getMeta('profile')?.status === 'blocked') { go('/blocked', true); return; }
+  if (!api.DEMO && !s.demo) {
+    toast(L('بنجيب بياناتك…', 'Getting your data…'));
+    await sync.syncNow();
+    M.recomputePRs();
+  }
+  if (await importPending()) return;
+  go(M.settings().programChosen ? '/home' : '/welcome', true);
+}
+
+// force: skip the unsynced-data warning (the user already confirmed elsewhere)
+export async function logout(force = false) {
+  if (!force) {
+    const pending = db.dirtyCount();
+    const demo = api.DEMO || api.session()?.demo;
+    let body = L('هتحتاج إيميلك وكود جديد عشان تدخل تاني.', 'You\'ll need your email and a new code to sign back in.');
+    if (demo) body = L('دي نسخة تجربة، وكل تمارينك اللي على الموبايل ده هتتمسح.', 'This is a demo, and all your workouts on this phone will be deleted.');
+    else if (pending) body = L(`فيه ${pending} تغيير لسه متبعتش لحسابك (مفيش نت). لو خرجت دلوقتي هيضيعوا.`, `${pending} changes haven't reached your account yet (no internet). If you sign out now they'll be lost.`);
+    const ok = await confirm({ title: L('تخرج من حسابك؟', 'Sign out?'), body, ok: L('اخرج', 'Sign out'), danger: !!(pending || demo) });
+    if (!ok) return;
+  }
+  try { await api.signOut(); } catch { /* ignore */ }
+  closeAll(false);
+  await db.wipe();
+  go('/login', true);
+}
+
+// ---------- boot ----------
+async function boot() {
+  await db.init();
+  startEvents();
+  db.onChange((src) => { if (src === 'remote') M.recomputePRs(); render(); });
+  sync.onStatus(() => { if (location.hash.startsWith('#/settings')) render(); });
+  resolve();
+  sync.start();
+  if (api.session() && !api.session().demo) {
+    sync.refreshProfile().then(() => {
+      const st = db.getMeta('profile')?.status;
+      if (st === 'blocked' && !location.hash.startsWith('#/blocked')) go('/blocked', true);
+      else if (st === 'active' && location.hash.startsWith('#/blocked')) go('/home', true);
+    });
+    sync.refreshVideos();
+    sync.syncSoon(300);
+  }
+  if ('serviceWorker' in navigator && window.isSecureContext && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+  if (db.isMemoryOnly()) toast(L('المتصفح ده مش بيحفظ البيانات (وضع خاص؟).. تمارينك هتضيع لما تقفله.', 'This browser doesn\'t save data (private mode?).. your workouts will be lost when you close it.'), 6000);
+}
+boot();

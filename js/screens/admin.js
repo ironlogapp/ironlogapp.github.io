@@ -1,0 +1,148 @@
+// Admin panel (owner only). The server enforces is_admin on every call; hiding the screen is only cosmetic.
+import { FEMALE_KEY } from './exercise.js';
+import { icon, esc, n, en, toast, dateShort, ago } from '../ui.js';
+import { render, open, close, rerenderOverlays, confirm, topbar } from '../kit.js';
+import { L } from '../i18n.js';
+import { exName } from '../model.js';
+import { fmtInt, searchExercises } from '../core.js';
+import { SEED_EXERCISES, MUSCLES } from '../seed.js';
+import { FEMALE_IDS, yt } from '../conditioning.js';
+import * as api from '../api.js';
+import * as db from '../db.js';
+import * as sync from '../sync.js';
+import * as M from '../model.js';
+
+const st = { tab: 'users', stats: null, users: null, q: '', filter: 'all', open: null, err: '', loading: false, vq: '', vg: 'male' };
+let searchT = null;
+
+async function load() {
+  st.loading = true; st.err = ''; render();
+  try {
+    const [stats, users] = await Promise.all([api.adminStats(), api.adminUsers(st.q.trim(), st.filter)]);
+    st.stats = stats; st.users = users || [];
+  } catch (e) {
+    st.err = e.code === 'offline' || e.code === 'network' ? L('محتاج نت عشان لوحة الأدمن تشتغل.', 'The admin panel needs internet.') : L('حصلت مشكلة.. اتأكد إن حسابك أدمن وجرّب تاني.', 'Something went wrong. Make sure your account is an admin and try again.');
+  }
+  st.loading = false; render();
+}
+function seenText(t) {
+  if (!t) return L('لسه مظهرش', 'Not seen yet');
+  const d = new Date(t), now = new Date();
+  const days = Math.floor((new Date(now.toDateString()) - new Date(d.toDateString())) / 864e5);
+  return days <= 0 ? L('ظهر النهارده', 'Seen today') : days === 1 ? L('ظهر امبارح', 'Seen yesterday') : L(`ظهر من ${ago(d.getTime())}`, `Seen ${ago(d.getTime())} ago`);
+}
+
+export const admin = {
+  enter() { st.open = null; load(); },
+  render() {
+    const meId = api.session()?.user?.id;
+    const tabs = `<div class="seg mt12"><button class="${st.tab === 'users' ? 'on' : ''}" data-a="tab" data-v="users">${L('المستخدمين', 'Users')}</button><button class="${st.tab === 'videos' ? 'on' : ''}" data-a="tab" data-v="videos">${L('فيديوهات التمارين', 'Exercise videos')}</button></div>`;
+    const head = `${topbar(L('لوحة الأدمن', 'Admin panel'), { back: '/settings' })}<span class="small muted">${L('ليك انت بس', 'Only for you')}${api.DEMO ? L(' · نسخة تجربة: بتشوف حسابك بس', ' · Demo: you see your own account only') : ''}</span>${tabs}`;
+    if (st.tab === 'videos') return `<div class="screen">${head}${videosHTML()}</div>`;
+    const s = st.stats || {};
+    const stats = [[L('كل المستخدمين', 'All users'), s.total], [L('نشطين الأسبوع ده', 'Active this week'), s.active_week], ['Pro', s.pro], [L('مقفولين', 'Blocked'), s.blocked]];
+    const users = (st.users || []).map((u) => {
+      const blocked = u.status === 'blocked', pro = u.plan === 'pro', open_ = st.open === u.id, me = u.id === meId || u.id === 'local';
+      return `<div class="card mt8" style="padding:12px;${open_ ? 'border:1.5px solid var(--accent)' : ''}">
+        <button class="row gap8" style="width:100%;text-align:start" data-a="toggleU" data-id="${esc(u.id)}">
+          <span class="col grow" style="gap:2px;min-width:0"><span class="bold ellipsis ltr" dir="ltr" style="text-align:start">${esc(u.email)}</span>
+            <span class="xs muted">${L('سجّل', 'Joined')} ${dateShort(u.created_at)} · ${seenText(u.last_seen)}${u.is_admin ? L(' · أدمن', ' · admin') : ''}</span></span>
+          <span class="pill sm" style="${blocked ? 'background:var(--text);color:var(--bg)' : ''}">${blocked ? L('مقفول', 'Blocked') : L('نشط', 'Active')}</span>
+          <span class="pill sm">${pro ? en('Pro') : L('مجاني', 'Free')}</span></button>
+        ${open_ ? `<div class="grid2 mt12">
+          ${me ? `<span class="small muted" style="align-self:center">${L('ده حسابك', 'Your account')}</span>` : `<button class="btn btn-sm ${blocked ? 'btn-outline' : 'btn-danger'}" data-a="status" data-id="${esc(u.id)}" data-v="${blocked ? 'active' : 'blocked'}">${blocked ? L('افتح الحساب', 'Unblock') : L('اقفل الحساب', 'Block')}</button>`}
+          <button class="btn btn-sm btn-soft" data-a="plan" data-id="${esc(u.id)}" data-v="${pro ? 'free' : 'pro'}">${pro ? L('رجّعه مجاني', 'Make free') : L(`حوّله ${en('Pro')}`, `Make ${en('Pro')}`)}</button></div>` : ''}
+      </div>`;
+    }).join('');
+    return `<div class="screen">${head}
+      <div class="grid2 mt16">${stats.map(([l, v]) => `<div class="stat"><span class="l">${l.replace('Pro', en('Pro'))}</span><span class="n">${v == null ? '—' : n(fmtInt(v))}</span></div>`).join('')}</div>
+      <div class="search mt16">${icon('search', 18)}<input type="search" placeholder="${L('دوّر بالإيميل', 'Search by email')}" value="${esc(st.q)}" data-in="q" data-keep="q"></div>
+      <div class="chips mt12">${[['all', L('الكل', 'All')], ['active', L('نشط', 'Active')], ['blocked', L('مقفول', 'Blocked')], ['pro', 'Pro']].map(([k, l]) => `<button class="chip ${st.filter === k ? 'on' : ''}" style="height:36px" data-a="filter" data-v="${k}">${k === 'pro' ? en(l) : l}</button>`).join('')}</div>
+      ${st.err ? `<div class="empty mt16">${st.err}<br><button class="link mt8" data-a="reload">${L('جرّب تاني', 'Try again')}</button></div>` : ''}
+      ${st.loading && !st.users ? '<div class="center mt24"><span class="spinner"></span></div>' : ''}
+      <div class="mt8">${users || (st.users && !st.err ? `<div class="empty mt16">${L('مفيش حد بالبحث ده.', 'Nobody matches this search.')}</div>` : '')}</div>
+      ${st.users && st.users.length >= 200 ? `<p class="xs muted3 mt8">${L('بيظهر أول 200 بس.. دوّر بالإيميل عشان توصل لحد معيّن.', 'Only the first 200 show. Search by email to find someone.')}</p>` : ''}
+    </div>`;
+  },
+  actions: {
+    tab: (el) => { st.tab = el.dataset.v; render(); },
+    reload: () => load(),
+    q: (el) => { st.q = el.value; clearTimeout(searchT); searchT = setTimeout(load, 400); },
+    filter: (el) => { st.filter = el.dataset.v; load(); },
+    toggleU: (el) => { st.open = st.open === el.dataset.id ? null : el.dataset.id; render(); },
+    status: async (el) => {
+      const u = st.users.find((x) => x.id === el.dataset.id); const v = el.dataset.v;
+      if (v === 'blocked') {
+        const ok = await confirm({ title: L('تقفل الحساب ده؟', 'Block this account?'), body: L(`${esc(u.email)} مش هيقدر يسجّل تمارين جديدة أو يزامن لحد ما تفتحه تاني. بياناته مش هتتمسح.`, `${esc(u.email)} won't be able to log new workouts or sync until you unblock them. Their data isn't deleted.`), ok: L('اقفله', 'Block'), danger: true });
+        if (!ok) return;
+      }
+      try { await api.adminSetStatus(u.id, v); toast(v === 'blocked' ? L('اتقفل الحساب', 'Account blocked') : L('اتفتح الحساب', 'Account unblocked')); load(); } catch { toast(L('معرفناش نغيّر الحالة', 'Couldn\'t change the status')); }
+    },
+    plan: async (el) => {
+      const u = st.users.find((x) => x.id === el.dataset.id); const v = el.dataset.v;
+      try { await api.adminSetPlan(u.id, v); toast(v === 'pro' ? L('بقى Pro', 'Now Pro') : L('رجع مجاني', 'Back to free')); load(); } catch { toast(L('معرفناش نغيّر الخطة', 'Couldn\'t change the plan')); }
+    },
+    vq: (el) => { st.vq = el.value; render(); },
+    vg: (el) => { st.vg = el.dataset.v === 'female' ? 'female' : 'male'; render(); },
+    video: (el) => editVideo(el.dataset.id)
+  }
+};
+
+function videosHTML() {
+  const overrides = db.getMeta('videos', {}) || {};
+  const fem = st.vg === 'female';
+  const list = st.vq.trim() ? searchExercises(SEED_EXERCISES, st.vq) : SEED_EXERCISES;
+  return `<p class="small muted mt12">${L('لينكات اليوتيوب اللي بتظهر في صفحة «كيفية الأداء». التغيير بيوصل لكل المستخدمين. البنت بتشوف فيديوهات بنات بس والولد فيديوهات رجالة بس. لو مفيش فيديو للنوع ده بيظهر بحث يوتيوب لنفس النوع.', 'The YouTube links shown on the "How to do it" page. Changes reach every user. Women only see women\'s videos and men only see men\'s. With no video for that gender, a YouTube search for the same gender shows.')}</p>
+    <div class="seg mt12" role="group" aria-label="${L('فيديوهات', 'Videos for')}">${[['male', L('فيديوهات ذكر', 'Male videos')], ['female', L('فيديوهات أنثى', 'Female videos')]].map(([k, l]) => `<button class="${st.vg === k ? 'on' : ''}" data-a="vg" data-v="${k}" aria-pressed="${st.vg === k}">${l}</button>`).join('')}</div>
+    <div class="search mt12">${icon('search', 18)}<input type="search" placeholder="${L('دوّر على تمرين', 'Search exercises')}" value="${esc(st.vq)}" data-in="vq" data-keep="vq"></div>
+    <div class="col mt8">${list.map((e) => {
+      const key = fem ? FEMALE_KEY(e.id) : e.id;
+      const changed = Object.prototype.hasOwnProperty.call(overrides, key);
+      const cur = changed ? overrides[key] : fem ? yt(FEMALE_IDS[e.id]) : e.video;
+      return `<button class="row gap8" style="width:100%;text-align:start;min-height:56px;border-bottom:1px solid var(--surface2)" data-a="video" data-id="${e.id}">
+        <span class="col grow" style="gap:2px"><span>${esc(exName(e))}</span><span class="xs muted">${MUSCLES[e.muscle]}${changed ? L(' · متعدّل', ' · edited') : ''}</span></span>
+        <span class="pill sm ${cur ? 'accent' : ''}">${cur ? `${icon('video', 12)}${L('فيه فيديو', 'Has video')}` : L('مفيش', 'None')}</span></button>`;
+    }).join('')}</div>`;
+}
+
+function editVideo(id) {
+  const e = SEED_EXERCISES.find((x) => x.id === id);
+  if (!e) return;
+  const fem = st.vg === 'female';
+  const key = fem ? FEMALE_KEY(id) : id;
+  const orig = fem ? yt(FEMALE_IDS[id]) : e.video || '';
+  const overrides = db.getMeta('videos', {}) || {};
+  const has = Object.prototype.hasOwnProperty.call(overrides, key);
+  let v = has ? overrides[key] : orig;
+  let busy = false, err = '';
+  const save = async (url) => {
+    busy = true; rerenderOverlays();
+    try {
+      await api.adminSetVideo(key, url);
+      await sync.refreshVideos();
+      toast(L('اتحفظ', 'Saved')); close(); render();
+    } catch { busy = false; toast(L('معرفناش نحفظ.. جرّب تاني', 'Couldn\'t save. Try again.')); rerenderOverlays(); }
+  };
+  open({
+    render: () => `<div class="h3">${L('فيديو', 'Video:')} ${esc(exName(e))} · ${fem ? L('أنثى', 'Female') : L('ذكر', 'Male')}</div>
+      <p class="small muted mt4">${L('اللينك الأصلي:', 'Original link:')} ${orig ? `<span class="ltr" dir="ltr">${esc(orig.replace('https://www.', ''))}</span>` : L('مفيش', 'None')}</p>
+      <input class="mt12 ltr${err ? ' invalid' : ''}" dir="ltr" type="url" placeholder="https://www.youtube.com/watch?v=…" value="${esc(v)}" data-in="v" data-keep="vid" aria-label="${L('لينك الفيديو', 'Video link')}"${err ? ' aria-invalid="true" aria-describedby="err-vid"' : ''}>
+      ${err ? `<p class="field-err" id="err-vid" role="alert">${esc(err)}</p>` : ''}
+      <button class="btn btn-primary mt12" data-a="ok" ${busy ? 'disabled' : ''}>${L('احفظ اللينك', 'Save the link')}</button>
+      <div class="grid2 mt8"><button class="btn btn-ghost btn-sm" data-a="none" ${busy ? 'disabled' : ''}>${L('من غير فيديو', 'No video')}</button>
+      <button class="btn btn-ghost btn-sm" data-a="reset" ${busy || !has ? 'disabled' : ''}>${L('رجّع الأصلي', 'Restore original')}</button></div>`,
+    actions: {
+      v: (el) => { v = el.value.trim(); },
+      ok: () => {
+        let u;
+        if (!v) { err = L('حط لينك الفيديو الأول.', 'Paste the video link first.'); rerenderOverlays(); return; }
+        try { u = new URL(v); } catch { err = L('اللينك ده مش مظبوط', 'This link isn\'t valid'); rerenderOverlays(); return; }
+        if (u.protocol !== 'https:' || !/^((www|m)\.)?(youtube\.com|youtu\.be)$/.test(u.hostname)) { err = L('حط لينك يوتيوب يبدأ بـ https', 'Use a YouTube link that starts with https'); rerenderOverlays(); return; }
+        err = '';
+        save(u.toString());
+      },
+      none: () => save(''),
+      reset: () => save(null)
+    }
+  });
+}

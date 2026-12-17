@@ -1,0 +1,73 @@
+# Publishes Iron Log on GitHub Pages every time you push to main.
+# config.js is written here from the repository's Variables
+# (Settings > Secrets and variables > Actions > Variables), so no key lives in the code.
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Run the tests
+        run: npm test
+
+      - id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Build the site folder
+        env:
+          BASE_URL: ${{ steps.pages.outputs.base_url }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+          FACEBOOK_URL: ${{ vars.FACEBOOK_URL }}
+        run: |
+          mkdir -p _site
+          cp -r index.html privacy.html styles.css manifest.webmanifest sw.js fonts icons js _site/
+          node -e '
+            const c = {
+              SUPABASE_URL: process.env.SUPABASE_URL || "",
+              SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY || "",
+              INSTAGRAM_URL: "https://instagram.com/ahmedgalal.fit",
+              FACEBOOK_URL: process.env.FACEBOOK_URL || ""
+            };
+            require("fs").writeFileSync("_site/config.js", "window.IRONLOG_CONFIG = " + JSON.stringify(c, null, 2) + ";\n");
+          '
+          # A new cache name on every deploy, so phones pick up the update.
+          sed -i "s/const VERSION = 'ironlog-dev';/const VERSION = 'ironlog-${GITHUB_SHA::12}';/" _site/sw.js
+          touch _site/.nojekyll
+          # Facebook and WhatsApp need full addresses for the link preview.
+          sed -i "s#content=\"icons/icon-512.png\"#content=\"${BASE_URL}/icons/icon-512.png\"#" _site/index.html
+          sed -i "s#<meta property=\"og:title\"#<meta property=\"og:url\" content=\"${BASE_URL}/\">\n<meta property=\"og:title\"#" _site/index.html
+          # Only this site's own files may run, and the app may talk only to your Supabase project.
+          CSP="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' ${SUPABASE_URL}; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+          sed -i "s#<meta charset=\"utf-8\">#<meta charset=\"utf-8\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"${CSP}\">#" _site/index.html
+          grep -q 'Content-Security-Policy' _site/index.html
+          grep -q "og:image\" content=\"http" _site/index.html
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - uses: actions/deploy-pages@v4
