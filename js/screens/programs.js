@@ -10,6 +10,7 @@ import * as db from '../db.js';
 import * as api from '../api.js';
 import { openPicker } from './picker.js';
 import { restLabel } from './workout.js';
+import { videoFor, videoGender } from './exercise.js';
 
 const PREFIX = 'IRON1-';
 const perWeekText = (k) => `${cDays(k)} ${L('في الأسبوع', 'a week')}`;
@@ -75,9 +76,10 @@ export const programDetail = {
     const day = prog.days[di] || { name: '', items: [] };
     const rows = day.items.map((it) => {
       const ex = M.exById(it.ex);
+      const v = videoFor(ex, videoGender());
       return `<div class="row gap8" style="min-height:52px;border-top:1px solid var(--surface2)">
         <span class="grow">${esc(M.exName(ex))}</span><span class="small muted" style="min-width:76px;text-align:center">${n(`${it.sets} × ${range(it)}`)}</span>
-        ${ex.video ? `<a class="icon-btn" style="width:36px;height:36px;background:var(--surface2);border:0;color:var(--accent)" href="${esc(ex.video)}" target="_blank" rel="noopener" aria-label="${L(`شوف طريقة ${esc(ex.name_ar)} على يوتيوب`, `How to do ${esc(M.exName(ex))} on YouTube`)}">${icon('play', 14)}</a>` : '<span style="width:36px"></span>'}</div>`;
+        ${v.coach ? `<a class="icon-btn" style="width:36px;height:36px;background:var(--surface2);border:0;color:var(--accent)" href="${esc(v.url)}" target="_blank" rel="noopener" aria-label="${L(`شوف طريقة ${esc(ex.name_ar)} على يوتيوب`, `How to do ${esc(M.exName(ex))} on YouTube`)}">${icon('play', 14)}</a>` : '<span style="width:36px"></span>'}</div>`;
     }).join('');
     const back = fromWelcome ? '/programs?from=welcome' : mine ? '/settings' : '/programs';
     const fullName = { PHUL: 'Power Hypertrophy Upper Lower', PHAT: 'Power Hypertrophy Adaptive Training', PPLUL: 'Push Pull Legs Upper Lower' }[prog.name];

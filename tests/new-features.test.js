@@ -179,12 +179,33 @@ test('csv: rpe column after effort', () => {
 
 test('videos: built-in women, warm-up, stretch and cardio links are well formed', async () => {
   const V = await import('../js/conditioning.js');
-  const ids = [...Object.values(V.FEMALE_IDS), ...Object.values(V.WARMUP_IDS), ...Object.values(V.STRETCH_IDS), ...Object.values(V.CARDIO_IDS)];
+  const sets = [V.WARMUP_IDS, V.STRETCH_IDS, V.CARDIO_IDS];
+  const ids = [...Object.values(V.FEMALE_IDS), ...sets.flatMap((m) => [...Object.values(m.male), ...Object.values(m.female)])];
   for (const id of ids) assert.match(id, /^[\w-]{11}$/);
   assert.equal(new Set(ids).size, ids.length);
   for (const k of Object.keys(V.FEMALE_IDS)) assert.ok(exMap[k], `unknown exercise ${k}`);
-  for (const c of CARDIO) assert.ok(V.CARDIO_IDS[c.id], c.id);
+  for (const c of CARDIO) assert.ok(V.CARDIO_IDS.male[c.id], c.id);
+  for (const f of ['upper', 'lower', 'full']) for (const m of [V.WARMUP_IDS, V.STRETCH_IDS]) assert.ok(m.male[f] && m.female[f], f);
   assert.equal(V.yt(''), '');
+});
+
+test('videos: a man never gets a women\'s video, a woman gets hers', async () => {
+  const V = await import('../js/conditioning.js');
+  const women = new Set([...Object.values(V.FEMALE_IDS), ...[V.WARMUP_IDS, V.STRETCH_IDS, V.CARDIO_IDS].flatMap((m) => Object.values(m.female))]);
+  const idsIn = (html) => (html.match(/watch\?v=[\w-]{11}/g) || []).map((x) => x.slice(8));
+  for (const g of ['male', undefined, '', 'robot']) {
+    const got = [...idsIn(V.cardioCard('cut', 80, 'yes', g))];
+    for (const f of ['upper', 'lower', 'full', 'bogus']) got.push(...idsIn(V.warmupCard(f, g)), ...idsIn(V.stretchCard(f, g)));
+    assert.equal(got.length, CARDIO.length + 8);
+    for (const id of got) assert.ok(!women.has(id), `${String(g)} got a women's video ${id}`);
+  }
+  for (const e of SEED_EXERCISES) if (e.video) assert.ok(!women.has(e.video.split('v=')[1]), e.id);
+  for (const f of ['upper', 'lower', 'full']) {
+    assert.ok(V.warmupCard(f, 'female').includes(V.WARMUP_IDS.female[f]));
+    assert.ok(V.stretchCard(f, 'female').includes(V.STRETCH_IDS.female[f]));
+  }
+  const fem = V.cardioCard('cut', 80, 'yes', 'female');
+  for (const c of CARDIO) assert.ok(fem.includes(V.CARDIO_IDS.female[c.id] || V.CARDIO_IDS.male[c.id]), c.id);
 });
 
 test('feminine Arabic: speaks to her, leaves things and exercise names alone', async () => {

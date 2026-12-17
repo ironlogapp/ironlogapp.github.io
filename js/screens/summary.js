@@ -12,7 +12,7 @@ const HANDLE = '@ahmedgalal.fit';
 
 // The cardio question's answer per workout (kept while the app is open).
 const cardioAnswer = new Map();
-const cardioHTML = (w) => cardioCard(M.settings().profile?.goal, M.bw(), cardioAnswer.get(w.id));
+const cardioHTML = (w) => cardioCard(M.settings().profile?.goal, M.bw(), cardioAnswer.get(w.id), M.settings().profile?.gender);
 function answerCardio(a) {
   const w = M.workout(params().id); if (!w) return;
   cardioAnswer.set(w.id, a);
@@ -142,7 +142,7 @@ export const summary = {
       ${prs.length ? `<h2 class="h3" style="margin:16px 0 8px">${cPRs(prs.length)}</h2><div class="col" style="gap:8px">${prCards}</div>` : ''}
       ${rows ? `<div class="col mt12" style="gap:4px">${rows}</div>` : ''}
       ${more > 0 ? `<div class="small muted" style="height:40px;display:flex;align-items:center">+ ${cExercises(more)} ${L('كمان', 'more')}</div>` : ''}
-      ${suggestedProgram(w) ? `${stretchCard(dayFocus(w.items, M.exMap()))}${cardioHTML(w)}` : ''}
+      ${suggestedProgram(w) ? `${stretchCard(dayFocus(w.items, M.exMap()), M.settings().profile?.gender)}${cardioHTML(w)}` : ''}
       <div style="margin-top:auto;padding-top:20px">
         ${prs.length ? `<button class="btn btn-primary" data-a="share">${icon('share', 20, 2.4)}${L('شارك الرقم الجديد', 'Share your new PR')}</button>` : ''}
         <button class="btn btn-outline mt8" data-a="done">${L('تم', 'Done')}</button></div>

@@ -21,12 +21,23 @@ export const FEMALE_IDS = {
   incline_db_curl: 'TUjhTkzvirE', hammer_curl: '6EPze0SdIP0', walking_lunges: '2LQ1krDBiYY'
 };
 
-// About 5 minutes each.
-export const WARMUP_IDS = { upper: 'mf6CZ5_7dfc', lower: 'QLkLKfL_7F0', full: 'khOmp34A_tA' };
-export const STRETCH_IDS = { upper: '0ZkuKwjyWtI', lower: 'myN0dGpJabc', full: 'HtJv4Gv5HTQ' };
-export const CARDIO_IDS = {
-  walk: 'Ii71nAaRc_8', elliptical: 'tbChqvQ4LHQ', bike: 'z99qyGHnFLI', rower: '4zWu1yuJ0_g', stairs: '3em7OSwezhI', jog: 'aKfJJ1TuyE4'
+// About 5 minutes each. Every routine and how-to has a men's and a women's video.
+// A man always gets the men's video and never a women's one. A woman gets the women's video,
+// or the men's one where there's no women's video yet (the jog how-to).
+export const WARMUP_IDS = {
+  male: { upper: 'k9MY1ijAvGo', lower: 'QLkLKfL_7F0', full: '9eydA0oKJa0' },
+  female: { upper: 'mCQshe1kC80', lower: 'YAPloaFQF0E', full: 'khOmp34A_tA' }
 };
+export const STRETCH_IDS = {
+  male: { upper: '0ZkuKwjyWtI', lower: 'myN0dGpJabc', full: 'HtJv4Gv5HTQ' },
+  female: { upper: 'bbeIAOiVKMg', lower: 'lOfMD1lpvX0', full: 'TdyCkim0nQo' }
+};
+export const CARDIO_IDS = {
+  male: { walk: 'NAsObfFJXvE', elliptical: 'EesEvYohy5o', bike: 'z99qyGHnFLI', rower: 'ZN0J6qKCIrI', stairs: '3em7OSwezhI', jog: 'aKfJJ1TuyE4' },
+  female: { walk: 'Ii71nAaRc_8', elliptical: 'tbChqvQ4LHQ', bike: 'NwwDBARCGgo', rower: '4zWu1yuJ0_g', stairs: '01H1FkKiQMI' }
+};
+// The video id for this gender. Anything but 'female' counts as male.
+export const genderId = (map, key, gender) => (gender === 'female' && map.female[key]) || map.male[key] || '';
 
 export const yt = (id) => (id ? YT + id : '');
 
@@ -125,18 +136,18 @@ export const cheer = (k = Math.floor(Math.random() * CHEER_AR.length)) => (isEn(
 const videoBtn = (url, label) => `<a class="btn btn-outline btn-sm mt12" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${icon('play', 16)}${label}</a>`;
 const volNote = () => `<p class="xs muted3 mt8">${L('لو الفيديو فيه أغاني، وطّي الصوت.', 'If the video has music, turn the volume down.')}</p>`;
 
-export function warmupCard(focus) {
-  const f = WARMUP_IDS[focus] ? focus : 'full';
+export function warmupCard(focus, gender) {
+  const f = WARMUP_IDS.male[focus] ? focus : 'full';
   return `<div class="card cond mt12"><div class="row gap8">${icon('flame', 18)}<span class="bold grow">${L('سخّن الأول: 5 دقايق', 'Warm up first: 5 minutes')}</span><span class="xs muted">${L('قبل التمرين', 'Before you lift')}</span></div>
     <p class="small muted2 mt8">${L('حركات خفيفة بتفتح المفاصل وبتجهّز عضلاتك. اعملها مع الفيديو.', 'Light moves that loosen your joints and get your muscles ready. Follow the video.')}</p>
-    ${videoBtn(yt(WARMUP_IDS[f]), L('شوف فيديو الإحماء', 'Watch the warm-up video'))}
+    ${videoBtn(yt(genderId(WARMUP_IDS, f, gender)), L('شوف فيديو الإحماء', 'Watch the warm-up video'))}
     <p class="xs muted3 mt8">${L('بعدها اعمل مجموعة إحماء خفيفة قبل أول تمرين تقيل.', 'Then do a light warm-up set before your first heavy lift.')}</p></div>`;
 }
-export function stretchCard(focus) {
-  const f = STRETCH_IDS[focus] ? focus : 'full';
+export function stretchCard(focus, gender) {
+  const f = STRETCH_IDS.male[focus] ? focus : 'full';
   return `<div class="card cond mt12"><div class="row gap8">${icon('clock', 18)}<span class="bold grow">${L('إطالات بعد التمرين: 5 دقايق', 'Stretch after: 5 minutes')}</span></div>
     <p class="small muted2 mt8">${L('اثبت في كل إطالة واتنفس بهدوء، ومن غير ما توصل لألم.', 'Hold each one and breathe slowly, without going into pain.')}</p>
-    ${videoBtn(yt(STRETCH_IDS[f]), L('شوف فيديو الإطالات', 'Watch the stretching video'))}</div>`;
+    ${videoBtn(yt(genderId(STRETCH_IDS, f, gender)), L('شوف فيديو الإطالات', 'Watch the stretching video'))}</div>`;
 }
 
 // Small line drawings of each machine (64x48, drawn in the current text colour).
@@ -152,8 +163,8 @@ const MACHINE_SVG = {
 export const machineSvg = (id) => `<svg viewBox="0 0 64 48" width="64" height="48" aria-hidden="true" class="machine">${MACHINE_SVG[id] || ''}</svg>`;
 
 // Summary screen: first a question, then the machines (yes) or a kind word (no).
-// answer: undefined | 'yes' | 'no'
-export function cardioCard(goal, kg, answer) {
+// answer: undefined | 'yes' | 'no'. gender: 'female' for the women's videos, else the men's.
+export function cardioCard(goal, kg, answer, gender) {
   const p = cardioPlan(goal);
   const plan = L(`${n(`${p.min}–${p.max}`)} دقيقة · ${p.perWeek === 2 ? 'مرتين' : `${n(p.perWeek)} مرات`} في الأسبوع`, `${p.min}–${p.max} min · ${p.perWeek} times a week`);
   if (!answer) {
@@ -169,7 +180,7 @@ export function cardioCard(goal, kg, answer) {
   const rows = CARDIO.map((c) => {
     const name = isEn() ? c.en : c.ar;
     return `<li class="machine-row">${machineSvg(c.id)}<span class="col grow" style="gap:2px"><span class="bold">${esc(name)}</span><span class="xs muted2">${L(`حوالي ${n(kcalPerMin(c.met, kg))} سعرة في الدقيقة`, `about ${kcalPerMin(c.met, kg)} kcal a minute`)}</span></span>
-      <a class="icon-btn" href="${esc(yt(CARDIO_IDS[c.id]))}" target="_blank" rel="noopener noreferrer" aria-label="${L(`فيديو ${esc(name)}`, `Video: ${esc(name)}`)}">${icon('play', 16)}</a></li>`;
+      <a class="icon-btn" href="${esc(yt(genderId(CARDIO_IDS, c.id, gender)))}" target="_blank" rel="noopener noreferrer" aria-label="${L(`فيديو ${esc(name)}`, `Video: ${esc(name)}`)}">${icon('play', 16)}</a></li>`;
   }).join('');
   return `<div class="card cond mt12" id="cardio"><div class="row gap8">${icon('flame', 18)}<span class="bold grow">${L('اختار جهازك', 'Pick a machine')}</span></div>
     <p class="xs muted mt4">${plan}</p>

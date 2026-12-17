@@ -375,7 +375,7 @@ export const workoutScreen = {
       <div class="mt16"><span class="small muted">${L('تمرين', 'Exercise')} ${n(cur + 1)} ${L('من', 'of')} ${n(total)}${next ? ` · ${L('الجاي:', 'Next:')} ${esc(next)}` : ''}</span>
         <div class="bar mt8"><i style="width:${Math.round(((cur + (allDone ? 1 : 0)) / total) * 100)}%"></i></div></div>
       <div class="chips mt12">${w.items.map((x, k) => `<button class="chip ${k === cur ? 'on' : ''}" style="height:34px;font-size:13px" data-a="goto" data-k="${k}">${doneItem(x) ? icon('check', 14, 3) : n(k + 1)} ${esc(M.exName(M.exById(x.ex)))}${x.ss || w.items[k - 1]?.ss ? ` <span class="ss-mark">${en('SS')}</span>` : ''}</button>`).join('')}</div>
-      ${w.programId && M.program(w.programId)?.suggested && !w.items.some((x) => x.logs.some((s) => s.done)) ? warmupCard(dayFocus(w.items, M.exMap())) : ''}
+      ${w.programId && M.program(w.programId)?.suggested && !w.items.some((x) => x.logs.some((s) => s.done)) ? warmupCard(dayFocus(w.items, M.exMap()), M.settings().profile?.gender) : ''}
       <section class="ex-card mt12">
         <div class="row between" style="align-items:flex-start">
           <div class="col grow" style="gap:4px">
