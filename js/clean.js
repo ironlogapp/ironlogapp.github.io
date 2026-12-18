@@ -88,6 +88,7 @@ function settings(d) {
   for (const k of ['keepAwake', 'sound', 'vibrate', 'programChosen', 'proTools']) if (typeof d[k] === 'boolean') out[k] = d[k];
   if (d.videoGender === 'male' || d.videoGender === 'female') out.videoGender = d.videoGender;
   out.activeProgramId = typeof d.activeProgramId === 'string' ? d.activeProgramId : null;
+  if (Number.isInteger(d.planNoticeHidden) && d.planNoticeHidden > 0 && d.planNoticeHidden < 100) out.planNoticeHidden = d.planNoticeHidden;
   out.shareName = str(d.shareName, 50); out.shareHandle = str(d.shareHandle, 40);
   const pr = profile(d.profile); if (pr) out.profile = pr;
   return out;
@@ -103,7 +104,7 @@ function profile(p) {
     level: pick1(p.level, ['beginner', 'intermediate', 'pro']), days: int(p.days, 2, 6, null), session: pick1(p.session, [45, 60, 75, 90]),
     equipment: pick1(p.equipment, ['gym', 'home_db', 'bodyweight']),
     injuries: arr(p.injuries, 4).filter((x) => ['none', 'lower_back', 'knee', 'shoulder'].includes(x)),
-    focus: arr(p.focus, 3).filter((x) => ['balanced', ...MUSCLES].includes(x)),
+    focus: arr(p.focus, 3).filter((x) => ['balanced', ...MUSCLES, 'glutes'].includes(x)),
     at: date(p.at) || new Date(0).toISOString()
   };
   if (!o.name || Object.values(o).some((v) => v == null) || !o.injuries.length || !o.focus.length) return null;

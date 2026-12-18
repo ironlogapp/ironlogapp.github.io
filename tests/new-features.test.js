@@ -65,7 +65,7 @@ test('animation: every exercise gets a clean drawing, own variants point at real
 
 test('pro: RPE maps to the 4 effort levels and reps in reserve', () => {
   assert.deepEqual(RPE_VALUES, [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10]);
-  assert.deepEqual(RPE_VALUES.map(rpeToEffort), [1, 1, 1, 2, 2, 2, 3, 3, 4]);
+  assert.deepEqual(RPE_VALUES.map(rpeToEffort), [1, 1, 2, 2, 2, 2, 3, 3, 4]);
   assert.equal(rirOf(8), 2); assert.equal(rirOf(10), 0); assert.equal(rirOf(7.5), 2.5);
   for (const bad of [5, 11, 8.3, '8', null, NaN]) { assert.equal(isRpe(bad), false); assert.equal(rpeToEffort(bad), null); assert.equal(rirOf(bad), null); }
 });

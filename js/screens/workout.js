@@ -11,6 +11,33 @@ import { openPicker } from './picker.js';
 import { unlockAudio, playFeedbackTone, confetti } from '../fx.js';
 import { COACH, pick, EFFORT_KEY } from '../coach.js';
 import { dayFocus, warmupCard } from '../conditioning.js';
+import { CONFIG as PLAN } from '../plan-config.js';
+
+// Easier swaps (rules version 2): a beginner's program starts with the easier version and can switch back;
+// anyone who logs fewer reps than the bottom of the range on a body-weight move twice in a row is offered the easier one.
+const HOME_OK = new Set(['dumbbell', 'bodyweight']);
+function easierFor(w, it) {
+  const ex = M.exById(it.ex);
+  if (it.planOrig || ex?.mode !== 'added_bw' || !PLAN.abilitySubs[it.ex]) return null;
+  const last2 = M.historyFor(it.ex, Date.parse(w.startedAt), w.id).slice(0, 2);
+  const low = last2.length === 2 && last2.every((h) => { const ws = h.sets.filter(isWorking); return ws.length && Math.max(...ws.map((s) => s.r || 0)) < it.target.min; });
+  if (!low) return null;
+  const pr = M.settings().profile, home = !!pr && pr.equipment !== 'gym', lib = M.exMap();
+  const inDay = new Set(w.items.map((x) => x.ex));
+  return PLAN.abilitySubs[it.ex].find((id) => lib[id] && !inDay.has(id) && (!home || HOME_OK.has(lib[id].equipment))) || null;
+}
+// Swap the current exercise in today's workout and in the program day it came from.
+function swapForGood(w, to, back) {
+  const c = w.cur || 0, it = w.items[c], from = it.ex;
+  const ni = M.buildItem(to, it.target);
+  if (it.ss) ni.ss = true;
+  if (!back) ni.planOrig = from;
+  w.items[c] = ni; M.saveWorkout(w);
+  const prog = w.programId ? M.program(w.programId) : null;
+  const day = prog?.days.find((d) => d.id === w.dayId);
+  const pit = day?.items.find((x) => x.ex === from);
+  if (pit) { pit.ex = to; if (back) delete pit.orig; else pit.orig = from; M.saveProgram(prog); }
+}
 
 const EFFORTS = () => [[1, L('سهلة', 'Easy')], [2, L('مظبوطة', 'Right')], [3, L('صعبة', 'Hard')], [4, L('لآخر عدّة', 'To failure')]];
 export function restLabel(sec) {
@@ -392,6 +419,8 @@ export const workoutScreen = {
         <div class="row gap6 wrap mt12"><span class="pill sm">${L('الهدف:', 'Target:')} ${cSets(t.sets)} × ${n(`${t.min}–${t.max}`)}${isTime(ex) ? ` ${secWord()}` : ''}</span><span class="pill sm">${L('راحة', 'Rest')} ${restLabel(t.rest)}</span></div>
         ${noteTxt ? `<div class="note-line">${icon('pin', 16)}<span>${L('ملاحظتك:', 'Your note:')} ${esc(noteTxt)}</span></div>` : ''}
         ${sugHTML}
+        ${!it.logs.some((s) => s.done) && it.planOrig && M.exMap()[it.planOrig] ? `<button class="link small mt8" data-a="toOrig">${L('رجّع للتمرين الأصلي:', 'Switch back to the original:')} ${esc(M.exName(M.exById(it.planOrig)))}</button>` : ''}
+        ${!it.logs.some((s) => s.done) && easierFor(w, it) ? `<p class="small muted2 mt8">${L('آخر مرتين العدات كانت أقل من المدى.', 'Your reps were under the range the last two times.')} <button class="link small" data-a="toEasy">${L('جرّب البديل الأسهل:', 'Try the easier version:')} ${esc(M.exName(M.exById(easierFor(w, it))))}</button></p>` : ''}
         ${progressDots(it, cur, ex)}
         <div class="sets-head"><span>${L('مجموعة', 'Set')}</span><span>${L('آخر مرة', 'Last')}</span><span class="center">${wHead(ex, unit)}</span><span class="center">${isTime(ex) ? secWord() : repsWord()}</span><span></span></div>
         ${setRows(w, cur)}
@@ -436,6 +465,18 @@ export const workoutScreen = {
         w.cur = start; M.saveWorkout(w); render();
       }
     }),
+    toOrig: () => {
+      const w = M.openWorkout(); const it = w.items[w.cur || 0];
+      if (!it.planOrig || it.logs.some((s) => s.done)) return;
+      const to = it.planOrig; swapForGood(w, to, true); render();
+      toast(L('رجعنا للتمرين الأصلي في برنامجك.', 'Switched back to the original in your program.'));
+    },
+    toEasy: () => {
+      const w = M.openWorkout(); const it = w.items[w.cur || 0];
+      const to = easierFor(w, it); if (!to || it.logs.some((s) => s.done)) return;
+      swapForGood(w, to, false); render();
+      toast(L('حطينا البديل الأسهل في برنامجك، وتقدر ترجع للأصلي في أي وقت.', 'The easier version is in your program now; you can switch back any time.'));
+    },
     swap: () => {
       const w = M.openWorkout(); const it = w.items[w.cur || 0]; const ex = M.exById(it.ex);
       openPicker({

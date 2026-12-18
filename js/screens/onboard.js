@@ -64,7 +64,7 @@ const STEP_VIEWS = [
   // 5 · injuries + focus
   () => `<h1 class="title">${L('آخر حاجة', 'Last thing')}</h1>
     ${group('injuries', L('عندك إصابة أو ألم في مكان؟', 'Any injury or pain?'), `<div class="col gap8">${[['none', L('لأ، مفيش', 'No, none')], ['lower_back', L('أسفل الظهر', 'Lower back')], ['knee', L('الركبة', 'Knee')], ['shoulder', L('الكتف', 'Shoulder')]].map(([k, l]) => opt('injuries', k, l, '', true)).join('')}</div>`)}
-    ${group('focus', L('عايز تركز على عضلة معينة؟ (لحد 2)', 'Want to focus on a muscle? (up to 2)'), `<div class="chips-wrap">${[['balanced', L('متوازن، كله زي بعضه', 'Balanced, all the same')], ...Object.entries(MUSCLES)].map(([k, l]) => `<button class="chip ${os.a.focus.includes(k) ? 'on' : ''}" data-a="tog" data-f="focus" data-v="${k}" aria-pressed="${os.a.focus.includes(k)}">${l}</button>`).join('')}</div>`)}`
+    ${group('focus', L('عايز تركز على عضلة معينة؟ (لحد 2)', 'Want to focus on a muscle? (up to 2)'), `<div class="chips-wrap">${[['balanced', L('متوازن، كله زي بعضه', 'Balanced, all the same')], ...Object.entries(MUSCLES), ['glutes', en('Glutes')]].map(([k, l]) => `<button class="chip ${os.a.focus.includes(k) ? 'on' : ''}" data-a="tog" data-f="focus" data-v="${k}" aria-pressed="${os.a.focus.includes(k)}">${l}</button>`).join('')}</div>`)}`
 ];
 
 // Returns {field: message} for the current step; empty when it can move on.
@@ -108,8 +108,8 @@ function profileOf() {
 
 function resultView() {
   const prof = M.settings().profile || profileOf();
-  const { program, notes } = suggestPlan(prof);
-  const days = program.days.map((d) => `<div class="plan-day"><div class="row between"><span class="bold"><bdi dir="ltr">${esc(d.name)}</bdi></span><span class="xs muted">${cExercises(d.items.length)}</span></div>
+  const { program, notes, minutes } = suggestPlan(prof);
+  const days = program.days.map((d, i) => `<div class="plan-day"><div class="row between"><span class="bold"><bdi dir="ltr">${esc(d.name)}</bdi></span><span class="xs muted">${cExercises(d.items.length)} · ${L(`حوالي ${n(minutes[i])} دقيقة`, `about ${minutes[i]} min`)}</span></div>
     <div class="small muted2 mt4">${d.items.map((it) => esc(M.exName(M.exById(it.ex)))).join(' · ')}</div></div>`).join('');
   return `<h1 class="title">${L(`جاهز يا ${esc(prof.name)}`, `You're set, ${esc(prof.name)}`)}</h1>
     <p class="muted2 mt8">${L('ده البرنامج اللي نقترحه عليك على حسب إجاباتك.', 'Here\'s the program we suggest from your answers.')}</p>

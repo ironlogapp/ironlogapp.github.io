@@ -162,7 +162,7 @@ export const RPE_VALUES = [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10];
 export const isRpe = (x) => RPE_VALUES.includes(x);
 export function rpeToEffort(rpe) {
   if (!isRpe(rpe)) return null;
-  return rpe <= 7 ? 1 : rpe <= 8.5 ? 2 : rpe <= 9.5 ? 3 : 4;
+  return rpe < 7 ? 1 : rpe <= 8.5 ? 2 : rpe <= 9.5 ? 3 : 4; // RPE 7 and 8 count as "right" (glal, Dec 2026)
 }
 export const rirOf = (rpe) => (isRpe(rpe) ? 10 - rpe : null);
 

@@ -7,11 +7,23 @@ import * as push from '../push.js';
 import { nudgeKind } from '../push-core.js';
 import { COACH, pick } from '../coach.js';
 import { nextDayIndex, streakWeeks, weekStart, addDays, dayKey, fmtInt, isWorking } from '../core.js';
+import { suggestPlan, PLAN_VERSION } from '../plan.js';
 
 let chosenDay = null; // index override for today's card
 let nudgeBusy = false;
 
 const isFem = () => M.settings().profile?.gender === 'female';
+
+// A suggested program made with older rules: offer the newer version. Updating keeps every logged weight,
+// and an exercise that stays in the program carries on from its last weight (history is per exercise).
+export const planIsOld = (prog, s) => !!(prog && prog.suggested && (prog.planVersion || 1) < PLAN_VERSION && s.profile && (s.planNoticeHidden || 0) < PLAN_VERSION);
+function planNotice() {
+  return `<section class="card tint mt16">
+    <div class="bold">${L('فيه نسخة أحدث من برنامجك', 'There\'s a newer version of your program')}</div>
+    <p class="small muted2 mt4">${L('البرنامج المقترح اتظبط على قواعد جديدة للتمارين والمجاميع. أوزانك المتسجّلة مش هتتمسح، والتمارين اللي فضلت هتكمّل من آخر وزن.', 'The suggested program now follows new rules for exercises and sets. Your logged weights stay, and exercises that remain carry on from your last weight.')}</p>
+    <div class="grid2 mt12"><button class="btn btn-primary btn-sm" style="width:100%" data-a="planUpdate">${L('حدّث برنامجي', 'Update my program')}</button>
+    <button class="btn btn-ghost btn-sm" style="width:100%" data-a="planLater">${L('بعدين', 'Later')}</button></div></section>`;
+}
 
 // The "turn on notifications" card. Shows only to people who haven't turned them on. ✕ hides it for a week.
 export function nudgeCard(kind, fem = false, busy = false) {
@@ -148,6 +160,7 @@ export const home = {
       <p class="coach-line mt12">${coachLine(fin, streak, now)}</p>
       ${nudgeCard(nudgeKind(push.state(), push.nudgeHidden()), isFem(), nudgeBusy)}
       <div class="week mt12" role="list" aria-label="${L('الأسبوع ده', 'This week')}">${week}</div>
+      ${!open_ && planIsOld(prog, s) ? planNotice() : ''}
       ${today}
       <a class="help-link" href="#/help">${icon('info', 16)}${L('مش في المود أو عندك مشكلة النهارده؟', 'Not in the mood or stuck on something today?')}</a>
       <div class="grid2 mt12">
@@ -161,6 +174,16 @@ export const home = {
     </div>${nav('/home')}`;
   },
   actions: {
+    planUpdate: () => {
+      const s = M.settings(), prog = M.activeProgram();
+      if (!prog || !s.profile || M.openWorkout()) return;
+      const { program } = suggestPlan(s.profile);
+      M.saveProgram({ ...prog, name: program.name, perWeek: program.perWeek, planVersion: PLAN_VERSION, days: M.cloneProgram(program).days });
+      chosenDay = null;
+      toast(L('برنامجك اتحدّث.', 'Your program is updated.'));
+      render();
+    },
+    planLater: () => { M.saveSettings({ planNoticeHidden: PLAN_VERSION }); render(); },
     nudgeHide: () => { push.hideNudge(); render(); },
     nudgeOn: async () => {
       // Straight from the tap: iPhone only asks for permission inside a tap.

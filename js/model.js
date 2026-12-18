@@ -136,7 +136,8 @@ export function startWorkout(prog, dayIdx) {
   const w = {
     id: uid('w_'), name: day ? day.name : L('تمرين حر', 'Free workout'), programId: prog?.id || null, dayId: day?.id || null,
     startedAt: new Date().toISOString(), finishedAt: null, cur: 0,
-    items: day ? day.items.map((it) => buildItem(it.ex, it)) : []
+    // A superset and the beginner's easier swap come along from the program.
+    items: day ? day.items.map((it) => ({ ...buildItem(it.ex, it), ...(it.ss ? { ss: true } : {}), ...(it.orig ? { planOrig: it.orig } : {}) })) : []
   };
   saveWorkout(w);
   return w;

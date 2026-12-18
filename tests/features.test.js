@@ -28,13 +28,12 @@ test('plan: every answer combination gives a usable program from the library', (
     for (const equipment of ['gym', 'home_db', 'bodyweight']) for (const injuries of [['none'], ['knee', 'lower_back', 'shoulder']])
       for (const focus of [['balanced'], ['chest', 'arms']]) for (const age of [16, 30, 60]) {
         const p = { ...base, level, days, session, equipment, injuries, focus, age };
-        const { program, notes } = suggestPlan(p);
+        const { program, notes, minutes } = suggestPlan(p);
         n++;
         assert.ok(program.days.length >= 2 && program.days.length <= 6);
         assert.ok(program.suggested);
         for (const d of program.days) {
           assert.ok(d.items.length >= 2, `${JSON.stringify(p)} ${d.name}`);
-          assert.ok(d.items.length <= ({ 45: 4, 60: 5, 75: 6, 90: 7 })[session]);
           for (const it of d.items) {
             assert.ok(ids.has(it.ex), it.ex);
             assert.ok(it.sets >= 1 && it.sets <= 4);
@@ -42,17 +41,19 @@ test('plan: every answer combination gives a usable program from the library', (
             if (equipment !== 'gym') assert.ok(!['barbell', 'machine', 'cable'].includes(exMap[it.ex].equipment), `${it.ex} at home`);
           }
         }
+        for (const m of minutes) assert.ok(m <= session, `${JSON.stringify(p)}: ${m} min`);
         for (const x of notes) assert.ok(x.ar && x.en);
       }
   assert.ok(n > 1000);
 });
 
 test('plan: split follows days and level', () => {
-  assert.equal(chooseSplit({ days: 3, level: 'beginner' }), 'full');
-  assert.equal(chooseSplit({ days: 4, level: 'intermediate' }), 'ul');
-  assert.equal(chooseSplit({ days: 6, level: 'beginner' }), 'ul');
-  assert.equal(chooseSplit({ days: 5, level: 'intermediate' }), 'pplul');
-  assert.equal(chooseSplit({ days: 6, level: 'intermediate' }), 'ppl');
+  assert.equal(chooseSplit({ days: 2, level: 'beginner' }), '2d-fb');
+  assert.equal(chooseSplit({ days: 3, level: 'beginner' }), '3d');
+  assert.equal(chooseSplit({ days: 4, level: 'intermediate' }), '4d');
+  assert.equal(chooseSplit({ days: 6, level: 'beginner' }), '6d');
+  assert.equal(chooseSplit({ days: 5, level: 'intermediate' }), '5d-ulaul');
+  assert.equal(chooseSplit({ days: 6, level: 'intermediate' }), '6d');
 });
 
 test('clean: the onboarding profile is kept only when every answer is valid', () => {
