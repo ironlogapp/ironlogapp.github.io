@@ -10,7 +10,7 @@ const env = (k) => (process.env[k] || '').trim();
 export async function run({
   url = env('SUPABASE_URL'), serviceKey = env('SUPABASE_SERVICE_KEY'),
   pub = env('VAPID_PUBLIC_KEY'), priv = env('VAPID_PRIVATE_KEY'), subject = env('VAPID_SUBJECT'),
-  mode = env('PUSH_MODE') || 'scheduled', now = Date.now(), fetchFn = fetch, log = console.log
+  mode = env('PUSH_MODE') || 'scheduled', now = Date.now(), announcements = undefined, fetchFn = fetch, log = console.log
 } = {}) {
   if (!url || !serviceKey || !pub || !priv) {
     log('Notifications are not set up yet (SUPABASE_SERVICE_KEY, VAPID_PUBLIC_KEY or VAPID_PRIVATE_KEY missing). Nothing to send.');
@@ -29,7 +29,7 @@ export async function run({
 
   const subs = (await rpc('push_targets')) || [];
   const jobs = [];
-  const ann = mode === 'announce' ? dueAnnouncement(now) : null;
+  const ann = mode === 'announce' ? dueAnnouncement(now, announcements) : null;
   if (mode === 'announce' && !ann) log('Announce mode: no message is due now. Nothing to send.');
   for (const s of subs) {
     if (mode === 'announce') {

@@ -143,8 +143,11 @@ test('decide: no weekly summary on launch day (Dec 18 2026)', () => {
 test('announcements: the right one at the right time, words by gender and language', () => {
   const U = (iso) => Date.parse(iso);
   assert.equal(P.dueAnnouncement(U('2026-12-18T08:59:00Z')), null);
-  assert.equal(P.dueAnnouncement(U('2026-12-18T09:20:00Z')).id, 'jumuah-kahf-2026-12-18');
-  assert.equal(P.dueAnnouncement(U('2026-12-18T11:30:00Z')).id, 'jumuah-salawat-2026-12-18');
+  assert.equal(P.dueAnnouncement(U('2026-12-18T09:20:00Z')), null); // both already went out
+  assert.equal(P.dueAnnouncement(U('2026-12-18T11:30:00Z')), null); // a second press sends nothing
+  const fresh = P.ANNOUNCEMENTS.map(({ sent, ...a }) => a);
+  assert.equal(P.dueAnnouncement(U('2026-12-18T09:20:00Z'), fresh).id, 'jumuah-kahf-2026-12-18');
+  assert.equal(P.dueAnnouncement(U('2026-12-18T11:30:00Z'), fresh).id, 'jumuah-salawat-2026-12-18');
   assert.equal(P.dueAnnouncement(U('2026-12-18T14:03:00Z')), null);
   const k = (o) => P.buildMessage('announce', { id: 'jumuah-kahf-2026-12-18' }, o);
   assert.equal(k().body, 'متنساش تقرأ سورة الكهف النهارده.');
@@ -160,11 +163,11 @@ test('sender: announce mode goes to everyone, once, nothing marked; outside its 
   const a = newSub(), b = newSub('https://fcm.googleapis.com/fcm/send/zzzzzzzzzzzz');
   const subs = [{ ...a, is_admin: true, prefs: { fem: true } }, { ...b, is_admin: false, prefs: { lang: 'en' } }];
   let w = fakeWorld(subs);
-  const res = await run({ url: 'https://x.supabase.co', serviceKey: 'sb_secret_x', pub: v.pub, priv: v.priv, mode: 'announce', now: Date.parse('2026-12-18T09:10:00Z'), fetchFn: w.fetchFn, log: () => {} });
+  const res = await run({ url: 'https://x.supabase.co', serviceKey: 'sb_secret_x', pub: v.pub, priv: v.priv, mode: 'announce', now: Date.parse('2026-12-18T11:10:00Z'), announcements: P.ANNOUNCEMENTS.map(({ sent, ...a }) => a), fetchFn: w.fetchFn, log: () => {} });
   assert.equal(res.sent, 2);
   const byUrl = Object.fromEntries(w.pushes.map((p) => [p.url, p]));
-  assert.match(JSON.parse(decrypt(byUrl[a.endpoint].opt.body, a.priv, a.auth)).body, /متنسيش تقري سورة الكهف/);
-  assert.match(JSON.parse(decrypt(byUrl[b.endpoint].opt.body, b.priv, b.auth)).body, /Al-Kahf/);
+  assert.match(JSON.parse(decrypt(byUrl[a.endpoint].opt.body, a.priv, a.auth)).body, /متنسيش تصلي على النبي/);
+  assert.match(JSON.parse(decrypt(byUrl[b.endpoint].opt.body, b.priv, b.auth)).body, /blessings on the Prophet/);
   assert.ok(!w.calls.some((x) => x.fn === 'push_mark'));
   w = fakeWorld(subs);
   const logs = [];
@@ -268,4 +271,11 @@ test('home card: shows only to people who can still turn notifications on', () =
   for (const st of ['on', 'denied', 'unsupported', 'unconfigured']) assert.equal(P.nudgeKind(st, false), null, st);
   assert.equal(P.nudgeKind('off', true), null);
   assert.equal(P.nudgeKind('ios-install', true), null);
+});
+
+test('announcements marked sent never go out again', () => {
+  const list = [{ id: 'a', at: '2026-12-18T09:02:00Z', sent: true }, { id: 'b', at: '2026-12-18T11:02:00Z' }];
+  assert.equal(P.dueAnnouncement(Date.parse('2026-12-18T09:50:00Z'), list), null);
+  assert.equal(P.dueAnnouncement(Date.parse('2026-12-18T11:10:00Z'), list)?.id, 'b');
+  assert.equal(P.dueAnnouncement(Date.parse('2026-12-18T09:50:00Z'))?.id ?? null, null);
 });

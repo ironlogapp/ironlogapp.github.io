@@ -14,12 +14,12 @@ export const NO_WEEKLY_DAYS = ['2026-12-18'];
 // at = the moment it goes out, in UTC. A run up to 3 hours late still sends it; earlier ones are skipped.
 export const ANNOUNCEMENTS = [
   {
-    id: 'jumuah-kahf-2026-12-18', at: '2026-12-18T09:02:00Z',   // 11 AM Egypt · 12 PM Saudi
+    id: 'jumuah-kahf-2026-12-18', at: '2026-12-18T09:02:00Z', sent: true, // 11 AM Egypt · went out 09:35Z (run by hand), never again
     ar: { title: 'جمعة مباركة 🤍', m: 'متنساش تقرأ سورة الكهف النهارده.', f: 'متنسيش تقري سورة الكهف النهارده.' },
     en: { title: 'Jumu\'ah Mubarak 🤍', body: 'Don\'t forget to read Surat Al-Kahf today.' }
   },
   {
-    id: 'jumuah-salawat-2026-12-18', at: '2026-12-18T11:02:00Z', // 1 PM Egypt · 2 PM Saudi
+    id: 'jumuah-salawat-2026-12-18', at: '2026-12-18T11:02:00Z', sent: true, // 1 PM Egypt · went out 11:07Z, never again
     ar: { title: 'النهارده الجمعة 🤍', m: 'متنساش تصلي على النبي ﷺ.', f: 'متنسيش تصلي على النبي ﷺ.' },
     en: { title: 'It\'s Friday 🤍', body: 'Don\'t forget to send blessings on the Prophet ﷺ today.' }
   }
@@ -27,7 +27,7 @@ export const ANNOUNCEMENTS = [
 export const ANNOUNCE_WINDOW_H = 3;
 export function dueAnnouncement(now = Date.now(), list = ANNOUNCEMENTS) {
   return list
-    .filter((a) => { const t = Date.parse(a.at); return t <= now && now - t < ANNOUNCE_WINDOW_H * 36e5; })
+    .filter((a) => { if (a.sent) return false; const t = Date.parse(a.at); return t <= now && now - t < ANNOUNCE_WINDOW_H * 36e5; })
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0] || null;
 }
 
