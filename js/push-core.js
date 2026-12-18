@@ -29,7 +29,7 @@ export const ANNOUNCEMENTS = [
     en: { title: 'The last hour of Friday 🤍', body: 'Don\'t forget to make dua before Maghrib. Dua in the last hour of Friday is answered.' }
   },
   {
-    id: 'day-off-2026-12-18', at: '2026-12-18T19:30:00Z', sent: false, // Friday night, sent by hand on his yes
+    id: 'day-off-2026-12-18', at: '2026-12-18T19:30:00Z', sent: true, // Friday night · went out 19:30Z to 27 phones, never again
     ar: { title: 'بكره إجازة 💪', m: 'معاك لحد 11، بس نام بدري عشان تصلي الفجر وتستغل يومك', f: 'معاكي لحد 11، بس نامي بدري عشان تصلي الفجر وتستغلي يومك' },
     en: { title: 'Tomorrow\'s a day off 💪', body: 'You\'ve got until 11, but sleep early so you can pray Fajr and make the most of your day.' }
   }
