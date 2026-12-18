@@ -156,10 +156,15 @@ export async function adminStats() {
   const r = await rpc('admin_stats');
   return Array.isArray(r) ? r[0] : r;
 }
-// Notification numbers for the admin panel (needs supabase/push-stats.sql).
+// Notification numbers for the admin panel (needs supabase/admin-stats.sql).
 export async function adminPushStats() {
   if (DEMO) return { total: 1, active_week: 1, push_users: 0, ios: 0, android: 0, other: 0, log: [] };
   return rpc('admin_push_stats');
+}
+// "About the users" totals for the admin panel (needs supabase/admin-stats.sql).
+export async function adminUserInsights() {
+  if (DEMO) return { total: 1, profiles: 0, male: 0, female: 0, age: { b: [0, 0, 0, 0, 0], avg: null }, weight: { b: [0, 0, 0, 0, 0], avg_male: null, avg_female: null }, goal: { bulk: 0, cut: 0 }, level: { beginner: 0, intermediate: 0, pro: 0 }, days: [0, 0, 0, 0, 0], equipment: { gym: 0, home: 0 } };
+  return rpc('admin_user_insights');
 }
 export async function adminSetStatus(uid, status) {
   if (DEMO) { if (status === 'blocked') throw new ApiError('self', 400, 'self'); return; }

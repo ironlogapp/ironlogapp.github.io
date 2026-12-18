@@ -293,7 +293,7 @@ test('sender: still sends when the admin numbers table is not set up yet', async
   const logs = [];
   const res = await run({ url: 'https://x.supabase.co', serviceKey: 'sb_secret_x', pub: v.pub, priv: v.priv, mode: 'test', now: Date.now(), fetchFn, log: (m) => logs.push(m) });
   assert.equal(res.sent, 1);
-  assert.match(logs.join(' '), /push-stats\.sql/);
+  assert.match(logs.join(' '), /admin-stats\.sql/);
 });
 
 test('sender: nothing due means no admin numbers row', async () => {

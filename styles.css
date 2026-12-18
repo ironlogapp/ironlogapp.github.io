@@ -383,3 +383,11 @@ ul.guide-list li svg { flex: none; margin-top: 5px; color: var(--danger, #e5484d
 .pill.ok { color: var(--ok); } .pill.bad { color: var(--danger); } .pill.warn { color: var(--warn); }
 .push-bar { height: 10px; border-radius: 5px; background: var(--surface2); overflow: hidden; }
 .push-bar i { display: block; height: 100%; background: var(--accent); border-radius: 5px; }
+/* Admin · about the users */
+.ins-hb { display: grid; grid-template-columns: 70px 1fr 36px; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; }
+.ins-num { text-align: end; }
+.ins-split { height: 12px; border-radius: 6px; background: var(--tint); border: 1px solid var(--border); overflow: hidden; }
+.ins-split i { display: block; height: 100%; background: var(--accent); }
+.ins-dot { display: inline-block; width: 8px; height: 8px; border-radius: 4px; background: var(--accent); margin-inline-end: 6px; vertical-align: middle; }
+.ins-dot.dim { background: var(--tint); border: 1px solid var(--accent); }
+

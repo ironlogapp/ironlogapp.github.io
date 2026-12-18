@@ -1,4 +1,4 @@
--- Iron Log — notification numbers for the admin panel. Run this ONCE in Supabase
+-- Iron Log — admin numbers: notifications and "about the users". Run this ONCE in Supabase
 -- (SQL Editor → New query → paste → Run), after push.sql. Safe to run again.
 -- It changes none of the existing tables, functions or triggers.
 --
@@ -48,6 +48,55 @@ begin
   );
 end $$;
 
+-- ============================================================
+-- About the users: totals only, from what each person entered the first time
+-- they opened the app (settings record → profile). No emails, names or single rows
+-- ever leave this function. Values outside the app's own limits are not counted.
+-- ============================================================
+create or replace function public.admin_user_insights()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare out jsonb;
+begin
+  if not public.is_admin() then raise exception 'not allowed' using errcode = '42501'; end if;
+  with pf as (
+    select r.data->'profile' p
+    from records r join profiles u on u.id = r.user_id
+    where r.kind = 'settings' and r.id = 'main' and r.deleted_at is null
+      and jsonb_typeof(r.data->'profile') = 'object'
+  ), v as (
+    select case when p->>'gender' in ('male', 'female') then p->>'gender' end g,
+           case when (p->>'age') ~ '^\d{1,3}(\.\d+)?$' and (p->>'age')::numeric between 13 and 90 then (p->>'age')::numeric end age,
+           case when (p->>'weight') ~ '^\d{1,3}(\.\d+)?$' and (p->>'weight')::numeric between 30 and 300 then (p->>'weight')::numeric end w,
+           case when p->>'goal' in ('cut', 'bulk') then p->>'goal' end goal,
+           case when p->>'level' in ('beginner', 'intermediate', 'pro') then p->>'level' end lvl,
+           case when (p->>'days') ~ '^[2-6]$' then (p->>'days')::int end days,
+           case when p->>'equipment' = 'gym' then 'gym' when p->>'equipment' in ('home_db', 'bodyweight') then 'home' end eq
+    from pf
+  )
+  select jsonb_build_object(
+    'total',    (select count(*) from profiles),
+    'profiles', count(*) filter (where g is not null),
+    'male',     count(*) filter (where g = 'male'),
+    'female',   count(*) filter (where g = 'female'),
+    'age', jsonb_build_object(
+      'b', jsonb_build_array(count(*) filter (where age < 18), count(*) filter (where age >= 18 and age < 25),
+                             count(*) filter (where age >= 25 and age < 35), count(*) filter (where age >= 35 and age < 45),
+                             count(*) filter (where age >= 45)),
+      'avg', round(avg(age))),
+    'weight', jsonb_build_object(
+      'b', jsonb_build_array(count(*) filter (where w < 60), count(*) filter (where w >= 60 and w < 75),
+                             count(*) filter (where w >= 75 and w < 90), count(*) filter (where w >= 90 and w < 105),
+                             count(*) filter (where w >= 105)),
+      'avg_male', round(avg(w) filter (where g = 'male')), 'avg_female', round(avg(w) filter (where g = 'female'))),
+    'goal',  jsonb_build_object('bulk', count(*) filter (where goal = 'bulk'), 'cut', count(*) filter (where goal = 'cut')),
+    'level', jsonb_build_object('beginner', count(*) filter (where lvl = 'beginner'), 'intermediate', count(*) filter (where lvl = 'intermediate'), 'pro', count(*) filter (where lvl = 'pro')),
+    'days',  jsonb_build_array(count(*) filter (where days = 2), count(*) filter (where days = 3), count(*) filter (where days = 4),
+                               count(*) filter (where days = 5), count(*) filter (where days = 6)),
+    'equipment', jsonb_build_object('gym', count(*) filter (where eq = 'gym'), 'home', count(*) filter (where eq = 'home'))
+  ) into out from v;
+  return out;
+end $$;
+
 -- The three sends of Friday Dec 18 2026, before this log existed (counts from the GitHub logs).
 insert into public.push_log (at, kind, label, sent, failed, gone)
 select v.at, 'announce', v.label, v.sent, 0, 0
@@ -56,6 +105,6 @@ from (values ('2026-12-18T09:35:15Z'::timestamptz, 'jumuah-kahf-2026-12-18', 4),
              ('2026-12-18T11:07:24Z'::timestamptz, 'jumuah-salawat-2026-12-18', 9)) v(at, label, sent)
 where not exists (select 1 from public.push_log where at < '2026-12-18T12:00:00Z');
 
-revoke all on function public.push_log_add(jsonb), public.admin_push_stats() from public, anon, authenticated;
+revoke all on function public.push_log_add(jsonb), public.admin_push_stats(), public.admin_user_insights() from public, anon, authenticated;
 grant execute on function public.push_log_add(jsonb) to service_role;
-grant execute on function public.admin_push_stats() to authenticated;
+grant execute on function public.admin_push_stats(), public.admin_user_insights() to authenticated;

@@ -15,7 +15,7 @@ import * as push from '../push.js';
 import { bytesToB64u, b64uToBytes } from '../push-core.js';
 
 let keys = null;   // made on this phone, shown once, never saved anywhere
-const st = { tab: 'users', pstats: null, perr: '', ploading: false, stats: null, users: null, q: '', filter: 'all', open: null, err: '', loading: false, vq: '', vg: 'male' };
+const st = { tab: 'users', ins: null, ierr: '', pstats: null, perr: '', ploading: false, stats: null, users: null, q: '', filter: 'all', open: null, err: '', loading: false, vq: '', vg: 'male' };
 let searchT = null;
 
 async function load() {
@@ -27,6 +27,15 @@ async function load() {
     st.err = e.code === 'offline' || e.code === 'network' ? L('محتاج نت عشان لوحة الأدمن تشتغل.', 'The admin panel needs internet.') : L('حصلت مشكلة.. اتأكد إن حسابك أدمن وجرّب تاني.', 'Something went wrong. Make sure your account is an admin and try again.');
   }
   st.loading = false; render();
+}
+async function loadInsights() {
+  st.ierr = '';
+  try { st.ins = await api.adminUserInsights(); }
+  catch (e) {
+    st.ierr = e.code === 'offline' || e.code === 'network' ? 'offline'
+      : (e.status === 404 || /admin_user_insights|PGRST202|42883/.test(String(e.message || ''))) ? 'setup' : 'error';
+  }
+  render();
 }
 async function loadPush() {
   st.ploading = true; st.perr = ''; render();
@@ -45,7 +54,7 @@ function seenText(t) {
 }
 
 export const admin = {
-  enter() { st.open = null; keys = null; load(); },
+  enter() { st.open = null; keys = null; load(); loadInsights(); },
   render() {
     const meId = api.session()?.user?.id;
     const tabs = `<div class="seg mt12"><button class="${st.tab === 'users' ? 'on' : ''}" data-a="tab" data-v="users">${L('المستخدمين', 'Users')}</button><button class="${st.tab === 'videos' ? 'on' : ''}" data-a="tab" data-v="videos">${L('فيديوهات التمارين', 'Exercise videos')}</button><button class="${st.tab === 'push' ? 'on' : ''}" data-a="tab" data-v="push">${L('الإشعارات', 'Notifications')}</button></div>`;
@@ -69,6 +78,7 @@ export const admin = {
     }).join('');
     return `<div class="screen">${head}
       <div class="grid2 mt16">${stats.map(([l, v]) => `<div class="stat"><span class="l">${l.replace('Pro', en('Pro'))}</span><span class="n">${v == null ? '—' : n(fmtInt(v))}</span></div>`).join('')}</div>
+      ${insightsHTML(st.ins, { err: st.ierr })}
       <div class="search mt16">${icon('search', 18)}<input type="search" placeholder="${L('دوّر بالإيميل', 'Search by email')}" value="${esc(st.q)}" data-in="q" data-keep="q"></div>
       <div class="chips mt12">${[['all', L('الكل', 'All')], ['active', L('نشط', 'Active')], ['blocked', L('مقفول', 'Blocked')], ['pro', 'Pro']].map(([k, l]) => `<button class="chip ${st.filter === k ? 'on' : ''}" style="height:36px" data-a="filter" data-v="${k}">${k === 'pro' ? en(l) : l}</button>`).join('')}</div>
       ${st.err ? `<div class="empty mt16">${st.err}<br><button class="link mt8" data-a="reload">${L('جرّب تاني', 'Try again')}</button></div>` : ''}
@@ -201,10 +211,51 @@ export function sendWhen(t, now = new Date()) {
   const day = days === 0 ? L('النهارده', 'Today') : days === 1 ? L('امبارح', 'Yesterday') : dateShort(d);
   return `${day} ${clock}`;
 }
+// "About the users": totals only, never one person's details.
+const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+const pctTxt = (v) => L(`${n(v)}٪`, `${n(v)}%`);
+function bars(rows) {
+  const mx = Math.max(1, ...rows.map(([, c]) => c || 0));
+  return rows.map(([l, c]) => `<div class="ins-hb"><span class="muted">${l}</span><span class="push-bar"><i style="width:${Math.round(((c || 0) / mx) * 100)}%"></i></span><span class="bold ins-num">${n(fmtInt(c || 0))}</span></div>`).join('');
+}
+function split(a, b, la, lb) {
+  const t = a + b, pa = pct(a, t);
+  return `<div class="ins-split mt8"><i style="width:${t ? pa : 0}%"></i></div>
+    <div class="row between xs mt8"><span><span class="ins-dot"></span>${la} ${pctTxt(pa)} · ${n(fmtInt(a))}</span><span><span class="ins-dot dim"></span>${lb} ${pctTxt(t ? 100 - pa : 0)} · ${n(fmtInt(b))}</span></div>`;
+}
+const chipN = (l, v) => `<span class="pill">${l} <b>${n(fmtInt(v || 0))}</b></span>`;
+export function insightsHTML(d, state = {}) {
+  const head = `<div class="sec mt16">${L('عن المستخدمين', 'About your users')}</div>`;
+  if (state.err === 'setup') return `${head}<div class="card"><p class="small muted">${L('حط ملف supabase/admin-stats.sql في Supabase مرة واحدة (SQL Editor ← New query ← الصق ← Run)، وبعدين افتح الصفحة دي تاني.', 'Run supabase/admin-stats.sql in Supabase once (SQL Editor → New query → paste → Run), then open this page again.')}</p></div>`;
+  if (state.err) return `${head}<p class="xs muted3">${state.err === 'offline' ? L('محتاج نت عشان الأرقام دي تظهر.', 'These numbers need internet.') : L('الأرقام دي مظهرتش.. افتح الصفحة تاني.', "These numbers didn't load. Open this page again.")}</p>`;
+  if (!d) return `${head}<div class="center mt8"><span class="spinner"></span></div>`;
+  const tot = d.profiles || 0, left = Math.max(0, (d.total || 0) - tot);
+  const sub = `<p class="xs muted3">${L(`من ${n(fmtInt(tot))} كمّلوا بياناتهم في أول مرة.`, `From ${n(fmtInt(tot))} who filled in their details on first launch.`)}${left ? ' ' + L(`الـ ${n(fmtInt(left))} الباقيين لسه مكمّلوش.`, `The other ${n(fmtInt(left))} haven't yet.`) : ''}</p>`;
+  if (!tot) return `${head}${sub}`;
+  const age = d.age || {}, w = d.weight || {}, g = d.goal || {}, lv = d.level || {}, eq = d.equipment || {}, days = d.days || [];
+  const ab = age.b || [], wb = w.b || [];
+  const avgs = [w.avg_male != null ? chipN(L('متوسط الرجالة', 'Men average'), w.avg_male) : '', w.avg_female != null ? chipN(L('متوسط البنات', 'Women average'), w.avg_female) : ''].join('');
+  const topDay = days.reduce((bi, c, i, a) => ((c || 0) > (a[bi] || 0) ? i : bi), 0);
+  return `${head}${sub}
+    <div class="card mt8"><div class="row between"><span class="bold">${L('رجالة وبنات', 'Men and women')}</span><span class="xs muted3">${n(fmtInt((d.male || 0) + (d.female || 0)))}</span></div>
+      ${split(d.male || 0, d.female || 0, L('رجالة', 'Men'), L('بنات', 'Women'))}</div>
+    <div class="card mt8"><div class="row between"><span class="bold">${L('السن', 'Age')}</span>${age.avg != null ? `<span class="xs muted3">${L(`المتوسط ${n(age.avg)} سنة`, `Average ${n(age.avg)}`)}</span>` : ''}</div>
+      ${bars([[L('أقل من 18', 'Under 18'), ab[0]], [n('18 – 24'), ab[1]], [n('25 – 34'), ab[2]], [n('35 – 44'), ab[3]], [L('45 وأكتر', '45+'), ab[4]]])}</div>
+    <div class="card mt8"><div class="row between"><span class="bold">${L('الوزن (كجم)', 'Weight (kg)')}</span></div>
+      ${bars([[L('أقل من 60', 'Under 60'), wb[0]], [n('60 – 74'), wb[1]], [n('75 – 89'), wb[2]], [n('90 – 104'), wb[3]], [L('105 وأكتر', '105+'), wb[4]]])}
+      ${avgs ? `<div class="push-pills mt8">${avgs}</div>` : ''}</div>
+    <div class="card mt8"><div class="bold">${L('الهدف والمستوى', 'Goal and level')}</div>
+      ${split(g.bulk || 0, g.cut || 0, L('تضخيم', 'Bulk'), L('تنشيف', 'Cut'))}
+      <div class="push-pills mt8">${chipN(L('مبتدئ', 'Beginner'), lv.beginner)}${chipN(L('متوسط', 'Intermediate'), lv.intermediate)}${chipN(L('محترف', 'Pro'), lv.pro)}</div></div>
+    <div class="card mt8"><div class="row between"><span class="bold">${L('أيام التمرين في الأسبوع', 'Training days a week')}</span>${days.some((c) => c) ? `<span class="xs muted3">${L(`الأكتر: ${n(topDay + 2)} أيام`, `Most: ${n(topDay + 2)} days`)}</span>` : ''}</div>
+      ${bars([2, 3, 4, 5, 6].map((k, i) => [L(`${n(k)} أيام`, `${n(k)} days`), days[i]]))}
+      <div class="push-pills mt8">${chipN(L('جيم كامل', 'Full gym'), eq.gym)}${chipN(L('في البيت', 'At home'), eq.home)}</div></div>`;
+}
+
 export function pushStatsHTML(p, state = {}) {
   if (state.loading && !p) return '<div class="center mt24"><span class="spinner"></span></div>';
   if (state.err === 'setup') return `<div class="card tint mt16"><div class="bold">${L('أرقام الإشعارات محتاجة خطوة واحدة', 'Notification numbers need one step')}</div>
-    <p class="small muted mt4">${L('حط ملف supabase/push-stats.sql في Supabase مرة واحدة (SQL Editor ← New query ← الصق ← Run)، وبعدين افتح التبويب ده تاني.', 'Run supabase/push-stats.sql in Supabase once (SQL Editor → New query → paste → Run), then open this tab again.')}</p>
+    <p class="small muted mt4">${L('حط ملف supabase/admin-stats.sql في Supabase مرة واحدة (SQL Editor ← New query ← الصق ← Run)، وبعدين افتح التبويب ده تاني.', 'Run supabase/admin-stats.sql in Supabase once (SQL Editor → New query → paste → Run), then open this tab again.')}</p>
     <button class="btn btn-outline btn-sm mt12" data-a="reloadPush">${L('جرّب تاني', 'Try again')}</button></div>`;
   if (state.err) return `<div class="empty mt16">${state.err === 'offline' ? L('محتاج نت عشان الأرقام تظهر.', 'Numbers need internet.') : L('الأرقام مظهرتش دلوقتي.', 'The numbers didn\'t load.')}<br><button class="link mt8" data-a="reloadPush">${L('جرّب تاني', 'Try again')}</button></div>`;
   if (!p) return '';

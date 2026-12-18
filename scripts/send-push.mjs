@@ -72,11 +72,11 @@ export async function run({
     }
   }
   await Promise.all(Array.from({ length: 8 }, worker));
-  // Counts for the admin panel (no endpoints, no people). Needs push-stats.sql; sending never waits on it.
+  // Counts for the admin panel (no endpoints, no people). Needs admin-stats.sql; sending never waits on it.
   const items = Object.values(tally).slice(0, 10);
   if (items.length) {
     try { await rpc('push_log_add', { items }); }
-    catch { log('Admin numbers not saved: run supabase/push-stats.sql in Supabase once.'); }
+    catch { log('Admin numbers not saved: run supabase/admin-stats.sql in Supabase once.'); }
   }
   log(`Subscriptions: ${count.subscriptions} · due now: ${count.due} · sent: ${count.sent} · removed (phone unsubscribed): ${count.gone} · failed: ${count.failed}${count.failed ? ` ${JSON.stringify(statuses)}` : ''}`);
   if (mode === 'test' && !jobs.length) log('Test mode: no admin account has notifications on yet. Turn them on in the app first (Settings > Notifications).');
