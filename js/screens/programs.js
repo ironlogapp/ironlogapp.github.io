@@ -4,7 +4,7 @@ import { L, isEn } from '../i18n.js';
 import { go, render, open, close, rerenderOverlays, confirm, topbar, params } from '../kit.js';
 import { encodePlan, decodePlan } from '../core.js';
 import { STARTER_PROGRAMS, starterLevel, starterAbout, starterNote, starterDayName } from '../seed.js';
-import { suggestPlan } from '../plan.js';
+import { suggestPlan, PLAN_VERSION } from '../plan.js';
 import * as M from '../model.js';
 import * as db from '../db.js';
 import * as api from '../api.js';
@@ -83,9 +83,14 @@ export const programDetail = {
     }).join('');
     const back = fromWelcome ? '/programs?from=welcome' : mine ? '/settings' : '/programs';
     const fullName = { PHUL: 'Power Hypertrophy Upper Lower', PHAT: 'Power Hypertrophy Adaptive Training', PPLUL: 'Push Pull Legs Upper Lower' }[prog.name];
+    // A suggested program made with older rules can be rebuilt with the newest ones at any time, also after "Later" on the home banner.
+    const canUpdate = mine && prog.suggested && (prog.planVersion || 1) < PLAN_VERSION && !!M.settings().profile;
+    const upd = canUpdate ? `<div class="card" style="padding:14px;margin-bottom:12px"><div class="h3">${L('فيه نسخة أحدث من البرنامج ده', 'There is a newer version of this program')}</div>
+      <p class="small muted mt4">${L('حدّثنا طريقة بناء البرامج المقترحة: عدد السِتات لكل عضلة، ومدة التمرين من غير الإحماء، وبديل أسهل للمبتدئ. أوزانك بتكمّل من آخر مرة.', 'We improved how suggested programs are built: sets per muscle, session time without the warm-up, and easier versions for beginners. Your weights carry on from last time.')}</p>
+      <button class="btn btn-primary mt12" data-a="planUpdate">${L('حدّث برنامجي', 'Update my program')}</button></div>` : '';
     let buttons;
     if (mine) {
-      buttons = `${active ? '' : `<button class="btn btn-primary" data-a="activate">${L('خلّيه برنامجي', 'Make it my program')}</button>`}
+      buttons = `${upd}${active ? '' : `<button class="btn btn-primary" data-a="activate">${L('خلّيه برنامجي', 'Make it my program')}</button>`}
         <button class="btn btn-outline mt8" data-a="edit">${icon('edit', 18)}${L('عدّل فيه', 'Edit')}</button>
         <button class="btn btn-ghost mt4" data-a="share">${icon('share', 18)}${L('شارك البرنامج', 'Share the program')}</button>
         ${active ? '' : `<button class="btn btn-ghost" style="color:var(--danger)" data-a="del">${icon('trash', 18)}${L('امسح البرنامج', 'Delete the program')}</button>`}`;
@@ -123,6 +128,16 @@ export const programDetail = {
       const p = M.cloneProgram(prog); M.saveProgram(p);
       if (!M.settings().programChosen || params().q?.from === 'welcome') M.activate(p);
       go(`/program-edit/${p.id}`, true);
+    },
+    planUpdate: async () => {
+      const s = M.settings(), prog = M.program(params().id);
+      if (!prog || !s.profile) return;
+      if (M.openWorkout()) { toast(L('خلّص تمرينك المفتوح الأول.', 'Finish your open workout first.')); return; }
+      const ok = await confirm({ title: L('تحدّث برنامجك؟', 'Update your program?'), body: L('أيام البرنامج هتتبني من جديد بإجاباتك، وأي تعديل عملته بإيدك فيها هيتشال. تمارينك اللي سجلتها هتفضل في السجل.', 'The days will be rebuilt from your answers, and any edits you made to them will be replaced. Your logged workouts stay in your history.'), ok: L('حدّثه', 'Update') });
+      if (!ok) return;
+      const { program } = suggestPlan(s.profile);
+      M.saveProgram({ ...prog, name: program.name, perWeek: program.perWeek, planVersion: PLAN_VERSION, days: M.cloneProgram(program).days });
+      ds.day = 0; toast(L('برنامجك اتحدّث.', 'Your program is updated.')); render();
     },
     activate: () => { const p = M.program(params().id); M.activate(p); toast(L(`بقى ${p.name} برنامجك`, `${p.name} is now your program`)); render(); },
     edit: () => go(`/program-edit/${params().id}`),

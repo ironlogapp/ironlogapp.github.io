@@ -183,7 +183,7 @@ export const home = {
       toast(L('برنامجك اتحدّث.', 'Your program is updated.'));
       render();
     },
-    planLater: () => { M.saveSettings({ planNoticeHidden: PLAN_VERSION }); render(); },
+    planLater: () => { M.saveSettings({ planNoticeHidden: PLAN_VERSION }); toast(L('تقدر تحدّثه في أي وقت من الإعدادات، تحت «برامجي».', 'You can update it any time in Settings, under My programs.')); render(); },
     nudgeHide: () => { push.hideNudge(); render(); },
     nudgeOn: async () => {
       // Straight from the tap: iPhone only asks for permission inside a tap.
