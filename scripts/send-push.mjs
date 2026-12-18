@@ -46,6 +46,7 @@ export async function run({
   const count = { subscriptions: subs.length, due: jobs.length, sent: 0, gone: 0, failed: 0 };
   const statuses = {};
   const goneSet = new Set();
+  const tally = {};   // per kind: how many went out, failed or were removed, for the admin panel
   let i = 0;
   async function worker() {
     while (i < jobs.length) {
@@ -54,6 +55,9 @@ export async function run({
       const msg = buildMessage(j.kind, j.data, { lang: j.s.prefs?.lang, fem: j.s.prefs?.fem === true });
       if (!msg) continue;
       const r = await sendPush(j.s, { ...msg, tag: j.data?.id || j.kind }, keys, subject || 'https://ironlogapp.github.io', { fetchFn });
+      const key = j.kind === 'announce' ? `announce:${j.data.id}` : j.kind;
+      const t = tally[key] || (tally[key] = { kind: j.kind, label: j.kind === 'announce' ? j.data.id : null, sent: 0, failed: 0, gone: 0 });
+      t[r.ok ? 'sent' : r.gone ? 'gone' : 'failed']++;
       if (r.ok) {
         count.sent++;
         if (j.day) await rpc('push_mark', { ep: j.s.endpoint, kind: j.kind, day: j.day });
@@ -68,6 +72,12 @@ export async function run({
     }
   }
   await Promise.all(Array.from({ length: 8 }, worker));
+  // Counts for the admin panel (no endpoints, no people). Needs push-stats.sql; sending never waits on it.
+  const items = Object.values(tally).slice(0, 10);
+  if (items.length) {
+    try { await rpc('push_log_add', { items }); }
+    catch { log('Admin numbers not saved: run supabase/push-stats.sql in Supabase once.'); }
+  }
   log(`Subscriptions: ${count.subscriptions} · due now: ${count.due} · sent: ${count.sent} · removed (phone unsubscribed): ${count.gone} · failed: ${count.failed}${count.failed ? ` ${JSON.stringify(statuses)}` : ''}`);
   if (mode === 'test' && !jobs.length) log('Test mode: no admin account has notifications on yet. Turn them on in the app first (Settings > Notifications).');
   return count;

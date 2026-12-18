@@ -15,7 +15,7 @@ import * as push from '../push.js';
 import { bytesToB64u, b64uToBytes } from '../push-core.js';
 
 let keys = null;   // made on this phone, shown once, never saved anywhere
-const st = { tab: 'users', stats: null, users: null, q: '', filter: 'all', open: null, err: '', loading: false, vq: '', vg: 'male' };
+const st = { tab: 'users', pstats: null, perr: '', ploading: false, stats: null, users: null, q: '', filter: 'all', open: null, err: '', loading: false, vq: '', vg: 'male' };
 let searchT = null;
 
 async function load() {
@@ -27,6 +27,15 @@ async function load() {
     st.err = e.code === 'offline' || e.code === 'network' ? L('محتاج نت عشان لوحة الأدمن تشتغل.', 'The admin panel needs internet.') : L('حصلت مشكلة.. اتأكد إن حسابك أدمن وجرّب تاني.', 'Something went wrong. Make sure your account is an admin and try again.');
   }
   st.loading = false; render();
+}
+async function loadPush() {
+  st.ploading = true; st.perr = ''; render();
+  try { st.pstats = await api.adminPushStats(); }
+  catch (e) {
+    st.perr = e.code === 'offline' || e.code === 'network' ? 'offline'
+      : (e.status === 404 || /admin_push_stats|PGRST202|42883/.test(String(e.message || ''))) ? 'setup' : 'error';
+  }
+  st.ploading = false; render();
 }
 function seenText(t) {
   if (!t) return L('لسه مظهرش', 'Not seen yet');
@@ -69,7 +78,8 @@ export const admin = {
     </div>`;
   },
   actions: {
-    tab: (el) => { st.tab = el.dataset.v; if (st.tab !== 'push') keys = null; render(); },
+    tab: (el) => { st.tab = el.dataset.v; if (st.tab !== 'push') keys = null; render(); if (st.tab === 'push') loadPush(); },
+    reloadPush: () => loadPush(),
     genKeys: async () => {
       if (push.configured()) {
         const ok = await confirm({ title: L('تعمل مفاتيح جديدة؟', 'Make new keys?'), body: L('لو حطيت المفاتيح الجديدة في GitHub، كل اللي مشغّلين الإشعارات هيحتاجوا يفتحوا البرنامج عشان ترجعلهم.', 'If you put new keys in GitHub, everyone with notifications on has to open the app before they get them again.'), ok: L('اعمل', 'Make them'), danger: true });
@@ -171,13 +181,65 @@ function editVideo(id) {
 
 // Notifications: the sender's two keys (VAPID). Made here so the secret one never leaves this phone
 // except into GitHub, where the owner pastes it himself.
+// Which notification a log row is, in words.
+export function sendName(row, older = []) {
+  const id = row.label || '';
+  const base = row.kind === 'remind' ? L('تذكير يوم التمرين', 'Workout-day reminder')
+    : row.kind === 'weekly' ? L('ملخص الأسبوع', 'Weekly summary')
+    : row.kind === 'test' ? L('إشعار تجربة', 'Test notification')
+    : /kahf/.test(id) ? L('سورة الكهف', 'Surat Al-Kahf')
+    : /salawat/.test(id) ? L('الصلاة على النبي ﷺ', 'Blessings on the Prophet ﷺ')
+    : L('رسالة للكل', 'Message to everyone');
+  const again = row.kind === 'announce' && id && older.some((o) => o.label === id);
+  return again ? `${base} ${L('(مرة تانية)', '(again)')}` : base;
+}
+export function sendWhen(t, now = new Date()) {
+  const d = new Date(t);
+  const days = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 864e5);
+  const h = d.getHours(), m = String(d.getMinutes()).padStart(2, '0');
+  const clock = `${h % 12 || 12}:${m} ${h < 12 ? L('ص', 'AM') : L('م', 'PM')}`;
+  const day = days === 0 ? L('النهارده', 'Today') : days === 1 ? L('امبارح', 'Yesterday') : dateShort(d);
+  return `${day} ${clock}`;
+}
+export function pushStatsHTML(p, state = {}) {
+  if (state.loading && !p) return '<div class="center mt24"><span class="spinner"></span></div>';
+  if (state.err === 'setup') return `<div class="card tint mt16"><div class="bold">${L('أرقام الإشعارات محتاجة خطوة واحدة', 'Notification numbers need one step')}</div>
+    <p class="small muted mt4">${L('حط ملف supabase/push-stats.sql في Supabase مرة واحدة (SQL Editor ← New query ← الصق ← Run)، وبعدين افتح التبويب ده تاني.', 'Run supabase/push-stats.sql in Supabase once (SQL Editor → New query → paste → Run), then open this tab again.')}</p>
+    <button class="btn btn-outline btn-sm mt12" data-a="reloadPush">${L('جرّب تاني', 'Try again')}</button></div>`;
+  if (state.err) return `<div class="empty mt16">${state.err === 'offline' ? L('محتاج نت عشان الأرقام تظهر.', 'Numbers need internet.') : L('الأرقام مظهرتش دلوقتي.', 'The numbers didn\'t load.')}<br><button class="link mt8" data-a="reloadPush">${L('جرّب تاني', 'Try again')}</button></div>`;
+  if (!p) return '';
+  const total = +p.total || 0, on = +p.push_users || 0;
+  const pct = total ? Math.round((on / total) * 100) : 0;
+  const tile = (l, v, sub) => `<div class="stat"><span class="l">${l}</span><span class="n">${v}</span>${sub ? `<span class="xs muted3">${sub}</span>` : ''}</div>`;
+  const log = Array.isArray(p.log) ? p.log : [];
+  const rows = log.map((r, i) => `<div class="push-send">
+      <div class="row between gap8"><span class="bold">${sendName(r, log.slice(i + 1))}</span><span class="xs muted3">${sendWhen(r.at)}</span></div>
+      <div class="push-pills mt4"><span class="pill sm ok">${L('وصلت', 'Delivered')} ${n(fmtInt(+r.sent || 0))}</span><span class="pill sm${+r.failed ? ' bad' : ''}">${L('فشلت', 'Failed')} ${n(fmtInt(+r.failed || 0))}</span><span class="pill sm${+r.gone ? ' warn' : ''}">${L('اتشالت', 'Removed')} ${n(fmtInt(+r.gone || 0))}</span></div>
+    </div>`).join('');
+  return `<div class="grid2 mt16">
+      ${tile(L('كل المستخدمين', 'All users'), n(fmtInt(total)), L('من أول يوم', 'Since day one'))}
+      ${tile(L('نشطين آخر 7 أيام', 'Active, last 7 days'), n(fmtInt(+p.active_week || 0)), L('فتحوا البرنامج', 'Opened the app'))}
+      ${tile(L('مشغّلين الإشعارات', 'Notifications on'), n(fmtInt(on)), L(`${pct}٪ من المستخدمين`, `${pct}% of users`))}
+      ${tile(L('آيفون · أندرويد', 'iPhone · Android'), `${n(fmtInt(+p.ios || 0))} · ${n(fmtInt((+p.android || 0) + (+p.other || 0)))}`, L('أجهزة مشغّلة', 'Devices with it on'))}
+    </div>
+    <div class="card tint mt12">
+      <div class="row between"><span class="bold">${L('مين يقدر يوصله إشعار', 'Who can get a notification')}</span><span class="xs muted3">${n(fmtInt(on))} ${L('من', 'of')} ${n(fmtInt(total))}</span></div>
+      <div class="push-bar mt8"><i style="width:${Math.min(100, Math.max(on ? 2 : 0, pct))}%"></i></div>
+      <p class="xs muted mt8">${L('الباقيين مشغّلوش الإشعارات لسه. على الآيفون لازم يضيفوا البرنامج للشاشة الرئيسية الأول.', 'The rest haven\'t turned them on yet. On iPhone they must add the app to the Home Screen first.')}</p>
+    </div>
+    <div class="bold mt20">${L('آخر الإرسالات', 'Latest sends')}</div>
+    ${rows ? `<div class="card mt8">${rows}</div><p class="xs muted3 mt8">${L('«وصلت» يعني خدمة الإشعارات في الموبايل استلمته. «اتشالت» يعني الشخص قفل الإشعارات أو مسح البرنامج.', '"Delivered" means the phone\'s push service accepted it. "Removed" means the person turned notifications off or removed the app.')}</p>`
+      : `<div class="empty mt8">${L('لسه مفيش إرسالات متسجلة.', 'No sends recorded yet.')}</div>`}`;
+}
+
 function pushHTML() {
   const ready = push.configured();
   const box = (k, label, where) => `<div class="card mt12">
       <div class="bold">${label}</div><div class="xs muted mt4">${where}</div>
       <textarea readonly rows="3" class="ltr mt8" dir="ltr" style="font-family:monospace;font-size:12px" aria-label="${esc(label)}">${esc(keys[k])}</textarea>
       <button class="btn btn-soft btn-sm mt8" data-a="copyKey" data-k="${k}">${icon('copy', 16)}${L('انسخ', 'Copy')}</button></div>`;
-  return `<div class="card mt16">
+  return `${pushStatsHTML(st.pstats, { loading: st.ploading, err: st.perr })}
+    <div class="card mt16">
       <div class="bold">${ready ? L('الإشعارات متظبطة ✓', 'Notifications are set up ✓') : L('الإشعارات لسه مش متظبطة', 'Notifications aren\'t set up yet')}</div>
       <p class="small muted mt4">${ready ? L('المستخدمين يقدروا يشغّلوها من الإعدادات. متعملش مفاتيح جديدة إلا لو المفتاح السري اتسرّب.', 'Users can turn them on in Settings. Only make new keys if the secret key leaked.') : L('اعمل المفتاحين هنا، وحط كل واحد مكانه في GitHub بنفسك.', 'Make the two keys here, then put each one in its place on GitHub yourself.')}</p>
       <button class="btn ${ready ? 'btn-outline' : 'btn-primary'} btn-sm mt12" data-a="genKeys">${L('اعمل مفتاحين جداد', 'Make two new keys')}</button>

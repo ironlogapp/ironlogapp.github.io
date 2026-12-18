@@ -169,6 +169,7 @@ test('sender: announce mode goes to everyone, once, nothing marked; outside its 
   assert.match(JSON.parse(decrypt(byUrl[a.endpoint].opt.body, a.priv, a.auth)).body, /متنسيش تصلي على النبي/);
   assert.match(JSON.parse(decrypt(byUrl[b.endpoint].opt.body, b.priv, b.auth)).body, /blessings on the Prophet/);
   assert.ok(!w.calls.some((x) => x.fn === 'push_mark'));
+  assert.deepEqual(w.calls.find((x) => x.fn === 'push_log_add').args.items, [{ kind: 'announce', label: 'jumuah-salawat-2026-12-18', sent: 2, failed: 0, gone: 0 }]);
   w = fakeWorld(subs);
   const logs = [];
   const none = await run({ url: 'https://x.supabase.co', serviceKey: 'sb_secret_x', pub: v.pub, priv: v.priv, mode: 'announce', now: Date.parse('2026-12-19T09:10:00Z'), fetchFn: w.fetchFn, log: (m) => logs.push(m) });
@@ -230,7 +231,10 @@ test('sender: sends what is due, marks it, drops gone phones, logs counts only',
   assert.equal(sent.opt.headers['Content-Encoding'], 'aes128gcm');
   const payload = JSON.parse(decrypt(sent.opt.body, a.priv, a.auth));
   assert.equal(payload.title, 'النهارده يوم تمرين 💪'); assert.equal(payload.tag, 'remind');
-  assert.deepEqual(w.calls.map((x) => x.fn).sort(), ['push_drop', 'push_mark', 'push_targets']);
+  assert.deepEqual(w.calls.map((x) => x.fn).sort(), ['push_drop', 'push_log_add', 'push_mark', 'push_targets']);
+  const saved = w.calls.find((x) => x.fn === 'push_log_add').args;
+  assert.deepEqual(saved, { items: [{ kind: 'remind', label: null, sent: 1, failed: 0, gone: 1 }] });
+  assert.ok(!JSON.stringify(saved).includes('http'), 'admin numbers carry no phone addresses');
   assert.deepEqual(w.calls.find((x) => x.fn === 'push_mark').args, { ep: a.endpoint, kind: 'remind', day: '2026-12-17' });
   assert.deepEqual(w.calls.find((x) => x.fn === 'push_drop').args, { ep: b.endpoint });
   assert.equal(w.calls[0].headers.apikey, 'sb_secret_abc');
@@ -278,4 +282,23 @@ test('announcements marked sent never go out again', () => {
   assert.equal(P.dueAnnouncement(Date.parse('2026-12-18T09:50:00Z'), list), null);
   assert.equal(P.dueAnnouncement(Date.parse('2026-12-18T11:10:00Z'), list)?.id, 'b');
   assert.equal(P.dueAnnouncement(Date.parse('2026-12-18T09:50:00Z'))?.id ?? null, null);
+});
+
+test('sender: still sends when the admin numbers table is not set up yet', async () => {
+  const v = newVapid();
+  const a = newSub();
+  const subs = [{ ...a, is_admin: true, prefs: {} }];
+  const w = fakeWorld(subs);
+  const fetchFn = async (url, opt) => (url.endsWith('/push_log_add') ? { ok: false, status: 404, text: async () => 'not found' } : w.fetchFn(url, opt));
+  const logs = [];
+  const res = await run({ url: 'https://x.supabase.co', serviceKey: 'sb_secret_x', pub: v.pub, priv: v.priv, mode: 'test', now: Date.now(), fetchFn, log: (m) => logs.push(m) });
+  assert.equal(res.sent, 1);
+  assert.match(logs.join(' '), /push-stats\.sql/);
+});
+
+test('sender: nothing due means no admin numbers row', async () => {
+  const v = newVapid();
+  const w = fakeWorld([]);
+  await run({ url: 'https://x.supabase.co', serviceKey: 'sb_secret_x', pub: v.pub, priv: v.priv, mode: 'scheduled', now: Date.now(), fetchFn: w.fetchFn, log: () => {} });
+  assert.ok(!w.calls.some((x) => x.fn === 'push_log_add'));
 });

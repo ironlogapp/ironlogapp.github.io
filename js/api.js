@@ -156,6 +156,11 @@ export async function adminStats() {
   const r = await rpc('admin_stats');
   return Array.isArray(r) ? r[0] : r;
 }
+// Notification numbers for the admin panel (needs supabase/push-stats.sql).
+export async function adminPushStats() {
+  if (DEMO) return { total: 1, active_week: 1, push_users: 0, ios: 0, android: 0, other: 0, log: [] };
+  return rpc('admin_push_stats');
+}
 export async function adminSetStatus(uid, status) {
   if (DEMO) { if (status === 'blocked') throw new ApiError('self', 400, 'self'); return; }
   return rpc('admin_set_status', { target: uid, new_status: status });
