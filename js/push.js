@@ -75,6 +75,11 @@ export async function enable({ perWeek = 3, fem = false } = {}) {
   let perm;
   try { perm = await Notification.requestPermission(); } catch { perm = Notification.permission; }
   if (perm !== 'granted') return perm === 'denied' ? 'denied' : 'error';
+  return link(perWeek, fem);
+}
+
+// Ties this phone to the signed-in account (permission already given). Returns 'on' | 'error'.
+async function link(perWeek, fem) {
   try {
     const reg = await registration();
     let sub = await reg.pushManager.getSubscription();
@@ -118,9 +123,20 @@ export async function update(patch, fem = false) {
   } catch { setMeta({ ...meta(), dirty: true }); return false; }
 }
 
-// When the app opens: keep the server in step (language or time zone changed, permission taken away,
-// a new key). Quiet, at most once an hour unless something changed.
-export async function refresh(fem = false) {
+// Sign-out unlinks this phone and clears everything on it. If notifications were on, the next
+// account that signs in here gets them back by itself (the phone already said Allow), so nobody is
+// asked twice. If they were off, that choice is kept so signing in never turns them on.
+export const isOn = () => !!db.getMeta(META)?.on;
+export const keepOff = () => setMeta({ on: false });
+
+// When the app opens or someone signs in: keep the server in step (language or time zone changed,
+// permission taken away, a new key). Quiet, at most once an hour unless something changed.
+// Resolves to true only when it just turned notifications back on for a newly signed-in account.
+export async function refresh(fem = false, perWeek = 3) {
+  if (db.getMeta(META) === null) {
+    if (!configured() || !supported() || Notification.permission !== 'granted' || !api.session() || api.session().demo) return false;
+    return (await link(perWeek, fem)) === 'on';
+  }
   const m = meta();
   if (!m.on || !configured() || !supported()) return;
   if (Notification.permission !== 'granted') { setMeta({ ...m, on: false }); return; }

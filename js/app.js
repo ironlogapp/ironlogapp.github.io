@@ -85,6 +85,8 @@ export async function afterLogin() {
     await sync.syncNow();
     M.recomputePRs();
   }
+  // Notifications were on for this phone before: link it to this account too, without asking again.
+  push.refresh(M.settings().profile?.gender === 'female', M.activeProgram()?.days.length || 3).then((ok) => { if (ok) render(); });
   if (await importPending()) return;
   go(M.settings().programChosen ? '/home' : '/welcome', true);
 }
@@ -100,10 +102,12 @@ export async function logout(force = false) {
     const ok = await confirm({ title: L('تخرج من حسابك؟', 'Sign out?'), body, ok: L('اخرج', 'Sign out'), danger: !!(pending || demo) });
     if (!ok) return;
   }
+  const pushWasOn = push.isOn();
   await push.disable();          // this phone stops getting this account's notifications
   try { await api.signOut(); } catch { /* ignore */ }
   closeAll(false);
   await db.wipe();
+  if (!pushWasOn) push.keepOff(); // off stays off; on comes back by itself at the next sign-in
   go('/login', true);
 }
 
@@ -123,7 +127,7 @@ async function boot() {
     });
     sync.refreshVideos();
     sync.syncSoon(300);
-    push.refresh(M.settings().profile?.gender === 'female');
+    push.refresh(M.settings().profile?.gender === 'female', M.activeProgram()?.days.length || 3).then((ok) => { if (ok) render(); });
   }
   if ('serviceWorker' in navigator && window.isSecureContext && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});
