@@ -522,6 +522,7 @@ export const workoutScreen = {
       const prItems = w.items.filter((it) => it.logs.some((s) => s.pr && isWorking(s)));
       const prCount = w.items.reduce((a, it) => a + it.logs.filter((s) => s.pr && isWorking(s)).length, 0);
       if (prCount) push.notifyPR(prCount, M.exName(M.exById(prItems[0].ex)), M.settings().profile?.gender === 'female');
+      push.justFinished(w.id);
       go(`/summary/${w.id}`, true);
     }
   }

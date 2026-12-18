@@ -45,6 +45,37 @@ export function nudgeKind(state, hidden) {
   return null;
 }
 
+// ✕ on that card hides it for a week. It comes back 3 times at most, then stays hidden.
+// m = what is saved on the phone: { count, at }. The old { hidden: true, at } counts as one press.
+export const NUDGE_HIDE_MS = 7 * 864e5;
+export const NUDGE_RETURNS = 3;
+const hides = (m) => (!m ? 0 : Number.isInteger(m.count) && m.count > 0 ? m.count : m.hidden ? 1 : 0);
+export function nudgeIsHidden(m, now = Date.now()) {
+  const c = hides(m);
+  if (!c) return false;
+  if (c > NUDGE_RETURNS) return true;
+  const at = Number(m.at);
+  if (!Number.isFinite(at)) return true;
+  return now - at < NUDGE_HIDE_MS;
+}
+export const nudgeHidePress = (m, now = Date.now()) => ({ count: hides(m) + 1, at: now });
+
+// The full screen after a finished workout that asks to turn notifications on.
+// Shows after the first finished workout, once more 3 workouts after that, then never again.
+// Never for someone who has them on, said no in the phone's settings, or whose phone can't get them.
+// m = { shown, at } saved on the phone: how many times it was shown, and the workout count back then.
+export const ASK_GAP = 3;
+export const ASK_TIMES = 2;
+export function askKind(state, m, finished) {
+  const kind = state === 'off' ? 'enable' : state === 'ios-install' ? 'install' : null;
+  if (!kind || !(finished >= 1)) return null;
+  const shown = m && Number.isInteger(m.shown) ? m.shown : 0;
+  if (shown >= ASK_TIMES) return null;
+  if (shown && !(finished >= (Number(m.at) || 0) + ASK_GAP)) return null;
+  return kind;
+}
+export const askShown = (m, finished) => ({ shown: (m && Number.isInteger(m.shown) ? m.shown : 0) + 1, at: finished });
+
 export const HOURS = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
 
 // Only the real browser push services. Anything else is refused by the database and by the sender.

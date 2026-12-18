@@ -1,12 +1,14 @@
 // Workout summary (after «خلّصت») and the 1080×1920 share card drawn on a canvas.
 import { icon, esc, n, en, fmtW, toDisp, unitWord, dateLong, plainDate, MONTHS, cSets, cPRs, cExercises, toast } from '../ui.js';
-import { go, params } from '../kit.js';
+import { go, params, open, close, rerenderOverlays, topOverlay } from '../kit.js';
 import { L, isEn } from '../i18n.js';
 import { compareShared, itemStatus, setE1rm, effLoad, isWorking, fmtInt, fmtNum, round2 } from '../core.js';
 import * as M from '../model.js';
 import { COACH, pick } from '../coach.js';
 import { countUp } from '../fx.js';
 import { dayFocus, stretchCard, cardioCard } from '../conditioning.js';
+import * as push from '../push.js';
+import { askSheet } from '../push-ask.js';
 
 const HANDLE = '@ahmedgalal.fit';
 
@@ -71,8 +73,43 @@ function trend(exId, w, limit = 8) {
   return pts.slice(-limit);
 }
 
+// Right after a finished workout: one full screen that asks to turn notifications on (rules in push-core).
+// It waits a moment so the numbers count up first, and never opens over something else.
+function askNotifications(id) {
+  const kind = push.askNow(id, M.finished().length);
+  if (!kind) return;
+  const fem = M.settings().profile?.gender === 'female';
+  let busy = false;
+  setTimeout(() => {
+    if (!location.hash.startsWith(`#/summary/${id}`) || topOverlay()) return;
+    open({
+      render: () => askSheet(kind, fem, busy),
+      actions: {
+        askLater: () => close(),
+        askOk: () => close(),
+        askOn: async () => {
+          // Straight from the tap: iPhone only asks for permission inside a tap.
+          if (busy) return;
+          busy = true;
+          const r = push.enable({ perWeek: M.activeProgram()?.days.length || 3, fem });
+          rerenderOverlays();
+          const res = await r;
+          busy = false;
+          close();
+          if (res === 'on') toast(L('الإشعارات اشتغلت', 'Notifications are on'));
+          else if (res === 'denied') toast(L(fem ? 'الموبايل رفض الإشعارات. تقدري تشغّليها من إعدادات الموبايل.' : 'الموبايل رفض الإشعارات. تقدر تشغّلها من إعدادات الموبايل.', 'The phone blocked notifications. You can allow them in your phone\'s settings.'), 5000);
+          else toast(L(fem ? 'حصلت مشكلة، جرّبي تاني من الإعدادات' : 'حصلت مشكلة، جرّب تاني من الإعدادات', 'Something went wrong, try again from Settings'));
+        }
+      }
+    });
+  }, 1200);
+}
+
 export const summary = {
-  mount(root) { countUp(root, (v, el) => (el.dataset.fmt === 'int' ? fmtInt(v) : String(v))); },
+  mount(root) {
+    countUp(root, (v, el) => (el.dataset.fmt === 'int' ? fmtInt(v) : String(v)));
+    askNotifications(params().id);
+  },
   render(p) {
     const w = M.workout(p.id);
     if (!w) return `<div class="screen"><div class="empty">${L('التمرين ده مش موجود.', 'This workout doesn\'t exist.')}</div><a class="btn btn-outline mt16" href="#/home">${L('رجوع للرئيسية', 'Back home')}</a></div>`;

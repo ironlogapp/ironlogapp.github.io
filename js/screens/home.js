@@ -13,7 +13,7 @@ let nudgeBusy = false;
 
 const isFem = () => M.settings().profile?.gender === 'female';
 
-// The "turn on notifications" card. Shows only to people who haven't turned them on, until they press ✕.
+// The "turn on notifications" card. Shows only to people who haven't turned them on. ✕ hides it for a week.
 export function nudgeCard(kind, fem = false, busy = false) {
   if (!kind) return '';
   const F = (m, f) => (fem ? f : m);

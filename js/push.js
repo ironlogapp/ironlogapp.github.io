@@ -5,7 +5,7 @@
 import * as db from './db.js';
 import * as api from './api.js';
 import { lang } from './i18n.js';
-import { defaultPrefs, cleanPrefs, buildMessage, b64uToBytes, bytesToB64u, okPublicKey, okEndpoint } from './push-core.js';
+import { defaultPrefs, cleanPrefs, buildMessage, b64uToBytes, bytesToB64u, okPublicKey, okEndpoint, nudgeIsHidden, nudgeHidePress, askKind, askShown } from './push-core.js';
 
 const CFG = window.IRONLOG_CONFIG || {};
 const KEY = (CFG.VAPID_PUBLIC_KEY || '').trim();
@@ -22,9 +22,21 @@ const meta = () => db.getMeta(META) || { on: false };
 const setMeta = (m) => db.setMeta(META, m);
 export const prefs = () => (meta().prefs ? cleanPrefs(meta().prefs) : defaultPrefs());
 
-// The Home card that invites people to turn notifications on; hidden for good once they press ✕.
-export const nudgeHidden = () => !!db.getMeta('pushNudge')?.hidden;
-export const hideNudge = () => db.setMeta('pushNudge', { hidden: true, at: Date.now() });
+// The Home card that invites people to turn notifications on; ✕ hides it for a week, 3 returns at most.
+export const nudgeHidden = () => nudgeIsHidden(db.getMeta('pushNudge'));
+export const hideNudge = () => db.setMeta('pushNudge', nudgeHidePress(db.getMeta('pushNudge')));
+
+// The full screen after a finished workout. The workout screen marks the workout it just finished,
+// so opening an old workout's summary later never shows it.
+let fresh = null;
+export const justFinished = (id) => { fresh = id; };
+export function askNow(id, finished) {
+  if (!id || fresh !== id) return null;
+  fresh = null;
+  const kind = askKind(state(), db.getMeta('pushAsk'), finished);
+  if (kind) db.setMeta('pushAsk', askShown(db.getMeta('pushAsk'), finished));
+  return kind;
+}
 
 // 'unconfigured' | 'ios-install' | 'unsupported' | 'denied' | 'off' | 'on'
 export function state() {

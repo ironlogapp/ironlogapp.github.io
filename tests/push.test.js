@@ -309,3 +309,38 @@ test('sender: nothing due means no admin numbers row', async () => {
   await run({ url: 'https://x.supabase.co', serviceKey: 'sb_secret_x', pub: v.pub, priv: v.priv, mode: 'scheduled', now: Date.now(), fetchFn: w.fetchFn, log: () => {} });
   assert.ok(!w.calls.some((x) => x.fn === 'push_log_add'));
 });
+
+test('home card: ✕ hides it for a week, it comes back 3 times at most', () => {
+  const t0 = Date.parse('2026-12-18T12:00:00Z'), day = 864e5;
+  assert.equal(P.nudgeIsHidden(null, t0), false);
+  let m = P.nudgeHidePress(null, t0);
+  assert.deepEqual(m, { count: 1, at: t0 });
+  assert.equal(P.nudgeIsHidden(m, t0 + 6 * day), true);
+  assert.equal(P.nudgeIsHidden(m, t0 + 7 * day), false);
+  m = P.nudgeHidePress(m, t0 + 7 * day); assert.equal(P.nudgeIsHidden(m, t0 + 13 * day), true); assert.equal(P.nudgeIsHidden(m, t0 + 14 * day), false);
+  m = P.nudgeHidePress(m, t0 + 14 * day); assert.equal(P.nudgeIsHidden(m, t0 + 21 * day), false);
+  m = P.nudgeHidePress(m, t0 + 21 * day);
+  assert.equal(m.count, 4);
+  assert.equal(P.nudgeIsHidden(m, t0 + 400 * day), true, 'after the 3rd return, ✕ hides it for good');
+  // Someone who pressed ✕ before this change: counts as one press, back a week later.
+  const old = { hidden: true, at: t0 };
+  assert.equal(P.nudgeIsHidden(old, t0 + 3 * day), true);
+  assert.equal(P.nudgeIsHidden(old, t0 + 8 * day), false);
+  assert.equal(P.nudgeHidePress(old, t0 + 8 * day).count, 2);
+  assert.equal(P.nudgeIsHidden({ count: 1 }, t0), true, 'a broken date keeps it hidden, never nags');
+});
+
+test('after a workout: asks after the first one, once more 3 workouts later, then never', () => {
+  assert.equal(P.askKind('off', null, 0), null);
+  assert.equal(P.askKind('off', null, 1), 'enable');
+  assert.equal(P.askKind('ios-install', null, 5), 'install');
+  for (const st of ['on', 'denied', 'unsupported', 'unconfigured']) assert.equal(P.askKind(st, null, 3), null, st);
+  let m = P.askShown(null, 1);
+  assert.deepEqual(m, { shown: 1, at: 1 });
+  assert.equal(P.askKind('off', m, 2), null);
+  assert.equal(P.askKind('off', m, 3), null);
+  assert.equal(P.askKind('off', m, 4), 'enable');
+  m = P.askShown(m, 4);
+  for (const k of [5, 7, 10, 100]) assert.equal(P.askKind('off', m, k), null, String(k));
+  assert.equal(P.askKind('ios-install', m, 100), null);
+});

@@ -80,3 +80,38 @@ test('about the users: setup, offline, nobody filled in yet, no women', () => {
   assert.match(men, /بنات 0 ?٪ · 0/);
   assert.doesNotMatch(men, /متوسط البنات/);
 });
+
+test('after-workout screen: the turn-on version, for men, women and in English', async () => {
+  const { askSheet } = await import('../js/push-ask.js');
+  const { setLang } = await import('../js/i18n.js');
+  setLang('ar');
+  const m = text(askSheet('enable', false));
+  for (const s of ['اعرف أول ما تكسر رقم جديد', 'شغّل الإشعارات، وIron Log يفكّرك وانت مش فاتح البرنامج', 'رقم قياسي جديد', 'أول ما تكسر رقمك في أي تمرين', 'تذكير يوم تمرينك', 'في الساعة اللي تختارها، أيام تمرينك بس', 'ملخص الأسبوع', 'كل جمعة: اتمرنت كام مرة ورفعت كام', 'شغّل الإشعارات', 'مش دلوقتي']) assert.ok(m.includes(s), s);
+  assert.match(askSheet('enable', false), /data-a="askOn"/);
+  assert.match(askSheet('enable', false), /data-a="askLater"/);
+  const f = text(askSheet('enable', true));
+  for (const s of ['اعرفي أول ما تكسري رقم جديد', 'شغّلي الإشعارات، وIron Log يفكّرك وانتي مش فاتحة البرنامج', 'أول ما تكسري رقمك', 'اللي تختاريها', 'اتمرنتي كام مرة ورفعتي كام']) assert.ok(f.includes(s), s);
+  assert.ok(!/ شغّل الإشعارات /.test(f), 'no masculine button for women');
+  assert.match(askSheet('enable', false, true), /disabled/);
+  setLang('en');
+  const e = text(askSheet('enable', false));
+  for (const s of ['Know the moment you break a new record', 'Turn on notifications', 'Not now', 'Weekly summary']) assert.ok(e.includes(s), s);
+  setLang('ar');
+  assert.equal(askSheet('on', false), '');
+});
+
+test('after-workout screen: the iPhone Safari version with 3 steps', async () => {
+  const { askSheet } = await import('../js/push-ask.js');
+  const { setLang } = await import('../js/i18n.js');
+  setLang('ar');
+  const h = askSheet('install', false), m = text(h);
+  for (const s of ['عايز توصلك الإشعارات؟', 'على الآيفون، ضيف Iron Log للشاشة الرئيسية الأول. 3 خطوات بس:', 'دوس زرار المشاركة تحت في Safari', 'اختار «إضافة إلى الشاشة الرئيسية»', 'افتح Iron Log من الأيقونة ودوس «شغّل الإشعارات»', 'تمام، هعملها', 'مش دلوقتي']) assert.ok(m.includes(s), s);
+  assert.equal((h.match(/class="ask-step"/g) || []).length, 3);
+  assert.match(h, /icons\/icon-192\.png/);
+  assert.doesNotMatch(h, /data-a="askOn"/, 'Safari can\'t turn them on, so no button that tries');
+  const f = text(askSheet('install', true));
+  for (const s of ['عايزة توصلك الإشعارات؟', 'ضيفي Iron Log', 'دوسي زرار المشاركة', 'اختاري «إضافة', 'افتحي Iron Log من الأيقونة ودوسي «شغّلي الإشعارات»']) assert.ok(f.includes(s), s);
+  setLang('en');
+  assert.ok(text(askSheet('install', false)).includes('Add to Home Screen'));
+  setLang('ar');
+});
