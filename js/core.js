@@ -457,3 +457,19 @@ export async function decodePlan(code) {
   });
   return { name: str(p.n, 50) || 'برنامج', author: str(p.a, 50), handle: str(p.h, 40), days, customs };
 }
+
+// ---------- sign-in fields ----------
+// Phones can slip invisible marks into a field (switching to the Arabic keyboard, autofill), and the Arabic
+// keyboard types Arabic digits. Both look right on screen but break the check, so they're cleaned first.
+const INVISIBLE = /[\s\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+export const latinDigits = (s) => String(s || '')
+  .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660))
+  .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x6F0));
+export const cleanEmail = (e) => latinDigits(String(e || '').normalize('NFKC')).replace(INVISIBLE, '').toLowerCase();
+
+// name@domain.tld: no spaces, no ".." , no dot at the start or end of the name, a letters-only ending of 2+.
+export const validEmail = (e) => {
+  const s = String(e || '');
+  if (s.length > 254 || /\.\./.test(s)) return false;
+  return /^[A-Za-z0-9_%+\-]+(\.[A-Za-z0-9_%+\-]+)*@([A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,24}$/.test(s);
+};

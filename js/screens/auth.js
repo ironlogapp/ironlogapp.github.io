@@ -6,17 +6,12 @@ import { langSwitch } from '../ui.js';
 import * as api from '../api.js';
 import * as db from '../db.js';
 import { afterLogin, logout } from '../app.js';
+import { cleanEmail, validEmail, latinDigits } from '../core.js';
+export { validEmail };
 
 const CFG = window.IRONLOG_CONFIG || {};
 const st = { email: '', sending: false, code: '', verifying: false, error: '', resendAt: 0, demoCode: '' };
 let tick = null;
-
-// name@domain.tld: no spaces, no ".." , no dot at the start or end of the name, a letters-only ending of 2+.
-export const validEmail = (e) => {
-  const s = String(e || '');
-  if (s.length > 254 || /\.\./.test(s)) return false;
-  return /^[A-Za-z0-9_%+\-]+(\.[A-Za-z0-9_%+\-]+)*@([A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,24}$/.test(s);
-};
 
 const errMsg = () => (typeof st.error === 'function' ? st.error() : st.error);
 function errText(e) {
@@ -28,7 +23,7 @@ function errText(e) {
 }
 
 async function send() {
-  const email = st.email.trim().toLowerCase();
+  const email = cleanEmail(st.email);
   if (!email) { st.error = () => L('اكتب إيميلك الأول.', 'Type your email first.'); st.bad = true; render(); return; }
   if (!validEmail(email)) { st.error = () => L('اكتب إيميلك صح، زي name@gmail.com', 'Type a valid email, like name@gmail.com'); st.bad = true; render(); return; }
   st.bad = false;
@@ -68,7 +63,7 @@ export const login = {
   actions: {
     email: (el) => {
       st.email = el.value;
-      if (st.bad && validEmail(el.value.trim().toLowerCase())) { st.bad = false; st.error = ''; el.classList.remove('invalid'); el.removeAttribute('aria-invalid'); document.getElementById('err-login')?.remove(); }
+      if (st.bad && validEmail(cleanEmail(el.value))) { st.bad = false; st.error = ''; el.classList.remove('invalid'); el.removeAttribute('aria-invalid'); document.getElementById('err-login')?.remove(); }
     },
     send
   }
@@ -113,7 +108,7 @@ export const code = {
   mount(root) { const i = root.querySelector('.code-input'); if (i && document.activeElement !== i) setTimeout(() => i.focus(), 50); },
   actions: {
     code: (el) => {
-      const v = el.value.replace(/\D/g, '').slice(0, 6);
+      const v = latinDigits(el.value).replace(/\D/g, '').slice(0, 6);
       if (el.value !== v) el.value = v;
       st.code = v;
       document.querySelectorAll('.code-boxes .cb').forEach((b, i) => { b.textContent = v[i] || ''; b.classList.toggle('cur', i === Math.min(v.length, 5)); });
