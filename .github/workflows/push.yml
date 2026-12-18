@@ -45,3 +45,5 @@ jobs:
           VAPID_SUBJECT: https://${{ github.repository_owner }}.github.io
           PUSH_MODE: ${{ inputs.mode || 'scheduled' }}
         run: node scripts/send-push.mjs
+
+        
