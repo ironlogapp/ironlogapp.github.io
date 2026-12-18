@@ -22,6 +22,11 @@ export const ANNOUNCEMENTS = [
     id: 'jumuah-salawat-2026-12-18', at: '2026-12-18T11:02:00Z', sent: true, // 1 PM Egypt · went out 11:07Z, never again
     ar: { title: 'النهارده الجمعة 🤍', m: 'متنساش تصلي على النبي ﷺ.', f: 'متنسيش تصلي على النبي ﷺ.' },
     en: { title: 'It\'s Friday 🤍', body: 'Don\'t forget to send blessings on the Prophet ﷺ today.' }
+  },
+  {
+    id: 'jumuah-dua-2026-12-18', at: '2026-12-18T14:00:00Z', // 4 PM Egypt, the last hour before Maghrib
+    ar: { title: 'آخر ساعة في الجمعة 🤍', m: 'متنساش تدعي قبل المغرب، الدعاء في آخر ساعة من يوم الجمعة مستجاب.', f: 'متنسيش تدعي قبل المغرب، الدعاء في آخر ساعة من يوم الجمعة مستجاب.' },
+    en: { title: 'The last hour of Friday 🤍', body: 'Don\'t forget to make dua before Maghrib. Dua in the last hour of Friday is answered.' }
   }
 ];
 export const ANNOUNCE_WINDOW_H = 3;

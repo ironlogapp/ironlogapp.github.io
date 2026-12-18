@@ -148,7 +148,13 @@ test('announcements: the right one at the right time, words by gender and langua
   const fresh = P.ANNOUNCEMENTS.map(({ sent, ...a }) => a);
   assert.equal(P.dueAnnouncement(U('2026-12-18T09:20:00Z'), fresh).id, 'jumuah-kahf-2026-12-18');
   assert.equal(P.dueAnnouncement(U('2026-12-18T11:30:00Z'), fresh).id, 'jumuah-salawat-2026-12-18');
-  assert.equal(P.dueAnnouncement(U('2026-12-18T14:03:00Z')), null);
+  assert.equal(P.dueAnnouncement(U('2026-12-18T13:59:00Z')), null);
+  assert.equal(P.dueAnnouncement(U('2026-12-18T14:03:00Z')).id, 'jumuah-dua-2026-12-18');
+  assert.equal(P.dueAnnouncement(U('2026-12-18T17:01:00Z')), null);
+  const d = (o) => P.buildMessage('announce', { id: 'jumuah-dua-2026-12-18' }, o);
+  assert.equal(d().body, 'متنساش تدعي قبل المغرب، الدعاء في آخر ساعة من يوم الجمعة مستجاب.');
+  assert.match(d({ fem: true }).body, /^متنسيش تدعي قبل المغرب/);
+  assert.match(d({ lang: 'en' }).body, /Maghrib/);
   const k = (o) => P.buildMessage('announce', { id: 'jumuah-kahf-2026-12-18' }, o);
   assert.equal(k().body, 'متنساش تقرأ سورة الكهف النهارده.');
   assert.equal(k({ fem: true }).body, 'متنسيش تقري سورة الكهف النهارده.');
