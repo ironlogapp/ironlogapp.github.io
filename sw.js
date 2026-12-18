@@ -21,7 +21,9 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;           // Supabase and YouTube go straight to the network
   if (req.mode === 'navigate') {
-    e.respondWith(caches.match('index.html').then((r) => r || fetch(req)));
+    // The privacy page is its own page; every other address opens the app.
+    const page = /\/privacy\.html$/.test(url.pathname) ? 'privacy.html' : 'index.html';
+    e.respondWith(caches.match(page).then((r) => r || fetch(req)));
     return;
   }
   e.respondWith(caches.match(req, { ignoreSearch: true }).then((r) => r || fetch(req).then((res) => {
