@@ -1,12 +1,47 @@
 // Home: today's workout (or resume), week strip, streak, quick stats, recent workouts.
-import { icon, esc, en, n, toDisp, unitWord, WEEK_SHORT, WEEKDAYS, MONTHS, cExercises, cWeeks, fmtW } from '../ui.js';
+import { icon, esc, toast, en, n, toDisp, unitWord, WEEK_SHORT, WEEKDAYS, MONTHS, cExercises, cWeeks, fmtW } from '../ui.js';
 import { go, render, nav, open, close, confirm } from '../kit.js';
 import { L } from '../i18n.js';
 import * as M from '../model.js';
+import * as push from '../push.js';
+import { nudgeKind } from '../push-core.js';
 import { COACH, pick } from '../coach.js';
 import { nextDayIndex, streakWeeks, weekStart, addDays, dayKey, fmtInt, isWorking } from '../core.js';
 
 let chosenDay = null; // index override for today's card
+let nudgeBusy = false;
+
+const isFem = () => M.settings().profile?.gender === 'female';
+
+// The "turn on notifications" card. Shows only to people who haven't turned them on, until they press ✕.
+export function nudgeCard(kind, fem = false, busy = false) {
+  if (!kind) return '';
+  const F = (m, f) => (fem ? f : m);
+  const shut = `<button class="nudge-x" data-a="nudgeHide" aria-label="${L('إخفاء', 'Hide')}">${icon('close', 16)}</button>`;
+  const head = (t, sub) => `<div class="row" style="gap:12px;padding-inline-end:36px">
+      <span class="nudge-ic">${icon('bell', 22)}</span>
+      <div class="col" style="gap:2px"><div class="bold" style="font-size:18px;color:var(--text)">${t}</div><div class="small">${sub}</div></div>
+    </div>`;
+  if (kind === 'install') {
+    return `<section class="card tint nudge mt16">${shut}
+      ${head(L(F('عايز توصلك الإشعارات؟', 'عايزة توصلك الإشعارات؟'), 'Want notifications?'), L(F('على الآيفون لازم تضيف البرنامج للشاشة الرئيسية', 'على الآيفون لازم تضيفي البرنامج للشاشة الرئيسية'), 'On iPhone, add the app to your Home Screen first'))}
+      <ol class="nudge-steps">
+        <li>${L(F('دوس زرار المشاركة', 'دوسي زرار المشاركة'), 'Tap the Share button')} <span class="accent">${icon('share', 16)}</span> ${L('تحت في Safari', 'in Safari')}</li>
+        <li>${L(F('اختار', 'اختاري'), 'Choose')} ${L('«إضافة إلى الشاشة الرئيسية»', '"Add to Home Screen"')}</li>
+        <li>${L(F('افتح Iron Log من الأيقونة وشغّل الإشعارات', 'افتحي Iron Log من الأيقونة وشغّلي الإشعارات'), 'Open Iron Log from the icon and turn notifications on')}</li>
+      </ol>
+      <button class="btn btn-outline btn-sm mt12" style="width:100%" data-a="nudgeHide">${L(F('تمام، فهمت', 'تمام، فهمت'), 'Got it')}</button>
+    </section>`;
+  }
+  const chip = (t) => `<span class="nudge-chip">${t}</span>`;
+  const on = L(F('شغّل الإشعارات', 'شغّلي الإشعارات'), 'Turn on notifications');
+  return `<section class="card tint nudge mt16">${shut}
+    ${head(on, L(F('عشان متفوّتش يوم تمرين', 'عشان متفوّتيش يوم تمرين'), 'So you never miss a training day'))}
+    <div class="row mt12" style="flex-wrap:wrap;gap:6px">${chip(L('تذكير يوم التمرين', 'Training-day reminder'))}${chip(L('رقم قياسي جديد 🏆', 'New record 🏆'))}${chip(L('ملخص الأسبوع', 'Weekly summary'))}</div>
+    <button class="btn btn-primary mt12" style="height:52px;font-size:16px" data-a="nudgeOn"${busy ? ' disabled' : ''}>${busy ? L('لحظة…', 'One moment…') : on}</button>
+    <div class="xs muted3 mt8" style="text-align:center">${L(F('تقدر تقفلها في أي وقت من الإعدادات', 'تقدري تقفليها في أي وقت من الإعدادات'), 'You can turn them off any time in Settings')}</div>
+  </section>`;
+}
 
 // Captain Ahmed's line for the top of Home, from the real training record.
 // The "we lowered the weight" line only shows after 14+ days, because that's when the app lowers it.
@@ -111,6 +146,7 @@ export const home = {
         ${streak ? `<span class="pill accent">${icon('flame', 16)}${cWeeks(streak)} ${L('ورا بعض', 'in a row')}</span>` : ''}
       </div>
       <p class="coach-line mt12">${coachLine(fin, streak, now)}</p>
+      ${nudgeCard(nudgeKind(push.state(), push.nudgeHidden()), isFem(), nudgeBusy)}
       <div class="week mt12" role="list" aria-label="${L('الأسبوع ده', 'This week')}">${week}</div>
       ${today}
       <a class="help-link" href="#/help">${icon('info', 16)}${L('مش في المود أو عندك مشكلة النهارده؟', 'Not in the mood or stuck on something today?')}</a>
@@ -125,6 +161,20 @@ export const home = {
     </div>${nav('/home')}`;
   },
   actions: {
+    nudgeHide: () => { push.hideNudge(); render(); },
+    nudgeOn: async () => {
+      // Straight from the tap: iPhone only asks for permission inside a tap.
+      if (nudgeBusy) return;
+      nudgeBusy = true;
+      const r = push.enable({ perWeek: M.activeProgram()?.days.length || 3, fem: isFem() });
+      render();
+      const res = await r;
+      nudgeBusy = false;
+      render();
+      if (res === 'on') toast(L('الإشعارات اشتغلت', 'Notifications are on'));
+      else if (res === 'denied') toast(L(isFem() ? 'الموبايل رفض الإشعارات. تقدري تشغّليها من إعدادات الموبايل.' : 'الموبايل رفض الإشعارات. تقدر تشغّلها من إعدادات الموبايل.', 'The phone blocked notifications. You can allow them in your phone\'s settings.'), 5000);
+      else toast(L('حصلت مشكلة، جرّب تاني كمان شوية', 'Something went wrong, try again in a bit'));
+    },
     start: (el) => {
       const prog = M.activeProgram();
       M.startWorkout(prog, Number(el.dataset.i));

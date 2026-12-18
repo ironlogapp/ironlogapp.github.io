@@ -22,6 +22,10 @@ const meta = () => db.getMeta(META) || { on: false };
 const setMeta = (m) => db.setMeta(META, m);
 export const prefs = () => (meta().prefs ? cleanPrefs(meta().prefs) : defaultPrefs());
 
+// The Home card that invites people to turn notifications on; hidden for good once they press ✕.
+export const nudgeHidden = () => !!db.getMeta('pushNudge')?.hidden;
+export const hideNudge = () => db.setMeta('pushNudge', { hidden: true, at: Date.now() });
+
 // 'unconfigured' | 'ios-install' | 'unsupported' | 'denied' | 'off' | 'on'
 export function state() {
   if (!configured()) return 'unconfigured';

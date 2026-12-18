@@ -31,6 +31,15 @@ export function dueAnnouncement(now = Date.now(), list = ANNOUNCEMENTS) {
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0] || null;
 }
 
+// The "turn on notifications" card on Home: which version to show, or none.
+// 'enable' = the phone can turn them on now; 'install' = iPhone in Safari, must add to Home Screen first.
+export function nudgeKind(state, hidden) {
+  if (hidden) return null;
+  if (state === 'off') return 'enable';
+  if (state === 'ios-install') return 'install';
+  return null;
+}
+
 export const HOURS = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
 
 // Only the real browser push services. Anything else is refused by the database and by the sender.

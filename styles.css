@@ -365,3 +365,12 @@ ul.guide-list li svg { flex: none; margin-top: 5px; color: var(--danger, #e5484d
 .machine-row { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--surface2); padding-top: 8px; }
 .machine-row .machine { flex: none; color: var(--accent); background: var(--surface2); border-radius: 10px; padding: 4px; }
 .cond .btn-sm { display: inline-flex; align-items: center; gap: 6px; }
+
+/* ---------- Home: turn on notifications ---------- */
+.nudge { position: relative; background-image: radial-gradient(120% 90% at 100% 0%, rgba(230, 242, 58, .16), transparent 60%); }
+[dir=ltr] .nudge { background-image: radial-gradient(120% 90% at 0% 0%, rgba(230, 242, 58, .16), transparent 60%); }
+.nudge-x { position: absolute; top: 12px; inset-inline-end: 12px; width: 32px; height: 32px; border-radius: 999px; background: var(--surface2); color: var(--muted); display: flex; align-items: center; justify-content: center; }
+.nudge-ic { width: 44px; height: 44px; border-radius: 14px; background: var(--bg); border: 1px solid var(--tint-border); color: var(--accent); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.nudge-chip { display: inline-flex; align-items: center; background: var(--surface2); border: 1px solid var(--border); border-radius: 999px; padding: 5px 10px; font-size: 12px; color: var(--muted2); }
+.nudge-steps { margin: 12px 0 0; padding-inline-start: 20px; font-size: 14px; line-height: 1.9; color: var(--text); }
+.nudge-steps svg { vertical-align: -3px; }

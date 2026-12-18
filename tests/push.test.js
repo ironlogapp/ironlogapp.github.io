@@ -261,3 +261,11 @@ test('sendPush: refuses endpoints outside the allowlist without a request; netwo
   const r = await sendPush(newSub(), { title: 'x' }, keys, 'https://a.b', { fetchFn: async () => { throw new Error('down'); } });
   assert.equal(r.ok, false); assert.equal(r.gone, false);
 });
+
+test('home card: shows only to people who can still turn notifications on', () => {
+  assert.equal(P.nudgeKind('off', false), 'enable');
+  assert.equal(P.nudgeKind('ios-install', false), 'install');
+  for (const st of ['on', 'denied', 'unsupported', 'unconfigured']) assert.equal(P.nudgeKind(st, false), null, st);
+  assert.equal(P.nudgeKind('off', true), null);
+  assert.equal(P.nudgeKind('ios-install', true), null);
+});
