@@ -155,8 +155,9 @@ export function buildMessage(kind, data = {}, { lang = 'ar', fem = false } = {})
     return { title: 'رقم قياسي جديد 🏆', body, url: '#/progress' };
   }
   if (kind === 'test') {
-    if (en) return { title: 'Iron Log', body: 'Notifications are on. You\'re all set.', url: '#/settings' };
-    return { title: 'Iron Log', body: `الإشعارات شغالة. ${g('انت', 'انتي')} كده ${g('جاهز', 'جاهزة')}.`, url: '#/settings' };
+    // iPhone already writes "from Iron Log" under the title, so the title says what happened instead.
+    if (en) return { title: 'Notifications are on ✅', body: 'Your training-day reminders and weekly summary will show up here.', url: '#/settings' };
+    return { title: 'الإشعارات شغالة ✅', body: `كده هيوصلك تذكير أيام تمرينك وملخص أسبوعك. ${g('انت', 'انتي')} ${g('جاهز', 'جاهزة')}.`, url: '#/settings' };
   }
   return null;
 }

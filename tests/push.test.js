@@ -148,6 +148,8 @@ test('buildMessage: Arabic masculine/feminine, English, counting', () => {
   assert.match(P.buildMessage('pr', { count: 1, exName: 'Bench' }).body, /^كسرت رقمك في Bench/);
   assert.match(P.buildMessage('pr', { count: 3, exName: 'Bench' }, { fem: true }).body, /^كسرتي 3 أرقام/);
   assert.match(P.buildMessage('test', {}, { fem: true }).body, /جاهزة/);
+  assert.notEqual(P.buildMessage('test').title, 'Iron Log');
+  assert.notEqual(P.buildMessage('test', {}, { lang: 'en' }).title, 'Iron Log');
   assert.equal(P.buildMessage('nope'), null);
   for (const k of ['remind', 'weekly', 'pr', 'test']) for (const lang of ['ar', 'en']) {
     const x = P.buildMessage(k, { workouts: 1, sets: 1, count: 1 }, { lang });

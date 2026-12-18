@@ -121,7 +121,7 @@ export const settings = {
       <div class="card" style="padding:4px 14px">${toggles.map(([k, l, sub], i) => `<button class="row between" style="width:100%;min-height:58px;text-align:start;${i ? 'border-top:1px solid var(--surface2)' : ''}" data-a="toggle" data-k="${k}" role="switch" aria-checked="${!!s[k]}">
         <span class="col" style="gap:2px"><span>${l}</span><span class="xs muted">${sub}</span></span><span class="toggle ${s[k] ? 'on' : ''}"></span></button>`).join('')}</div>
 
-      ${pushCard()}
+      ${pushCard(isAdmin)}
 
       <div class="sec">${L('بياناتك', 'Your data')}</div>
       <div class="card">
@@ -198,7 +198,14 @@ export const settings = {
       if (!(await sent)) toast(L('اتحفظ على الموبايل، وهيتبعت أول ما النت يرجع', 'Saved on this phone, it will send when you\'re back online'));
     },
     pushDays: () => pushDaysSheet(),
-    pushTest: async () => { if (!(await push.test(isFemUser()))) toast(L('معرفتش أبعت إشعار. اتأكد إن الإشعارات مسموحة.', 'Couldn\'t show a notification. Check that notifications are allowed.')); },
+    pushTest: async () => {
+      // One test at a time: on iPhone every tap stacks one more notification.
+      if (testBusy) return;
+      testBusy = true; render();
+      const ok = await push.test(isFemUser());
+      toast(ok ? L('اتبعت. بص على الإشعارات بتاعتك', 'Sent. Check your notifications') : L('معرفتش أبعت إشعار. اتأكد إن الإشعارات مسموحة.', 'Couldn\'t show a notification. Check that notifications are allowed.'));
+      setTimeout(() => { testBusy = false; render(); }, 8000);
+    },
     row: (el) => ({ unit: unitSheet, bw: bwSheet, rest: restSheet, bar: barSheet, plates: platesSheet }[el.dataset.k])(),
     inc: () => incSheet(),
     export: () => open({
@@ -231,8 +238,9 @@ const isFemUser = () => M.settings().profile?.gender === 'female';
 const hourLabel = (h) => (isEn() ? `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}` : `${h % 12 || 12} ${h < 12 ? 'الصبح' : h < 17 ? 'الضهر' : h < 19 ? 'العصر' : 'بالليل'}`);
 const daysLabel = (days) => (days.length === 7 ? L('كل يوم', 'Every day') : WEEK_ORDER.filter((d) => days.includes(d)).map((d) => WEEKDAYS[d]).join(isEn() ? ', ' : '، '));
 let pushBusy = false;
+let testBusy = false;
 
-function pushCard() {
+function pushCard(isAdmin) {
   const st = push.state();
   if (st === 'unconfigured') return '';
   const head = `<div class="sec">${L('الإشعارات', 'Notifications')}</div>`;
@@ -255,7 +263,7 @@ function pushCard() {
   return `${head}<div class="card" style="padding:4px 14px">${rows.map(([k, l, sub], i) => `<button class="row between" style="width:100%;min-height:58px;text-align:start;${i ? 'border-top:1px solid var(--surface2)' : ''}" data-a="pushToggle" data-k="${k}" role="switch" aria-checked="${!!p[k]}">
       <span class="col" style="gap:2px"><span>${l}</span><span class="xs muted">${esc(sub)}</span></span><span class="toggle ${p[k] ? 'on' : ''}"></span></button>`).join('')}
     ${p.remind ? `<button class="row between" style="width:100%;height:48px;border-top:1px solid var(--surface2)" data-a="pushDays"><span>${L('أيام وميعاد التذكير', 'Reminder days and time')}</span>${icon('chevR', 16)}</button>` : ''}
-    <button class="row between" style="width:100%;height:48px;border-top:1px solid var(--surface2)" data-a="pushTest"><span>${L('جرّب إشعار', 'Send a test')}</span>${icon('chevR', 16)}</button>
+    ${isAdmin ? `<button class="row between" style="width:100%;height:48px;border-top:1px solid var(--surface2)${testBusy ? ';opacity:.5' : ''}" data-a="pushTest"${testBusy ? ' disabled' : ''}><span>${testBusy ? L('اتبعت ✓', 'Sent ✓') : L('جرّب إشعار', 'Send a test')}</span>${icon('chevR', 16)}</button>` : ''}
     <button class="row between" style="width:100%;height:48px;border-top:1px solid var(--surface2);color:var(--danger)" data-a="pushOff"><span>${L('اقفل الإشعارات على الموبايل ده', 'Turn off notifications on this phone')}</span></button>
   </div>`;
 }
