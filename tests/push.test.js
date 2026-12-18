@@ -149,7 +149,8 @@ test('announcements: the right one at the right time, words by gender and langua
   assert.equal(P.dueAnnouncement(U('2026-12-18T09:20:00Z'), fresh).id, 'jumuah-kahf-2026-12-18');
   assert.equal(P.dueAnnouncement(U('2026-12-18T11:30:00Z'), fresh).id, 'jumuah-salawat-2026-12-18');
   assert.equal(P.dueAnnouncement(U('2026-12-18T13:59:00Z')), null);
-  assert.equal(P.dueAnnouncement(U('2026-12-18T14:03:00Z')).id, 'jumuah-dua-2026-12-18');
+  assert.equal(P.dueAnnouncement(U('2026-12-18T14:03:00Z')), null); // went out
+  assert.equal(P.dueAnnouncement(U('2026-12-18T14:03:00Z'), fresh).id, 'jumuah-dua-2026-12-18');
   assert.equal(P.dueAnnouncement(U('2026-12-18T17:01:00Z')), null);
   const d = (o) => P.buildMessage('announce', { id: 'jumuah-dua-2026-12-18' }, o);
   assert.equal(d().body, 'متنساش تدعي قبل المغرب، الدعاء في آخر ساعة من يوم الجمعة مستجاب.');
