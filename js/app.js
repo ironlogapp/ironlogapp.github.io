@@ -3,6 +3,7 @@ import * as db from './db.js';
 import * as api from './api.js';
 import * as sync from './sync.js';
 import * as M from './model.js';
+import * as push from './push.js';
 import { route, setGuard, resolve, render, startEvents, go, confirm, closeAll, globalAction, rerenderOverlays } from './kit.js';
 import { setLang, L } from './i18n.js';
 import { toast, n } from './ui.js';
@@ -99,6 +100,7 @@ export async function logout(force = false) {
     const ok = await confirm({ title: L('تخرج من حسابك؟', 'Sign out?'), body, ok: L('اخرج', 'Sign out'), danger: !!(pending || demo) });
     if (!ok) return;
   }
+  await push.disable();          // this phone stops getting this account's notifications
   try { await api.signOut(); } catch { /* ignore */ }
   closeAll(false);
   await db.wipe();
@@ -121,6 +123,7 @@ async function boot() {
     });
     sync.refreshVideos();
     sync.syncSoon(300);
+    push.refresh(M.settings().profile?.gender === 'female');
   }
   if ('serviceWorker' in navigator && window.isSecureContext && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});

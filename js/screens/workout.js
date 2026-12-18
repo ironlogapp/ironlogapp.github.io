@@ -6,6 +6,7 @@ import { go, render, open, close, rerenderOverlays, confirm, topbar } from '../k
 import { incFor, quickSteps, plateBreakdown, round2, isWorking, weightLabel, setE1rm, warmupAny, RPE_VALUES, rpeToEffort, rirOf } from '../core.js';
 import * as M from '../model.js';
 import * as db from '../db.js';
+import * as push from '../push.js';
 import { openPicker } from './picker.js';
 import { unlockAudio, playFeedbackTone, confetti } from '../fx.js';
 import { COACH, pick, EFFORT_KEY } from '../coach.js';
@@ -517,6 +518,10 @@ export const workoutScreen = {
       w.finishedAt = new Date().toISOString();
       delete w.cur;
       M.saveWorkout(w); stopRest(); keepAwake(false);
+      // New records: a notification that stays on the phone (only when the user turned it on).
+      const prItems = w.items.filter((it) => it.logs.some((s) => s.pr && isWorking(s)));
+      const prCount = w.items.reduce((a, it) => a + it.logs.filter((s) => s.pr && isWorking(s)).length, 0);
+      if (prCount) push.notifyPR(prCount, M.exName(M.exById(prItems[0].ex)), M.settings().profile?.gender === 'female');
       go(`/summary/${w.id}`, true);
     }
   }

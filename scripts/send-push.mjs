@@ -1,0 +1,71 @@
+// Iron Log — the hourly notification sender (runs on GitHub Actions, see .github/workflows/push.yml).
+// It asks Supabase who has notifications on, works out in each person's own time zone what is due,
+// sends it, and remembers it so nobody gets the same one twice.
+// The Actions log of a public repo is public, so this prints counts only: no emails, ids or addresses.
+import { decide, buildMessage } from '../js/push-core.js';
+import { vapidKeys, sendPush } from './webpush.mjs';
+
+const env = (k) => (process.env[k] || '').trim();
+
+export async function run({
+  url = env('SUPABASE_URL'), serviceKey = env('SUPABASE_SERVICE_KEY'),
+  pub = env('VAPID_PUBLIC_KEY'), priv = env('VAPID_PRIVATE_KEY'), subject = env('VAPID_SUBJECT'),
+  mode = env('PUSH_MODE') || 'scheduled', now = Date.now(), fetchFn = fetch, log = console.log
+} = {}) {
+  if (!url || !serviceKey || !pub || !priv) {
+    log('Notifications are not set up yet (SUPABASE_SERVICE_KEY, VAPID_PUBLIC_KEY or VAPID_PRIVATE_KEY missing). Nothing to send.');
+    return { skipped: true };
+  }
+  const keys = vapidKeys(pub, priv);
+  const base = url.replace(/\/+$/, '');
+  const headers = { apikey: serviceKey, 'Content-Type': 'application/json' };
+  if (serviceKey.startsWith('eyJ')) headers.Authorization = `Bearer ${serviceKey}`;   // the older JWT style key
+  const rpc = async (fn, args = {}) => {
+    const res = await fetchFn(`${base}/rest/v1/rpc/${fn}`, { method: 'POST', headers, body: JSON.stringify(args) });
+    const text = await res.text();
+    if (!res.ok) throw new Error(`${fn} failed: HTTP ${res.status} ${text.slice(0, 200)}`);
+    return text ? JSON.parse(text) : null;
+  };
+
+  const subs = (await rpc('push_targets')) || [];
+  const jobs = [];
+  for (const s of subs) {
+    if (mode === 'test') {
+      if (s.is_admin) jobs.push({ s, kind: 'test', data: {}, day: null });
+      continue;
+    }
+    for (const d of decide(s, now)) jobs.push({ s, ...d });
+  }
+
+  const count = { subscriptions: subs.length, due: jobs.length, sent: 0, gone: 0, failed: 0 };
+  const statuses = {};
+  const goneSet = new Set();
+  let i = 0;
+  async function worker() {
+    while (i < jobs.length) {
+      const j = jobs[i++];
+      if (goneSet.has(j.s.endpoint)) continue;
+      const msg = buildMessage(j.kind, j.data, { lang: j.s.prefs?.lang, fem: j.s.prefs?.fem === true });
+      const r = await sendPush(j.s, { ...msg, tag: j.kind }, keys, subject || 'https://ironlogapp.github.io', { fetchFn });
+      if (r.ok) {
+        count.sent++;
+        if (j.day) await rpc('push_mark', { ep: j.s.endpoint, kind: j.kind, day: j.day });
+      } else if (r.gone) {
+        count.gone++;
+        goneSet.add(j.s.endpoint);
+        await rpc('push_drop', { ep: j.s.endpoint });
+      } else {
+        count.failed++;
+        statuses[r.status || 'network'] = (statuses[r.status || 'network'] || 0) + 1;
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: 8 }, worker));
+  log(`Subscriptions: ${count.subscriptions} · due now: ${count.due} · sent: ${count.sent} · removed (phone unsubscribed): ${count.gone} · failed: ${count.failed}${count.failed ? ` ${JSON.stringify(statuses)}` : ''}`);
+  if (mode === 'test' && !jobs.length) log('Test mode: no admin account has notifications on yet. Turn them on in the app first (Settings > Notifications).');
+  return count;
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  run().then((c) => { if (c.failed && !c.sent) process.exitCode = 1; }).catch((e) => { console.error(e.message); process.exitCode = 1; });
+}

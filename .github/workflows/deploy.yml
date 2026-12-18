@@ -1,6 +1,7 @@
 # Publishes Iron Log on GitHub Pages every time you push to main.
 # config.js is written here from the repository's Variables
 # (Settings > Secrets and variables > Actions > Variables), so no key lives in the code.
+# VAPID_PUBLIC_KEY (optional) turns on the Notifications section in Settings.
 name: Deploy to GitHub Pages
 
 on:
@@ -42,6 +43,7 @@ jobs:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
           FACEBOOK_URL: ${{ vars.FACEBOOK_URL }}
+          VAPID_PUBLIC_KEY: ${{ vars.VAPID_PUBLIC_KEY }}
         run: |
           mkdir -p _site
           cp -r index.html privacy.html styles.css manifest.webmanifest sw.js fonts icons js _site/
@@ -50,7 +52,8 @@ jobs:
               SUPABASE_URL: process.env.SUPABASE_URL || "",
               SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY || "",
               INSTAGRAM_URL: "https://instagram.com/ahmedgalal.fit",
-              FACEBOOK_URL: process.env.FACEBOOK_URL || ""
+              FACEBOOK_URL: process.env.FACEBOOK_URL || "",
+              VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY || ""
             };
             require("fs").writeFileSync("_site/config.js", "window.IRONLOG_CONFIG = " + JSON.stringify(c, null, 2) + ";\n");
           '

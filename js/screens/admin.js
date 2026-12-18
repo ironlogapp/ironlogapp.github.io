@@ -11,7 +11,10 @@ import * as api from '../api.js';
 import * as db from '../db.js';
 import * as sync from '../sync.js';
 import * as M from '../model.js';
+import * as push from '../push.js';
+import { bytesToB64u, b64uToBytes } from '../push-core.js';
 
+let keys = null;   // made on this phone, shown once, never saved anywhere
 const st = { tab: 'users', stats: null, users: null, q: '', filter: 'all', open: null, err: '', loading: false, vq: '', vg: 'male' };
 let searchT = null;
 
@@ -33,12 +36,13 @@ function seenText(t) {
 }
 
 export const admin = {
-  enter() { st.open = null; load(); },
+  enter() { st.open = null; keys = null; load(); },
   render() {
     const meId = api.session()?.user?.id;
-    const tabs = `<div class="seg mt12"><button class="${st.tab === 'users' ? 'on' : ''}" data-a="tab" data-v="users">${L('المستخدمين', 'Users')}</button><button class="${st.tab === 'videos' ? 'on' : ''}" data-a="tab" data-v="videos">${L('فيديوهات التمارين', 'Exercise videos')}</button></div>`;
+    const tabs = `<div class="seg mt12"><button class="${st.tab === 'users' ? 'on' : ''}" data-a="tab" data-v="users">${L('المستخدمين', 'Users')}</button><button class="${st.tab === 'videos' ? 'on' : ''}" data-a="tab" data-v="videos">${L('فيديوهات التمارين', 'Exercise videos')}</button><button class="${st.tab === 'push' ? 'on' : ''}" data-a="tab" data-v="push">${L('الإشعارات', 'Notifications')}</button></div>`;
     const head = `${topbar(L('لوحة الأدمن', 'Admin panel'), { back: '/settings' })}<span class="small muted">${L('ليك انت بس', 'Only for you')}${api.DEMO ? L(' · نسخة تجربة: بتشوف حسابك بس', ' · Demo: you see your own account only') : ''}</span>${tabs}`;
     if (st.tab === 'videos') return `<div class="screen">${head}${videosHTML()}</div>`;
+    if (st.tab === 'push') return `<div class="screen">${head}${pushHTML()}</div>`;
     const s = st.stats || {};
     const stats = [[L('كل المستخدمين', 'All users'), s.total], [L('نشطين الأسبوع ده', 'Active this week'), s.active_week], ['Pro', s.pro], [L('مقفولين', 'Blocked'), s.blocked]];
     const users = (st.users || []).map((u) => {
@@ -65,7 +69,25 @@ export const admin = {
     </div>`;
   },
   actions: {
-    tab: (el) => { st.tab = el.dataset.v; render(); },
+    tab: (el) => { st.tab = el.dataset.v; if (st.tab !== 'push') keys = null; render(); },
+    genKeys: async () => {
+      if (push.configured()) {
+        const ok = await confirm({ title: L('تعمل مفاتيح جديدة؟', 'Make new keys?'), body: L('لو حطيت المفاتيح الجديدة في GitHub، كل اللي مشغّلين الإشعارات هيحتاجوا يفتحوا البرنامج عشان ترجعلهم.', 'If you put new keys in GitHub, everyone with notifications on has to open the app before they get them again.'), ok: L('اعمل', 'Make them'), danger: true });
+        if (!ok) return;
+      }
+      try {
+        const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+        const j = await crypto.subtle.exportKey('jwk', kp.privateKey);
+        const pubRaw = new Uint8Array([4, ...b64uToBytes(j.x), ...b64uToBytes(j.y)]);
+        keys = { pub: bytesToB64u(pubRaw), priv: j.d };
+      } catch { toast(L('المتصفح ده معرفش يعمل المفاتيح', 'This browser couldn\'t make the keys')); return; }
+      render();
+    },
+    copyKey: async (el) => {
+      const v = keys && keys[el.dataset.k];
+      if (!v) return;
+      try { await navigator.clipboard.writeText(v); toast(L('اتنسخ', 'Copied')); } catch { toast(L('علّم على النص وانسخه بإيدك', 'Select the text and copy it by hand')); }
+    },
     reload: () => load(),
     q: (el) => { st.q = el.value; clearTimeout(searchT); searchT = setTimeout(load, 400); },
     filter: (el) => { st.filter = el.dataset.v; load(); },
@@ -145,4 +167,22 @@ function editVideo(id) {
       reset: () => save(null)
     }
   });
+}
+
+// Notifications: the sender's two keys (VAPID). Made here so the secret one never leaves this phone
+// except into GitHub, where the owner pastes it himself.
+function pushHTML() {
+  const ready = push.configured();
+  const box = (k, label, where) => `<div class="card mt12">
+      <div class="bold">${label}</div><div class="xs muted mt4">${where}</div>
+      <textarea readonly rows="3" class="ltr mt8" dir="ltr" style="font-family:monospace;font-size:12px" aria-label="${esc(label)}">${esc(keys[k])}</textarea>
+      <button class="btn btn-soft btn-sm mt8" data-a="copyKey" data-k="${k}">${icon('copy', 16)}${L('انسخ', 'Copy')}</button></div>`;
+  return `<div class="card mt16">
+      <div class="bold">${ready ? L('الإشعارات متظبطة ✓', 'Notifications are set up ✓') : L('الإشعارات لسه مش متظبطة', 'Notifications aren\'t set up yet')}</div>
+      <p class="small muted mt4">${ready ? L('المستخدمين يقدروا يشغّلوها من الإعدادات. متعملش مفاتيح جديدة إلا لو المفتاح السري اتسرّب.', 'Users can turn them on in Settings. Only make new keys if the secret key leaked.') : L('اعمل المفتاحين هنا، وحط كل واحد مكانه في GitHub بنفسك.', 'Make the two keys here, then put each one in its place on GitHub yourself.')}</p>
+      <button class="btn ${ready ? 'btn-outline' : 'btn-primary'} btn-sm mt12" data-a="genKeys">${L('اعمل مفتاحين جداد', 'Make two new keys')}</button>
+    </div>
+    ${keys ? `${box('pub', L('المفتاح العام', 'Public key'), L('في GitHub: Variables باسم VAPID_PUBLIC_KEY', 'On GitHub: a Variable named VAPID_PUBLIC_KEY'))}
+      ${box('priv', L('المفتاح السري', 'Secret key'), L('في GitHub: Secrets باسم VAPID_PRIVATE_KEY. متبعتوش لحد، ولا في شات.', 'On GitHub: a Secret named VAPID_PRIVATE_KEY. Never send it to anyone, not even in a chat.'))}
+      <p class="xs muted3 mt8">${L('المفتاحين دول مش متحفظين في أي حتة. لو قفلت الصفحة قبل ما تنسخهم، اعمل اتنين جداد.', 'These keys aren\'t saved anywhere. If you leave before copying them, just make new ones.')}</p>` : ''}`;
 }

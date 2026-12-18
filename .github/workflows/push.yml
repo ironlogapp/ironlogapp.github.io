@@ -1,0 +1,47 @@
+# Sends the users' notifications: the training-day reminder and the Friday summary.
+# Runs every hour; each person gets theirs at their own local time, once.
+# Needs, in Settings > Secrets and variables > Actions:
+#   Secrets:   SUPABASE_SERVICE_KEY (Supabase > Project Settings > API Keys > secret key)
+#              VAPID_PRIVATE_KEY    (made in the app: Admin panel > Notifications)
+#   Variables: SUPABASE_URL (already there), VAPID_PUBLIC_KEY (same place as the private one)
+# Until those are set it does nothing. The log shows counts only, never who.
+name: Send notifications
+
+on:
+  schedule:
+    - cron: '7 * * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'scheduled = what is due now · test = one test notification to admin accounts'
+        type: choice
+        options: [scheduled, test]
+        default: scheduled
+
+permissions:
+  contents: read
+
+concurrency:
+  group: push
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Send what is due
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          VAPID_PUBLIC_KEY: ${{ vars.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: https://${{ github.repository_owner }}.github.io
+          PUSH_MODE: ${{ inputs.mode || 'scheduled' }}
+        run: node scripts/send-push.mjs

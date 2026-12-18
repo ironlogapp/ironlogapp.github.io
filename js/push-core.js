@@ -1,0 +1,180 @@
+// Iron Log — notifications: the rules and the words. Pure: no DOM, no storage, no network.
+// The app (js/push.js) and the hourly sender (scripts/send-push.mjs) both use this file,
+// so what the Settings screen promises is exactly what the sender does.
+
+export const KINDS = ['remind', 'pr', 'weekly'];
+export const WEEK_ORDER = [6, 0, 1, 2, 3, 4, 5];            // Date.getDay() numbers, Saturday first
+export const WEEKLY_DAY = 5;                                // Friday
+export const WEEKLY_HOUR = 20;                              // 8 PM, the user's own time
+export const SEND_WINDOW_H = 3;                             // a late hourly run still sends, up to 3 hours after
+export const HOURS = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+
+// Only the real browser push services. Anything else is refused by the database and by the sender.
+export const ENDPOINT_RE = /^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)\/[!-~]{8,900}$/;
+export const okEndpoint = (u) => typeof u === 'string' && ENDPOINT_RE.test(u);
+
+// Training days to start with, from how many days a week the program has. The user can change them.
+const DEFAULT_DAYS = {
+  1: [6], 2: [6, 2], 3: [6, 1, 3], 4: [6, 0, 2, 3], 5: [6, 0, 1, 3, 4], 6: [6, 0, 1, 2, 3, 4], 7: [6, 0, 1, 2, 3, 4, 5]
+};
+export const defaultDays = (perWeek) => (DEFAULT_DAYS[Math.min(7, Math.max(1, Math.round(perWeek || 3)))] || DEFAULT_DAYS[3]).slice();
+
+export function defaultPrefs(perWeek = 3) {
+  return { remind: true, days: defaultDays(perWeek), hour: 17, pr: true, weekly: true };
+}
+
+// Keeps only what the database accepts (it checks the same things again).
+export function cleanPrefs(p = {}, base = defaultPrefs()) {
+  const bool = (v, d) => (typeof v === 'boolean' ? v : d);
+  const days = Array.isArray(p.days) ? [...new Set(p.days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort() : base.days;
+  const hour = Number.isInteger(p.hour) && p.hour >= 0 && p.hour <= 23 ? p.hour : base.hour;
+  const out = { remind: bool(p.remind, base.remind), days, hour, pr: bool(p.pr, base.pr), weekly: bool(p.weekly, base.weekly) };
+  out.lang = p.lang === 'en' ? 'en' : 'ar';
+  out.fem = p.fem === true;
+  out.tz = typeof p.tz === 'string' && /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$/.test(p.tz) && p.tz.length <= 64 ? p.tz : 'Asia/Riyadh';
+  return out;
+}
+
+// ---------- the user's local clock ----------
+const fmtCache = new Map();
+export function localParts(t, tz) {
+  let f = fmtCache.get(tz);
+  if (!f) {
+    try {
+      f = new Intl.DateTimeFormat('en-US', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23', weekday: 'short' });
+    } catch {
+      f = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Riyadh', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23', weekday: 'short' });
+    }
+    fmtCache.set(tz, f);
+  }
+  const o = Object.fromEntries(f.formatToParts(new Date(t)).map((p) => [p.type, p.value]));
+  const wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(o.weekday);
+  return { day: `${o.year}-${o.month}-${o.day}`, hour: Number(o.hour) % 24, weekday: wd };
+}
+// 'YYYY-MM-DD' minus k days (calendar arithmetic, no time zone involved).
+export function minusDays(day, k) {
+  const [y, m, d] = day.split('-').map(Number);
+  const x = new Date(Date.UTC(y, m - 1, d - k));
+  return x.toISOString().slice(0, 10);
+}
+const satIndexOf = (weekday) => (weekday + 1) % 7;          // Saturday = 0 … Friday = 6
+
+// ---------- what to send now ----------
+// sub: { prefs, last_remind, last_weekly, recent: [{ started_at, finished_at, day_id, program_id, sets, prs }],
+//        last_finished_at, program: { id, days: [{ id, name }] } }
+// Returns [] or a list of { kind, data } for buildMessage.
+export function decide(sub, now = Date.now()) {
+  const p = cleanPrefs(sub.prefs || {});
+  const L = localParts(now, p.tz);
+  const recent = Array.isArray(sub.recent) ? sub.recent : [];
+  const dayOf = (iso) => { const t = Date.parse(iso); return Number.isFinite(t) ? localParts(t, p.tz).day : null; };
+  const out = [];
+
+  if (p.remind && p.days.includes(L.weekday) && L.hour >= p.hour && L.hour < p.hour + SEND_WINDOW_H && sub.last_remind !== L.day) {
+    // Already trained (or training) today: no reminder.
+    const today = recent.some((w) => dayOf(w.started_at) === L.day || (w.finished_at && dayOf(w.finished_at) === L.day));
+    if (!today) out.push({ kind: 'remind', data: { dayName: nextDayName(sub.program, recent) }, day: L.day });
+  }
+
+  if (p.weekly && L.weekday === WEEKLY_DAY && L.hour >= WEEKLY_HOUR && L.hour < WEEKLY_HOUR + SEND_WINDOW_H && sub.last_weekly !== L.day) {
+    const start = minusDays(L.day, satIndexOf(L.weekday));
+    const week = recent.filter((w) => { const d = w.finished_at && dayOf(w.started_at); return d && d >= start && d <= L.day; });
+    const workouts = week.length;
+    const sets = week.reduce((a, w) => a + (Number(w.sets) || 0), 0);
+    const prs = week.reduce((a, w) => a + (Number(w.prs) || 0), 0);
+    // Nothing this week: a gentle nudge, but only for someone who trained in the last 30 days.
+    const lastT = Date.parse(sub.last_finished_at || '');
+    const activeLately = Number.isFinite(lastT) && now - lastT < 30 * 864e5;
+    if (workouts > 0 || activeLately) out.push({ kind: 'weekly', data: { workouts, sets, prs }, day: L.day });
+  }
+  return out;
+}
+
+// The program day that comes next, like the Home screen picks it.
+export function nextDayName(program, recent) {
+  const days = program && Array.isArray(program.days) ? program.days.filter((d) => d && d.id) : [];
+  if (!days.length) return '';
+  const last = (recent || [])
+    .filter((w) => w.finished_at && w.program_id === program.id && w.day_id)
+    .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at))[0];
+  const i = last ? days.findIndex((d) => d.id === last.day_id) : -1;
+  const name = days[i < 0 ? 0 : (i + 1) % days.length].name;
+  return typeof name === 'string' ? name.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 40) : '';
+}
+
+// ---------- the words ----------
+function countAr(k, one, two, few, many) {
+  if (k === 1) return one;
+  if (k === 2) return two;
+  if (k >= 3 && k <= 10) return `${k} ${few}`;
+  return `${k} ${many}`;
+}
+const plural = (k, w, ws) => `${k} ${k === 1 ? w : ws}`;
+
+// { title, body, url } for one notification. lang 'ar' | 'en'; fem = talk to a woman in Arabic.
+export function buildMessage(kind, data = {}, { lang = 'ar', fem = false } = {}) {
+  const en = lang === 'en';
+  const g = (m, f) => (fem ? f : m);
+  if (kind === 'remind') {
+    const day = data.dayName || '';
+    if (en) return { title: 'Training day today 💪', body: day ? `${day} is waiting for you. Open Iron Log and start.` : 'Your workout is waiting for you. Open Iron Log and start.', url: '#/home' };
+    return {
+      title: 'النهارده يوم تمرين 💪',
+      body: day ? `تمرين ${day} ${g('مستنيك', 'مستنيكي')}. ${g('افتح', 'افتحي')} Iron Log ${g('وابدأ', 'وابدئي')}.` : `تمرينك ${g('مستنيك', 'مستنيكي')}. ${g('افتح', 'افتحي')} Iron Log ${g('وابدأ', 'وابدئي')}.`,
+      url: '#/home'
+    };
+  }
+  if (kind === 'weekly') {
+    const { workouts = 0, sets = 0, prs = 0 } = data;
+    if (!workouts) {
+      if (en) return { title: 'Your week', body: 'No workouts this week. A new week starts tomorrow, and one session is enough to get going.', url: '#/home' };
+      return { title: 'ملخص أسبوعك', body: `الأسبوع ده مفيش تمرين. بكرة أسبوع جديد، وتمرين واحد ${g('كفاية تبدأ', 'كفاية تبدئي')} بيه.`, url: '#/home' };
+    }
+    if (en) {
+      const parts = [plural(workouts, 'workout', 'workouts'), plural(sets, 'set', 'sets')];
+      if (prs) parts.push(plural(prs, 'new PR', 'new PRs'));
+      return { title: 'Your week 📊', body: `${parts.join(' · ')}. A new week starts tomorrow, keep going!`, url: '#/progress' };
+    }
+    const parts = [
+      `${g('اتمرنت', 'اتمرنتي')} ${countAr(workouts, 'مرة', 'مرتين', 'مرات', 'مرة')}`,
+      countAr(sets, 'مجموعة واحدة', 'مجموعتين', 'مجموعات', 'مجموعة')
+    ];
+    if (prs) parts.push(countAr(prs, 'رقم قياسي جديد', 'رقمين قياسيين جداد', 'أرقام قياسية جديدة', 'رقم قياسي جديد'));
+    return { title: 'ملخص أسبوعك 📊', body: `${parts.join(' · ')}. بكرة أسبوع جديد، ${g('كمّل', 'كمّلي')}!`, url: '#/progress' };
+  }
+  if (kind === 'pr') {
+    const { count = 1, exName = '' } = data;
+    if (en) {
+      const body = count > 1 ? `You broke ${count} records in this workout${exName ? `, including ${exName}` : ''}. Keep it up!` : `You broke your record${exName ? ` in ${exName}` : ''}. Keep it up!`;
+      return { title: 'New personal record 🏆', body, url: '#/progress' };
+    }
+    const did = g('كسرت', 'كسرتي');
+    const body = count > 1
+      ? `${did} ${countAr(count, 'رقم', 'رقمين', 'أرقام', 'رقم')} في التمرين ده${exName ? `، منهم ${exName}` : ''}. ${g('كمّل', 'كمّلي')} كده!`
+      : `${did} رقمك${exName ? ` في ${exName}` : ''}. ${g('كمّل', 'كمّلي')} كده!`;
+    return { title: 'رقم قياسي جديد 🏆', body, url: '#/progress' };
+  }
+  if (kind === 'test') {
+    if (en) return { title: 'Iron Log', body: 'Notifications are on. You\'re all set.', url: '#/settings' };
+    return { title: 'Iron Log', body: `الإشعارات شغالة. ${g('انت', 'انتي')} كده ${g('جاهز', 'جاهزة')}.`, url: '#/settings' };
+  }
+  return null;
+}
+
+// ---------- base64url ----------
+export function b64uToBytes(s) {
+  const b = String(s).replace(/-/g, '+').replace(/_/g, '/');
+  const pad = b.length % 4 ? '='.repeat(4 - (b.length % 4)) : '';
+  const bin = atob(b + pad);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+export function bytesToB64u(bytes) {
+  const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  let bin = '';
+  for (let i = 0; i < u.length; i++) bin += String.fromCharCode(u[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+// A VAPID public key is a 65-byte uncompressed P-256 point.
+export const okPublicKey = (k) => { try { const b = b64uToBytes(k); return b.length === 65 && b[0] === 4; } catch { return false; } };
