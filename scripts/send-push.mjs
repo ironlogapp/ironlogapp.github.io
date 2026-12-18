@@ -2,7 +2,7 @@
 // It asks Supabase who has notifications on, works out in each person's own time zone what is due,
 // sends it, and remembers it so nobody gets the same one twice.
 // The Actions log of a public repo is public, so this prints counts only: no emails, ids or addresses.
-import { decide, buildMessage } from '../js/push-core.js';
+import { decide, buildMessage, dueAnnouncement } from '../js/push-core.js';
 import { vapidKeys, sendPush } from './webpush.mjs';
 
 const env = (k) => (process.env[k] || '').trim();
@@ -29,7 +29,13 @@ export async function run({
 
   const subs = (await rpc('push_targets')) || [];
   const jobs = [];
+  const ann = mode === 'announce' ? dueAnnouncement(now) : null;
+  if (mode === 'announce' && !ann) log('Announce mode: no message is due now. Nothing to send.');
   for (const s of subs) {
+    if (mode === 'announce') {
+      if (ann) jobs.push({ s, kind: 'announce', data: { id: ann.id }, day: null });
+      continue;
+    }
     if (mode === 'test') {
       if (s.is_admin) jobs.push({ s, kind: 'test', data: {}, day: null });
       continue;
@@ -46,7 +52,8 @@ export async function run({
       const j = jobs[i++];
       if (goneSet.has(j.s.endpoint)) continue;
       const msg = buildMessage(j.kind, j.data, { lang: j.s.prefs?.lang, fem: j.s.prefs?.fem === true });
-      const r = await sendPush(j.s, { ...msg, tag: j.kind }, keys, subject || 'https://ironlogapp.github.io', { fetchFn });
+      if (!msg) continue;
+      const r = await sendPush(j.s, { ...msg, tag: j.data?.id || j.kind }, keys, subject || 'https://ironlogapp.github.io', { fetchFn });
       if (r.ok) {
         count.sent++;
         if (j.day) await rpc('push_mark', { ep: j.s.endpoint, kind: j.kind, day: j.day });

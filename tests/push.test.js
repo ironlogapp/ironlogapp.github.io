@@ -121,18 +121,55 @@ test('decide: no reminder if they already trained today; next day name follows t
 
 test('decide: weekly summary on Friday 8 PM, Saturday to Friday, once', () => {
   const w = (d) => ({ started_at: d + 'T10:00:00Z', finished_at: d + 'T11:00:00Z', sets: 10, prs: 1, day_id: 'a', program_id: 'p1' });
-  const s = base({ prefs: { remind: false, weekly: true }, recent: [w('2026-12-11'), w('2026-12-12'), w('2026-12-15'), w('2026-12-18')] });
-  assert.equal(P.decide(s, RIY('2026-12-18T19:59')).length, 0);
-  const r = P.decide(s, RIY('2026-12-18T20:07'));
-  assert.deepEqual(r, [{ kind: 'weekly', data: { workouts: 3, sets: 30, prs: 3 }, day: '2026-12-18' }]);    // Dec 11 was last week
-  assert.equal(P.decide({ ...s, last_weekly: '2026-12-18' }, RIY('2026-12-18T21:00')).length, 0);
-  assert.equal(P.decide(s, RIY('2026-12-17T20:07')).length, 0);
+  const s = base({ prefs: { remind: false, weekly: true }, recent: [w('2026-12-18'), w('2026-12-19'), w('2026-12-22'), w('2026-12-25')] });
+  assert.equal(P.decide(s, RIY('2026-12-25T19:59')).length, 0);
+  const r = P.decide(s, RIY('2026-12-25T20:07'));
+  assert.deepEqual(r, [{ kind: 'weekly', data: { workouts: 3, sets: 30, prs: 3 }, day: '2026-12-25' }]);    // Dec 18 was last week
+  assert.equal(P.decide({ ...s, last_weekly: '2026-12-25' }, RIY('2026-12-25T21:00')).length, 0);
+  assert.equal(P.decide(s, RIY('2026-12-24T20:07')).length, 0);
   // Nothing this week: nudge only for someone active in the last 30 days.
   const idle = base({ prefs: { remind: false }, recent: [] });
-  assert.equal(P.decide(idle, RIY('2026-12-18T20:07')).length, 0);
-  assert.equal(P.decide({ ...idle, last_finished_at: '2026-12-01T10:00:00Z' }, RIY('2026-12-18T20:07'))[0].data.workouts, 0);
-  assert.equal(P.decide({ ...idle, last_finished_at: '2026-10-01T10:00:00Z' }, RIY('2026-12-18T20:07')).length, 0);
-  assert.equal(P.decide(base({ prefs: { remind: false, weekly: false }, recent: [w('2026-12-15')] }), RIY('2026-12-18T20:07')).length, 0);
+  assert.equal(P.decide(idle, RIY('2026-12-25T20:07')).length, 0);
+  assert.equal(P.decide({ ...idle, last_finished_at: '2026-12-08T10:00:00Z' }, RIY('2026-12-25T20:07'))[0].data.workouts, 0);
+  assert.equal(P.decide({ ...idle, last_finished_at: '2026-10-08T10:00:00Z' }, RIY('2026-12-25T20:07')).length, 0);
+  assert.equal(P.decide(base({ prefs: { remind: false, weekly: false }, recent: [w('2026-12-22')] }), RIY('2026-12-25T20:07')).length, 0);
+});
+
+test('decide: no weekly summary on launch day (Dec 18 2026)', () => {
+  const s = base({ prefs: { remind: false, weekly: true }, recent: [{ started_at: '2026-12-18T07:00:00Z', finished_at: '2026-12-18T08:00:00Z', sets: 5 }] });
+  for (const t of ['2026-12-18T20:07', '2026-12-18T21:07', '2026-12-18T22:07']) assert.equal(P.decide(s, RIY(t)).length, 0);
+});
+
+test('announcements: the right one at the right time, words by gender and language', () => {
+  const U = (iso) => Date.parse(iso);
+  assert.equal(P.dueAnnouncement(U('2026-12-18T08:59:00Z')), null);
+  assert.equal(P.dueAnnouncement(U('2026-12-18T09:20:00Z')).id, 'jumuah-kahf-2026-12-18');
+  assert.equal(P.dueAnnouncement(U('2026-12-18T11:30:00Z')).id, 'jumuah-salawat-2026-12-18');
+  assert.equal(P.dueAnnouncement(U('2026-12-18T14:03:00Z')), null);
+  const k = (o) => P.buildMessage('announce', { id: 'jumuah-kahf-2026-12-18' }, o);
+  assert.equal(k().body, 'متنساش تقرأ سورة الكهف النهارده.');
+  assert.equal(k({ fem: true }).body, 'متنسيش تقري سورة الكهف النهارده.');
+  assert.match(k({ lang: 'en' }).body, /Al-Kahf/);
+  assert.match(P.buildMessage('announce', { id: 'jumuah-salawat-2026-12-18' }, { fem: true }).body, /متنسيش تصلي على النبي ﷺ/);
+  assert.equal(P.buildMessage('announce', { id: 'nope' }), null);
+  for (const a of P.ANNOUNCEMENTS) assert.ok(Number.isFinite(Date.parse(a.at)) && a.ar.title && a.ar.m && a.ar.f && a.en.title && a.en.body);
+});
+
+test('sender: announce mode goes to everyone, once, nothing marked; outside its time sends nothing', async () => {
+  const v = newVapid();
+  const a = newSub(), b = newSub('https://fcm.googleapis.com/fcm/send/zzzzzzzzzzzz');
+  const subs = [{ ...a, is_admin: true, prefs: { fem: true } }, { ...b, is_admin: false, prefs: { lang: 'en' } }];
+  let w = fakeWorld(subs);
+  const res = await run({ url: 'https://x.supabase.co', serviceKey: 'sb_secret_x', pub: v.pub, priv: v.priv, mode: 'announce', now: Date.parse('2026-12-18T09:10:00Z'), fetchFn: w.fetchFn, log: () => {} });
+  assert.equal(res.sent, 2);
+  const byUrl = Object.fromEntries(w.pushes.map((p) => [p.url, p]));
+  assert.match(JSON.parse(decrypt(byUrl[a.endpoint].opt.body, a.priv, a.auth)).body, /متنسيش تقري سورة الكهف/);
+  assert.match(JSON.parse(decrypt(byUrl[b.endpoint].opt.body, b.priv, b.auth)).body, /Al-Kahf/);
+  assert.ok(!w.calls.some((x) => x.fn === 'push_mark'));
+  w = fakeWorld(subs);
+  const logs = [];
+  const none = await run({ url: 'https://x.supabase.co', serviceKey: 'sb_secret_x', pub: v.pub, priv: v.priv, mode: 'announce', now: Date.parse('2026-12-19T09:10:00Z'), fetchFn: w.fetchFn, log: (m) => logs.push(m) });
+  assert.equal(none.sent, 0); assert.equal(w.pushes.length, 0); assert.match(logs.join(' '), /no message is due/);
 });
 
 test('buildMessage: Arabic masculine/feminine, English, counting', () => {

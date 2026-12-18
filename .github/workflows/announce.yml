@@ -1,0 +1,38 @@
+# Sends the one-time messages listed in js/push-core.js (ANNOUNCEMENTS) to everyone who has
+# notifications on. Each schedule line below matches one message's time (UTC).
+# Same secrets and variables as push.yml. The log shows counts only, never who.
+name: Send announcement
+
+on:
+  schedule:
+    - cron: '2 9 18 12 *'    # Dec 18, 11 AM Egypt: Surat Al-Kahf
+    - cron: '2 11 18 12 *'   # Dec 18, 1 PM Egypt: blessings on the Prophet
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: push
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Send the announcement that is due
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          VAPID_PUBLIC_KEY: ${{ vars.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: https://${{ github.repository_owner }}.github.io
+          PUSH_MODE: announce
+        run: node scripts/send-push.mjs

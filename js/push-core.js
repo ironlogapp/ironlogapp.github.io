@@ -7,6 +7,30 @@ export const WEEK_ORDER = [6, 0, 1, 2, 3, 4, 5];            // Date.getDay() num
 export const WEEKLY_DAY = 5;                                // Friday
 export const WEEKLY_HOUR = 20;                              // 8 PM, the user's own time
 export const SEND_WINDOW_H = 3;                             // a late hourly run still sends, up to 3 hours after
+// Days with no weekly summary. Dec 18 2026 is launch day: people only just opened the app.
+export const NO_WEEKLY_DAYS = ['2026-12-18'];
+
+// One-time messages to everyone who has notifications on (sent by .github/workflows/announce.yml).
+// at = the moment it goes out, in UTC. A run up to 3 hours late still sends it; earlier ones are skipped.
+export const ANNOUNCEMENTS = [
+  {
+    id: 'jumuah-kahf-2026-12-18', at: '2026-12-18T09:02:00Z',   // 11 AM Egypt · 12 PM Saudi
+    ar: { title: 'جمعة مباركة 🤍', m: 'متنساش تقرأ سورة الكهف النهارده.', f: 'متنسيش تقري سورة الكهف النهارده.' },
+    en: { title: 'Jumu\'ah Mubarak 🤍', body: 'Don\'t forget to read Surat Al-Kahf today.' }
+  },
+  {
+    id: 'jumuah-salawat-2026-12-18', at: '2026-12-18T11:02:00Z', // 1 PM Egypt · 2 PM Saudi
+    ar: { title: 'النهارده الجمعة 🤍', m: 'متنساش تصلي على النبي ﷺ.', f: 'متنسيش تصلي على النبي ﷺ.' },
+    en: { title: 'It\'s Friday 🤍', body: 'Don\'t forget to send blessings on the Prophet ﷺ today.' }
+  }
+];
+export const ANNOUNCE_WINDOW_H = 3;
+export function dueAnnouncement(now = Date.now(), list = ANNOUNCEMENTS) {
+  return list
+    .filter((a) => { const t = Date.parse(a.at); return t <= now && now - t < ANNOUNCE_WINDOW_H * 36e5; })
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0] || null;
+}
+
 export const HOURS = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
 
 // Only the real browser push services. Anything else is refused by the database and by the sender.
@@ -76,7 +100,7 @@ export function decide(sub, now = Date.now()) {
     if (!today) out.push({ kind: 'remind', data: { dayName: nextDayName(sub.program, recent) }, day: L.day });
   }
 
-  if (p.weekly && L.weekday === WEEKLY_DAY && L.hour >= WEEKLY_HOUR && L.hour < WEEKLY_HOUR + SEND_WINDOW_H && sub.last_weekly !== L.day) {
+  if (p.weekly && L.weekday === WEEKLY_DAY && !NO_WEEKLY_DAYS.includes(L.day) && L.hour >= WEEKLY_HOUR && L.hour < WEEKLY_HOUR + SEND_WINDOW_H && sub.last_weekly !== L.day) {
     const start = minusDays(L.day, satIndexOf(L.weekday));
     const week = recent.filter((w) => { const d = w.finished_at && dayOf(w.started_at); return d && d >= start && d <= L.day; });
     const workouts = week.length;
@@ -153,6 +177,12 @@ export function buildMessage(kind, data = {}, { lang = 'ar', fem = false } = {})
       ? `${did} ${countAr(count, 'رقم', 'رقمين', 'أرقام', 'رقم')} في التمرين ده${exName ? `، منهم ${exName}` : ''}. ${g('كمّل', 'كمّلي')} كده!`
       : `${did} رقمك${exName ? ` في ${exName}` : ''}. ${g('كمّل', 'كمّلي')} كده!`;
     return { title: 'رقم قياسي جديد 🏆', body, url: '#/progress' };
+  }
+  if (kind === 'announce') {
+    const a = ANNOUNCEMENTS.find((x) => x.id === data.id);
+    if (!a) return null;
+    if (en) return { title: a.en.title, body: a.en.body, url: '#/home' };
+    return { title: a.ar.title, body: g(a.ar.m, a.ar.f), url: '#/home' };
   }
   if (kind === 'test') {
     // iPhone already writes "from Iron Log" under the title, so the title says what happened instead.
