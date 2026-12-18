@@ -27,6 +27,11 @@ export const ANNOUNCEMENTS = [
     id: 'jumuah-dua-2026-12-18', at: '2026-12-18T14:00:00Z', sent: true, // 4 PM Egypt · went out 14:00Z to 21 phones, never again
     ar: { title: 'آخر ساعة في الجمعة 🤍', m: 'متنساش تدعي قبل المغرب، الدعاء في آخر ساعة من يوم الجمعة مستجاب.', f: 'متنسيش تدعي قبل المغرب، الدعاء في آخر ساعة من يوم الجمعة مستجاب.' },
     en: { title: 'The last hour of Friday 🤍', body: 'Don\'t forget to make dua before Maghrib. Dua in the last hour of Friday is answered.' }
+  },
+  {
+    id: 'day-off-2026-12-18', at: '2026-12-18T19:30:00Z', sent: false, // Friday night, sent by hand on his yes
+    ar: { title: 'بكره إجازة 💪', m: 'معاك لحد 11، بس نام بدري عشان تصلي الفجر وتستغل يومك', f: 'معاكي لحد 11، بس نامي بدري عشان تصلي الفجر وتستغلي يومك' },
+    en: { title: 'Tomorrow\'s a day off 💪', body: 'You\'ve got until 11, but sleep early so you can pray Fajr and make the most of your day.' }
   }
 ];
 export const ANNOUNCE_WINDOW_H = 3;
