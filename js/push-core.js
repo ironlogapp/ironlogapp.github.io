@@ -47,6 +47,11 @@ export const ANNOUNCEMENTS = [
     id: 'podcasts-2026-12-19', at: '2026-12-19T12:38:00Z', sent: true, // the «اسمع وانت بتتمرن» card went live · went out by hand to 44 phones (40 men, 4 women), never again
     ar: { title: 'جديد: بودكاست وانت بتتمرن 🎧', m: 'تقدر دلوقتي تسمع على Iron Log بودكاستات زي وعي وفنجان وثمانية وغيرهم كتير وانت بتتمرن.', f: 'تقدري دلوقتي تسمعي على Iron Log بودكاستات زي وعي وفنجان وثمانية وغيرهم كتير وانتي بتتمرني.' },
     en: { title: 'New: podcasts while you train 🎧', body: 'You can now listen to podcasts like Waie, Fnjan, Thmanyah and many more on Iron Log while you train.' }
+  },
+  {
+    id: 'back-to-work-2026-12-19', at: '2026-12-19T18:35:00Z', sent: false, // Saturday night, sent by hand on his yes
+    ar: { title: 'السبت خلص؟ 🤍', m: 'متزعلش إنك راجع لشغلك أو دراستك، دي نعمة غيرك بيتمناها', f: 'متزعليش إنك راجعة لشغلك أو دراستك، دي نعمة غيرك بيتمناها' },
+    en: { title: 'Saturday\'s over? 🤍', body: 'Don\'t be sad about going back to work or study. It\'s a blessing many others wish for.' }
   }
 ];
 export const ANNOUNCE_WINDOW_H = 3;
