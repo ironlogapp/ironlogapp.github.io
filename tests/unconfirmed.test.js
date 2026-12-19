@@ -48,7 +48,12 @@ test('one likely reason each', () => {
   assert.deepEqual(a.count, { typo: 1, broken: 0, not_sent: 1, no_code: 1 });
   assert.equal(a.retried, 1);
   assert.equal(a.total, 3);
-  assert.deepEqual(analyze(null), { rows: [], count: { typo: 0, broken: 0, not_sent: 0, no_code: 0 }, retried: 0, total: 0 });
+  assert.equal(a.mailable, 2, 'real@yahoo.com and z@corp.com');
+  assert.deepEqual(a.skip, { typo: 1, broken: 0, retried: 0 });
+  const b = analyze({ unconfirmed: [{ email: 'omarkhalid@gmail.com', sent_at: now }, { email: 'x@nodot', sent_at: now }], confirmed });
+  assert.equal(b.mailable, 0);
+  assert.deepEqual(b.skip, { typo: 0, broken: 1, retried: 1 });
+  assert.deepEqual(analyze(null), { rows: [], count: { typo: 0, broken: 0, not_sent: 0, no_code: 0 }, retried: 0, total: 0, mailable: 0, skip: { typo: 0, broken: 0, retried: 0 } });
 });
 
 const data = { unconfirmed: [
@@ -61,6 +66,7 @@ test('admin list: count, really lost, reasons, rows, guess note', () => {
   assert.match(t, /طلبوا كود وما أكدوش 3/);
   assert.match(t, /منهم 1 غالبًا رجعوا ودخلوا بإيميل صح، فاللي ضاعوا فعلًا حوالي 2/);
   assert.match(t, /تخمين/);
+  assert.match(t, /ينفع يوصلهم إيميل 2 .*مستبعدين: 1 إيميل مكتوب غلط، 0 إيميل ناقص، 0 رجعوا دخلوا بإيميل تاني/);
   assert.match(t, /mohamed\.ali@gamil\.com .* 3 مرات.*غالبًا: الإيميل مكتوب غلط · قصده @gmail\.com.*mohamed\.ali@gmail\.com/);
   assert.match(t, /lost\.one@yahoo\.com .* الكود اتبعت ومحدش كتبه/);
   assert.match(t, /nobody@corp\.com .* غالبًا: الكود ما اتبعتش/);
@@ -73,6 +79,10 @@ test('admin list: filter by reason and search', () => {
   assert.match(t, /الدومين بعد @ فيه غلطة/);
   t = text(A.unconfirmedHTML(data, { reason: 'retried' }));
   assert.doesNotMatch(t, /nobody@corp\.com/);
+  t = text(A.unconfirmedHTML(data, { reason: 'mailable' }));
+  assert.match(t, /lost\.one@yahoo\.com/);
+  assert.match(t, /nobody@corp\.com/);
+  assert.doesNotMatch(t, /mohamed\.ali@gamil\.com طلب/);
   t = text(A.unconfirmedHTML(data, { q: 'LOST' }));
   assert.match(t, /lost\.one@yahoo\.com/);
   assert.doesNotMatch(t, /nobody@corp\.com/);

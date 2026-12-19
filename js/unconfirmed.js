@@ -94,5 +94,14 @@ export function analyze(data) {
   const count = { typo: 0, broken: 0, not_sent: 0, no_code: 0 };
   for (const r of rows) count[r.key]++;
   const retried = rows.filter((r) => r.retry).length;
-  return { rows, count, retried, total: rows.length };
+  // Who a one-time "finish signing up" email could reach: a real-looking address,
+  // and no sign the same person already got in with another email.
+  for (const r of rows) r.mailable = (r.key === 'not_sent' || r.key === 'no_code') && !r.retry;
+  const mailable = rows.filter((r) => r.mailable).length;
+  const skip = {
+    typo: rows.filter((r) => r.key === 'typo').length,
+    broken: rows.filter((r) => r.key === 'broken').length,
+    retried: rows.filter((r) => !r.mailable && r.key !== 'typo' && r.key !== 'broken' && r.retry).length
+  };
+  return { rows, count, retried, total: rows.length, mailable, skip };
 }

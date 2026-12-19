@@ -244,7 +244,7 @@ export function unconfirmedHTML(data, state = {}) {
   if (!a.total) return `<div class="empty mt16">${L('كل اللي طلبوا كود أكدوه. مفيش حد هنا.', 'Everyone who asked for a code confirmed it.')}</div>`;
   const lost = a.total - a.retried;
   const reason = state.reason || 'all', q = String(state.q || '').trim().toLowerCase();
-  const shown = a.rows.filter((r) => (reason === 'all' || (reason === 'retried' ? r.retry : r.key === reason)) && (!q || r.email.includes(q)));
+  const shown = a.rows.filter((r) => (reason === 'all' || (reason === 'retried' ? r.retry : reason === 'mailable' ? r.mailable : r.key === reason)) && (!q || r.email.includes(q)));
   const keys = ['typo', 'not_sent', 'no_code', 'broken'].filter((k) => a.count[k]);
   const chip = (k, l, c) => `<button class="chip ${reason === k ? 'on' : ''}" style="height:34px" data-a="ureason" data-v="${k}">${l} <b>${n(fmtInt(c))}</b></button>`;
   const rows = shown.map((r) => `<div class="card mt8" style="padding:12px">
@@ -257,10 +257,12 @@ export function unconfirmedHTML(data, state = {}) {
       <div class="row between"><span class="bold">${L('طلبوا كود وما أكدوش', 'Asked for a code, never confirmed')}</span><span class="bold">${n(fmtInt(a.total))}</span></div>
       <p class="xs muted mt4">${a.retried ? L(`منهم ${n(fmtInt(a.retried))} غالبًا رجعوا ودخلوا بإيميل صح، فاللي ضاعوا فعلًا حوالي ${n(fmtInt(lost))}.`, `${n(fmtInt(a.retried))} of them likely came back with the right email, so about ${n(fmtInt(lost))} were really lost.`) : L('ولا واحد منهم باين إنه رجع دخل بإيميل تاني.', 'None of them seems to have come back with another email.')}</p>
       <div class="ins-wide">${bars(keys.map((k) => [UN_REASONS[k][0], a.count[k]]))}</div>
+      <div class="row between mt12"><span class="bold">${L('ينفع يوصلهم إيميل', 'Could get an email')}</span><span class="bold">${n(fmtInt(a.mailable))}</span></div>
+      <p class="xs muted mt4">${L(`إيميلهم شكله سليم ومفيش علامة إنهم دخلوا بإيميل تاني. مستبعدين: ${n(fmtInt(a.skip.typo))} إيميل مكتوب غلط، ${n(fmtInt(a.skip.broken))} إيميل ناقص، ${n(fmtInt(a.skip.retried))} رجعوا دخلوا بإيميل تاني.`, `Real-looking address and no sign they got in with another email. Left out: ${n(fmtInt(a.skip.typo))} typos, ${n(fmtInt(a.skip.broken))} incomplete, ${n(fmtInt(a.skip.retried))} came back with another email.`)}</p>
       <p class="xs muted3 mt8">${L('الأسباب دي تخمين من شكل الإيميل وبيانات Supabase، مش أكيدة. ومحدش منهم اتمسح.', "These reasons are guesses from the email and Supabase's records, not certain. None of them was deleted.")}</p>
     </div>
-    <div class="chips mt12">${chip('all', L('الكل', 'All'), a.total)}${keys.map((k) => chip(k, UN_REASONS[k][0], a.count[k])).join('')}${a.retried ? chip('retried', L('رجعوا دخلوا', 'Came back'), a.retried) : ''}</div>
-    ${reason !== 'all' && reason !== 'retried' ? `<p class="xs muted mt8">${UN_REASONS[reason][1]}</p>` : ''}
+    <div class="chips mt12">${chip('all', L('الكل', 'All'), a.total)}${keys.map((k) => chip(k, UN_REASONS[k][0], a.count[k])).join('')}${a.retried ? chip('retried', L('رجعوا دخلوا', 'Came back'), a.retried) : ''}${a.mailable ? chip('mailable', L('ينفع نبعتلهم', 'Could email'), a.mailable) : ''}</div>
+    ${UN_REASONS[reason] ? `<p class="xs muted mt8">${UN_REASONS[reason][1]}</p>` : ''}
     <div class="mt8">${rows || `<div class="empty mt16">${L('مفيش حد بالبحث ده.', 'Nobody matches this search.')}</div>`}</div>`;
 }
 
