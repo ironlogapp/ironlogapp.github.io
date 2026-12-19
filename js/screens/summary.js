@@ -9,6 +9,7 @@ import { countUp } from '../fx.js';
 import { dayFocus, stretchCard, cardioCard } from '../conditioning.js';
 import * as push from '../push.js';
 import { askSheet } from '../push-ask.js';
+import { draw as drawStyled, STYLES, W as CW, H as CH, SCALE } from '../share-card.js';
 
 
 // The cardio question's answer per workout (kept while the app is open).
@@ -198,6 +199,8 @@ export const summary = {
 };
 
 // ---------------- share card ----------------
+// Which look the story card has: 'poster' or 'glow' (share-card.js), or 'classic' (drawn below).
+export const CARD_STYLE = 'classic';
 const C = { bg: '#0B0B0C', text: '#F5F5F2', muted: '#A1A1A6', muted2: '#C9C9CC', border: '#2A2A2E', accent: '#E6F23A' };
 function rrect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 
@@ -217,7 +220,45 @@ export function topLifts(w, limit = 4) {
 
 // The 1080×1920 story card. With PRs: the first PR big, then its trend (one PR) or the next two PRs.
 // With no PR: the workout's minutes, volume and sets, and its top lifts.
-export async function drawCard(w, prs = []) {
+// Plain data for the bold card styles (share-card.js).
+export function cardData(w, prs = []) {
+  const unit = M.settings().unit, EN = isEn(), d0 = new Date(w.startedAt);
+  const reps = (r) => (EN ? `× ${r} ${r === 1 ? 'rep' : 'reps'}` : `× ${r} ${r === 1 ? 'عدّة' : r === 2 ? 'عدّتين' : r <= 10 ? 'عدّات' : 'عدّة'}`);
+  const pr = prs[0];
+  const sets = w.items.reduce((a, it) => a + it.logs.filter(isWorking).length, 0);
+  const streak = streakWeeks(M.finished().map((x) => Date.parse(x.startedAt)), Date.parse(w.startedAt));
+  const pts = pr ? trend(pr.ex.id, w) : [];
+  return {
+    en: EN, unit, unitTxt: unitWord(unit),
+    date: EN ? `${MONTHS[d0.getMonth()]} ${d0.getDate()}, ${d0.getFullYear()}` : `${d0.getDate()} ${MONTHS[d0.getMonth()]} ${d0.getFullYear()}`,
+    prLabel: prs.length === 1 ? L('رقم قياسي جديد', 'NEW PR') : pc(prs.length, '', 'رقمين قياسيين جداد', 'أرقام قياسية جديدة', 'رقم قياسي جديد', 'NEW PR', 'NEW PRs'),
+    doneLabel: L('خلّصت تمرينة', 'WORKOUT DONE'), volumeLabel: L('حجم التمرينة', 'total volume'), minLabel: L('دقيقة', 'min'),
+    pr: pr ? {
+      name: M.exName(pr.ex),
+      big: pr.ex.mode === 'time' ? String(pr.set.r) : String(toDisp(pr.set.w, unit)),
+      bigUnit: pr.ex.mode === 'time' ? L('ثانية', 'sec') : unitWord(unit),
+      reps: pr.ex.mode === 'time' ? '' : reps(pr.set.r),
+      e1rm: pr.ex.mode !== 'time' && pr.e1rm != null ? (EN ? `Est. 1RM: ${Math.round(toDisp(pr.e1rm, unit))} ${unitWord(unit)}` : `1RM تقديري: ${Math.round(toDisp(pr.e1rm, unit))} ${unitWord(unit)}`) : ''
+    } : null,
+    extras: prs.slice(1, 3).map((x) => [M.exName(x.ex), fmtSetTxt(x.set, x.ex, unit)]),
+    more: prs.length > 3 ? L(`+ ${prs.length - 3} كمان`, `+ ${prs.length - 3} more`) : '',
+    workout: { name: String(w.name || ''), minutes: M.durationMin(w), volume: Math.round(toDisp(M.volumeOf(w), unit)).toLocaleString('en-US'), sets,
+      setsTxt: L(sets === 1 || sets > 10 ? 'مجموعة' : 'مجاميع', sets === 1 ? 'set' : 'sets') },
+    lifts: topLifts(w, 4).map((x) => [M.exName(x.ex), fmtSetTxt(x.set, x.ex, unit)]),
+    streak, streakTxt: pc(streak, '', 'أسبوعين', 'أسابيع', 'أسبوع', 'week', 'weeks'),
+    trend: pts.map((p) => p.v),
+    trendTxt: EN ? `Last ${pts.length} workouts` : pts.length >= 3 ? `آخر ${pts.length} تمرينات` : 'آخر تمرينين'
+  };
+}
+
+export async function drawCard(w, prs = [], style = CARD_STYLE) {
+  if (STYLES[style]) {
+    try { await Promise.all(['400', '700', '800', '900'].map((wt) => document.fonts.load(`${wt} 20px Tajawal`, 'رقم 0123'))); } catch { /* fall back */ }
+    const cv = document.createElement('canvas'); cv.width = CW * SCALE; cv.height = CH * SCALE;
+    const ctx = cv.getContext('2d'); ctx.scale(SCALE, SCALE);
+    drawStyled(ctx, cardData(w, prs), style);
+    return cv;
+  }
   const unit = M.settings().unit;
   const F = 'Tajawal, sans-serif';
   try { await Promise.all(['400', '700', '800', '900'].map((wt) => document.fonts.load(`${wt} 20px Tajawal`, 'رقم 0123'))); } catch { /* fall back */ }
