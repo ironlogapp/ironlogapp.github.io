@@ -179,7 +179,7 @@ test('sender: announce mode goes to everyone, once, nothing marked; outside its 
   assert.deepEqual(w.calls.find((x) => x.fn === 'push_log_add').args.items, [{ kind: 'announce', label: 'jumuah-salawat-2026-12-18', sent: 2, failed: 0, gone: 0 }]);
   w = fakeWorld(subs);
   const logs = [];
-  const none = await run({ url: 'https://x.supabase.co', serviceKey: 'sb_secret_x', pub: v.pub, priv: v.priv, mode: 'announce', now: Date.parse('2026-12-19T09:10:00Z'), fetchFn: w.fetchFn, log: (m) => logs.push(m) });
+  const none = await run({ url: 'https://x.supabase.co', serviceKey: 'sb_secret_x', pub: v.pub, priv: v.priv, mode: 'announce', now: Date.parse('2026-12-20T09:10:00Z'), fetchFn: w.fetchFn, log: (m) => logs.push(m) });
   assert.equal(none.sent, 0); assert.equal(w.pushes.length, 0); assert.match(logs.join(' '), /no message is due/);
 });
 
