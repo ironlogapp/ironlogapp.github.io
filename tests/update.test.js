@@ -108,3 +108,53 @@ test('a link or a notification that opens another screen still goes there', () =
 test('home, first open and the sign-in screens are left alone', () => {
   for (const h of ['', '#/', '#/home', '#/login', '#/code', '#/welcome', '#/onboard', '#/blocked']) assert.equal(launchPath(h, h, 'navigate'), null, h);
 });
+
+// The service worker with fake caches, badge and notifications.
+function swWith() {
+  const code = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  const handlers = {};
+  const store = new Map();
+  const badge = { n: 0 };
+  const deleted = [];
+  const cache = (name) => ({
+    match: async (k) => (store.has(name + k) ? { text: async () => store.get(name + k) } : undefined),
+    put: async (k, r) => { store.set(name + k, r.body); },
+    addAll: async () => {}
+  });
+  class Response { constructor(b) { this.body = b; } }
+  const self = {
+    location: { origin: 'https://ironlogapp.github.io' },
+    addEventListener: (t, f) => { handlers[t] = f; },
+    registration: { scope: 'https://ironlogapp.github.io/', showNotification: async () => {} },
+    navigator: { setAppBadge: async (n) => { badge.n = n; }, clearAppBadge: async () => { badge.n = 0; } },
+    clients: { matchAll: async () => [], openWindow: async () => {}, claim: async () => {} },
+    skipWaiting: () => {}
+  };
+  const caches = { open: async (n) => cache(n), keys: async () => ['ironlog-old', 'ironlog-badge', 'ironlog-dev'], delete: async (k) => { deleted.push(k); } };
+  vm.runInNewContext(code, { self, caches, URL, Request: class { constructor(u) { this.url = u; } }, Response, fetch: async () => 'net', console });
+  const fire = async (type, ev = {}) => { const ps = []; handlers[type]({ ...ev, waitUntil: (p) => ps.push(p) }); await Promise.all(ps); };
+  return { fire, badge, deleted };
+}
+
+test('every notification adds one to the number on the app icon', async () => {
+  const sw = swWith();
+  const push = { data: { json: () => ({ title: 'Iron Log', body: 'hi' }) } };
+  await sw.fire('push', push);
+  assert.equal(sw.badge.n, 1);
+  await sw.fire('push', push);
+  await sw.fire('push', push);
+  assert.equal(sw.badge.n, 3);
+});
+
+test('tapping a notification clears the number', async () => {
+  const sw = swWith();
+  await sw.fire('push', { data: { json: () => ({ title: 'x' }) } });
+  await sw.fire('notificationclick', { notification: { close: () => {}, data: { url: '#/home' } } });
+  assert.equal(sw.badge.n, 0);
+});
+
+test('a new version keeps the count (only old app copies are removed)', async () => {
+  const sw = swWith();
+  await sw.fire('activate');
+  assert.deepEqual(sw.deleted, ['ironlog-old']);
+});

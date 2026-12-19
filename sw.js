@@ -1,5 +1,6 @@
 // Iron Log service worker: the app shell works offline. Supabase calls are never cached.
 const VERSION = 'ironlog-dev';
+const BADGE = 'ironlog-badge';   // the number on the app icon: notifications not seen yet (survives updates)
 const SHELL = [
   './', 'index.html', 'styles.css', 'config.js', 'manifest.webmanifest', 'privacy.html',
   'fonts/tajawal.css',
@@ -14,7 +15,7 @@ self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== BADGE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', (e) => {
   const req = e.request;
@@ -40,16 +41,33 @@ self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data ? e.data.text() : '' }; }
   const title = String(d.title || 'Iron Log').slice(0, 80);
-  e.waitUntil(self.registration.showNotification(title, {
-    body: String(d.body || '').slice(0, 240),
-    icon: 'icons/icon-192.png',
-    tag: typeof d.tag === 'string' ? d.tag.slice(0, 20) : 'ironlog',
-    dir: 'auto',
-    data: { url: safeUrl(d.url) }
-  }));
+  e.waitUntil(Promise.all([
+    self.registration.showNotification(title, {
+      body: String(d.body || '').slice(0, 240),
+      icon: 'icons/icon-192.png',
+      tag: typeof d.tag === 'string' ? d.tag.slice(0, 20) : 'ironlog',
+      dir: 'auto',
+      data: { url: safeUrl(d.url) }
+    }),
+    badgeCount().then((n) => setBadge(n + 1))
+  ]));
 });
+
+// ---------- the number on the app icon ----------
+// Each notification adds one; opening the app (or tapping a notification) clears it.
+async function badgeCount() {
+  try { const r = await (await caches.open(BADGE)).match('badge-count'); return r ? Number(await r.text()) || 0 : 0; } catch { return 0; }
+}
+async function setBadge(n) {
+  try { await (await caches.open(BADGE)).put('badge-count', new Response(String(n))); } catch { /* storage full: the icon still updates */ }
+  try {
+    if (n > 0 && self.navigator.setAppBadge) await self.navigator.setAppBadge(n);
+    else if (self.navigator.clearAppBadge) await self.navigator.clearAppBadge();
+  } catch { /* no badge on this phone (needs notifications on) */ }
+}
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
+  e.waitUntil(setBadge(0));
   const target = new URL(safeUrl(e.notification.data && e.notification.data.url), self.registration.scope).href;
   e.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
