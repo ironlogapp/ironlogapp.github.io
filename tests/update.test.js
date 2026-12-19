@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { createUpdater } from '../js/update.js';
+import { createUpdater, launchPath } from '../js/update.js';
 
 // A fake navigator.serviceWorker whose update() may bring a new worker.
 function fakeSW({ controlled = true, newVersion = false, offline = false } = {}) {
@@ -88,4 +88,23 @@ test('the app shell keeps every script the page loads, so it opens offline', asy
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   for (const [, f] of html.matchAll(/modulepreload" href="([^"]+)"/g)) assert.ok(urls.includes(f), f);
   assert.ok(urls.includes('js/update.js'));
+});
+
+test('closing the app and opening it again starts on the home screen', () => {
+  assert.equal(launchPath('#/progress', '#/progress', 'navigate'), '/home');
+  assert.equal(launchPath('#/workout', '#/workout', 'navigate'), '/home');
+  assert.equal(launchPath('#/settings', '#/settings', undefined), '/home');
+});
+
+test('pull to refresh (a reload) stays on the same screen', () => {
+  assert.equal(launchPath('#/workout', '#/workout', 'reload'), null);
+});
+
+test('a link or a notification that opens another screen still goes there', () => {
+  assert.equal(launchPath('#/settings', '#/progress', 'navigate'), null);
+  assert.equal(launchPath('#/p/abc123', '#/p/abc123', 'navigate'), null);
+});
+
+test('home, first open and the sign-in screens are left alone', () => {
+  for (const h of ['', '#/', '#/home', '#/login', '#/code', '#/welcome', '#/onboard', '#/blocked']) assert.equal(launchPath(h, h, 'navigate'), null, h);
 });

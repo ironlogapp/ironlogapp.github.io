@@ -116,6 +116,13 @@ export async function logout(force = false) {
 async function boot() {
   await db.init();
   startEvents();
+  // A fresh open starts on the home screen (an open workout shows there to pick up again).
+  const nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+  const start = update.launchPath(location.hash, db.getMeta('lastPath'), nav && nav.type);
+  if (start) history.replaceState(null, '', '#' + start);
+  const remember = () => db.setMeta('lastPath', location.hash);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') remember(); });
+  window.addEventListener('pagehide', remember);
   db.onChange((src) => { if (src === 'remote') M.recomputePRs(); render(); });
   sync.onStatus(() => { if (location.hash.startsWith('#/settings')) render(); });
   resolve();

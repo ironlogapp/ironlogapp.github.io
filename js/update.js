@@ -38,6 +38,19 @@ export function createUpdater(sw, { wait = 8000 } = {}) {
   return { check, ready, isFresh: () => fresh };
 }
 
+// ---------- opening the app ----------
+// Closing the app and opening it again starts on the home screen, not on the last screen the phone restored.
+// Kept: a reload (pull to refresh stays where you are), a link or notification that opens another screen,
+// and the sign-in and first-run screens, which the app's guard already handles.
+const KEEP = /^\/(login|code|blocked|welcome|onboard|p\/)/;
+export function launchPath(hash, lastHash, navType) {
+  if (navType === 'reload') return null;
+  const p = (hash || '').replace(/^#/, '');
+  if (!p || p === '/' || p === '/home' || KEEP.test(p)) return null;
+  if (hash !== lastHash) return null;          // opened from a link or a notification: go there
+  return '/home';
+}
+
 // ---------- in the app ----------
 const PULL = 70;                  // how far to pull (px) before letting go refreshes
 const MAX = 110;
