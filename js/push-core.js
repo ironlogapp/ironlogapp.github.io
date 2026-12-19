@@ -42,6 +42,11 @@ export const ANNOUNCEMENTS = [
     id: 'new-features-2026-12-19', at: '2026-12-19T10:26:00Z', sent: true, // after the share card / weight card release · went out by hand to 43 phones, never again
     ar: { title: 'جديد في Iron Log 🔥', m: 'بعد كل تمرينة هتطلعلك صورة تشيرها على الـ Story، وتقدر تتابع وزنك أسبوع بأسبوع. افتح وجرّب', f: 'بعد كل تمرينة هتطلعلك صورة تشيريها على الـ Story، وتقدري تتابعي وزنك أسبوع بأسبوع. افتحي وجرّبي' },
     en: { title: 'New in Iron Log 🔥', body: 'After every workout you\'ll get a picture to share on your Story, and you can track your weight week by week. Open it and try.' }
+  ,
+  {
+    id: 'podcasts-2026-12-19', at: '2026-12-19T12:38:00Z', // the «اسمع وانت بتتمرن» card went live · his exact words, approved Dec 19
+    ar: { title: 'جديد: بودكاست وانت بتتمرن 🎧', m: 'تقدر دلوقتي تسمع على Iron Log بودكاستات زي وعي وفنجان وثمانية وغيرهم كتير وانت بتتمرن.', f: 'تقدري دلوقتي تسمعي على Iron Log بودكاستات زي وعي وفنجان وثمانية وغيرهم كتير وانتي بتتمرني.' },
+    en: { title: 'New: podcasts while you train 🎧', body: 'You can now listen to podcasts like Waie, Fnjan, Thmanyah and many more on Iron Log while you train.' }
   }
 ];
 export const ANNOUNCE_WINDOW_H = 3;
