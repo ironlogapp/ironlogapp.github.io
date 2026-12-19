@@ -4,6 +4,7 @@ import * as api from './api.js';
 import * as sync from './sync.js';
 import * as M from './model.js';
 import * as push from './push.js';
+import * as update from './update.js';
 import { route, setGuard, resolve, render, startEvents, go, confirm, closeAll, globalAction, rerenderOverlays } from './kit.js';
 import { setLang, L } from './i18n.js';
 import { toast, n } from './ui.js';
@@ -129,9 +130,16 @@ async function boot() {
     sync.syncSoon(300);
     push.refresh(M.settings().profile?.gender === 'female', M.activeProgram()?.days.length || 3).then((ok) => { if (ok) render(); });
   }
-  if ('serviceWorker' in navigator && window.isSecureContext && location.protocol !== 'file:') {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
-  }
+  // Pull down to refresh: sync now and load the newest version if there is one.
+  update.start({
+    L, render, toast,
+    isSafe: () => !db.isMemoryOnly(),
+    refreshData: async () => {
+      if (!api.session() || api.session().demo) return;
+      await Promise.allSettled([sync.syncNow(), sync.refreshProfile(), sync.refreshVideos()]);
+      M.recomputePRs();
+    }
+  });
   if (db.isMemoryOnly()) toast(L('المتصفح ده مش بيحفظ البيانات (وضع خاص؟).. تمارينك هتضيع لما تقفله.', 'This browser doesn\'t save data (private mode?).. your workouts will be lost when you close it.'), 6000);
 }
 boot();

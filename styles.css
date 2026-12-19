@@ -412,3 +412,9 @@ ul.guide-list li svg { flex: none; margin-top: 5px; color: var(--danger, #e5484d
 .ask-app img { width: 44px; height: 44px; border-radius: 11px; }
 .ask-go { margin-top: 14px; }
 .ask-later { height: 44px; font-size: 15px; font-weight: 700; color: var(--muted); background: none; margin-top: 6px; }
+
+/* pull to refresh */
+.ptr { position: fixed; top: var(--safe-t); left: 50%; transform: translate(-50%, -56px); opacity: 0; z-index: 25; pointer-events: none; }
+.ptr-dot { width: 40px; height: 40px; border-radius: 50%; background: var(--surface2); border: 1px solid var(--border2); color: var(--muted2); display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
+.ptr.armed .ptr-dot { color: var(--accent); border-color: var(--accent); }
+.ptr.busy svg { animation: spin .7s linear infinite; }
