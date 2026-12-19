@@ -10,7 +10,6 @@ import { dayFocus, stretchCard, cardioCard } from '../conditioning.js';
 import * as push from '../push.js';
 import { askSheet } from '../push-ask.js';
 
-const HANDLE = '@ahmedgalal.fit';
 
 // The cardio question's answer per workout (kept while the app is open).
 const cardioAnswer = new Map();
@@ -334,13 +333,11 @@ export async function drawCard(w, prs = []) {
   const streak = streakWeeks(M.finished().map((x) => Date.parse(x.startedAt)), Date.parse(w.startedAt));
   if (streak >= 2) {
     const wk = pc(streak, '', 'أسبوعين', 'أسابيع', 'أسبوع', 'week', 'weeks');
-    txt(EN ? `Streak: ${wk} in a row` : `Streak: ${wk} ورا بعض`, R, H - 124, { size: 13, weight: 800, color: C.accent });
+    txt(EN ? `Streak: ${wk} in a row` : `Streak: ${wk} ورا بعض`, R, H - 92, { size: 13, weight: 800, color: C.accent });
   }
-  // footer
-  line(H - 110);
-  txt(L('اتسجّل على Iron Log · مجاني', 'Logged on Iron Log · free'), R, H - 82, { size: 13, color: C.muted2 });
-  txt(HANDLE, R, H - 52, { size: 22, weight: 800, color: C.accent, dir: 'ltr' });
-  txt(L('اللينك في البايو', 'Link in bio'), R, H - 28, { size: 13, color: C.muted2 });
+  // footer: only the app's name, small
+  line(H - 72);
+  txt('Iron Log', R, H - 40, { size: 13, weight: 700, color: C.muted, dir: 'ltr' });
   return cv;
 }
 
