@@ -50,7 +50,7 @@ function rows(k, ctx, list, y0, gap, { nameColor, valColor, line }) {
 function footer(k, ctx, d, color, lineColor) {
   if (d.streak >= 2) k.txt(d.en ? `STREAK · ${d.streak} weeks in a row` : `Streak · ${d.streakTxt} ورا بعض`, k.R, H - 78, { size: 13, weight: 800, color: K.ac });
   ctx.strokeStyle = lineColor; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(26, H - 60); ctx.lineTo(W - 26, H - 60); ctx.stroke();
-  k.txt('Iron Log', k.R, H - 32, { size: 13, weight: 700, color, dir: 'ltr' });
+  k.txt(d.en ? '© Iron Log · All rights reserved' : '© Iron Log · كل الحقوق محفوظة', k.R, H - 32, { size: 13, weight: 700, color });
 }
 
 // ---------- Poster: a yellow block with a giant black number, the details on black below ----------

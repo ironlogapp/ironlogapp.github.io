@@ -378,7 +378,7 @@ export async function drawCard(w, prs = [], style = CARD_STYLE) {
   }
   // footer: only the app's name, small
   line(H - 72);
-  txt('Iron Log', R, H - 40, { size: 13, weight: 700, color: C.muted, dir: 'ltr' });
+  txt(L('© Iron Log · كل الحقوق محفوظة', '© Iron Log · All rights reserved'), R, H - 40, { size: 13, weight: 700, color: C.muted });
   return cv;
 }
 
