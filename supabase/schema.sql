@@ -18,22 +18,35 @@ alter table public.profiles enable row level security;
 -- No policies on purpose: nobody reads or edits profiles directly.
 -- The functions below are the only way in, and they check who is asking.
 
+-- A profile is made only once the person confirms the sign-in code (Dec 19 2026).
+-- Supabase makes the account as soon as a code is requested, so a mistyped email
+-- (like @gamil.com) used to show up in the admin list though it never got in.
 create or replace function public.handle_new_user()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
-  insert into public.profiles (id, email) values (new.id, coalesce(new.email, ''))
-  on conflict (id) do nothing;
+  if new.email_confirmed_at is not null then
+    insert into public.profiles (id, email) values (new.id, coalesce(new.email, ''))
+    on conflict (id) do nothing;
+  end if;
   return new;
 end $$;
 
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
-  for each row execute function public.handle_new_user();
+  for each row when (new.email_confirmed_at is not null)
+  execute function public.handle_new_user();
 
--- Accounts made before this file ran get a profile too.
+drop trigger if exists on_auth_user_confirmed on auth.users;
+create trigger on_auth_user_confirmed
+  after update of email_confirmed_at on auth.users
+  for each row when (old.email_confirmed_at is null and new.email_confirmed_at is not null)
+  execute function public.handle_new_user();
+
+-- Confirmed accounts made before this file ran get a profile too.
 insert into public.profiles (id, email, created_at)
 select u.id, coalesce(u.email, ''), u.created_at from auth.users u
+where u.email_confirmed_at is not null
 on conflict (id) do nothing;
 
 -- Small helpers used by the policies and functions below.
@@ -160,6 +173,7 @@ begin
   return query
     select p.id, p.email, p.created_at, p.last_seen, p.status, p.plan, p.is_admin
     from profiles p
+    join auth.users u on u.id = p.id and u.email_confirmed_at is not null
     where (coalesce(search, '') = '' or p.email ilike '%' || replace(replace(search, '%', '\%'), '_', '\_') || '%')
       and case coalesce(filter, 'all')
             when 'active'  then p.status = 'active'
@@ -182,7 +196,8 @@ begin
            count(*) filter (where p.last_seen > now() - interval '7 days'),
            count(*) filter (where p.plan = 'pro'),
            count(*) filter (where p.status = 'blocked')
-    from profiles p;
+    from profiles p
+    join auth.users u on u.id = p.id and u.email_confirmed_at is not null;
 end $$;
 
 create or replace function public.admin_set_status(target uuid, new_status text)

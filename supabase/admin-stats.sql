@@ -41,8 +41,9 @@ returns jsonb language plpgsql stable security definer set search_path = public 
 begin
   if not public.is_admin() then raise exception 'not allowed' using errcode = '42501'; end if;
   return jsonb_build_object(
-    'total',       (select count(*) from profiles),
-    'active_week', (select count(*) from profiles where last_seen > now() - interval '7 days'),
+    'total',       (select count(*) from profiles p join auth.users u on u.id = p.id and u.email_confirmed_at is not null),
+    'active_week', (select count(*) from profiles p join auth.users u on u.id = p.id and u.email_confirmed_at is not null
+                    where p.last_seen > now() - interval '7 days'),
     'push_users',  (select count(distinct s.user_id) from push_subscriptions s join profiles p on p.id = s.user_id and p.status = 'active'),
     'ios',         (select count(*) from push_subscriptions where endpoint like 'https://web.push.apple.com/%'),
     'android',     (select count(*) from push_subscriptions where endpoint like 'https://fcm.googleapis.com/%'),
@@ -78,7 +79,7 @@ begin
     from pf
   )
   select jsonb_build_object(
-    'total',    (select count(*) from profiles),
+    'total',    (select count(*) from profiles p join auth.users u on u.id = p.id and u.email_confirmed_at is not null),
     'profiles', count(*) filter (where g is not null),
     'male',     count(*) filter (where g = 'male'),
     'female',   count(*) filter (where g = 'female'),
