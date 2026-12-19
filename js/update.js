@@ -62,8 +62,8 @@ export function clearBadge() {
 const PULL = 64;                  // how far the page has to come down (px) before letting go refreshes
 const MAX = 150;
 
-// refreshData(): sync and re-read the account. render(), toast(msg) and isSafe() come from the app.
-export function start({ refreshData, render, toast, isSafe, L }) {
+// refreshData(): sync and re-read the account. render(), toast(msg), isSafe() and sound(kind) come from the app.
+export function start({ refreshData, render, toast, isSafe, L, sound = () => {} }) {
   const sw = 'serviceWorker' in navigator && window.isSecureContext && location.protocol !== 'file:' ? navigator.serviceWorker : null;
   const up = createUpdater(sw);
 
@@ -148,6 +148,7 @@ export function start({ refreshData, render, toast, isSafe, L }) {
     busy = true;
     ind.querySelector('.ptr-txt').textContent = L('بنجيب آخر بياناتك…', 'Getting your latest data…');
     ind.classList.add('busy'); place(HOLD, true);
+    sound('refresh');
     let newer = false;
     try {
       const res = await Promise.allSettled([up.check(), refreshData(), new Promise((r) => setTimeout(r, SPIN))]);
@@ -158,7 +159,10 @@ export function start({ refreshData, render, toast, isSafe, L }) {
       setTimeout(render, 270);    // after the page has slid back up
       if (newer) toast(isSafe() ? L('فيه نسخة جديدة. اقفل اللي مفتوح واسحب تاني.', 'A new version is ready. Close what\'s open and pull again.')
         : L('فيه نسخة جديدة، هتظهر لما تفتح التطبيق تاني.', 'A new version is ready. It shows next time you open the app.'));
-      else toast(navigator.onLine ? L('اتحدّث', 'Up to date') : L('مفيش نت دلوقتي', 'No internet right now'), 1600);
+      else {
+        if (navigator.onLine) sound('refreshDone');
+        toast(navigator.onLine ? L('اتحدّث', 'Up to date') : L('مفيش نت دلوقتي', 'No internet right now'), 1600);
+      }
     }
   }
   return up;

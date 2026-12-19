@@ -12,7 +12,7 @@ export const reducedMotion = () => {
 // A small room reverb (decaying noise, no file) and a compressor give them a little air without clipping.
 const bell = (t, f, len, vol, extra = {}) => ({ k: 'tone', t, f, len, vol, wave: 'sine', atk: 0.003, fm: [3.5, 0.9], ...extra });
 const pop = (t, f, to, len, vol, extra = {}) => ({ k: 'tone', t, f, to, len, vol, wave: 'sine', atk: 0.002, ...extra });
-const nz = (t, len, vol, bp, q = 1.2) => ({ k: 'noise', t, len, vol, bp, q });
+const nz = (t, len, vol, bp, q = 1.2, bpTo, atk) => ({ k: 'noise', t, len, vol, bp, q, bpTo, atk });
 const WET = 0.16;
 const SFX = {
   tap: [pop(0, 2600, 1900, 0.022, 0.035), nz(0, 0.01, 0.025, 5200, 2)],
@@ -28,7 +28,10 @@ const SFX = {
   save: [bell(0, 1319, 0.18, 0.08), bell(0.06, 1976, 0.3, 0.07)],
   // the opening intro: the barbell landing, then its plates ringing
   thud: [pop(0, 150, 70, 0.24, 0.3), nz(0, 0.09, 0.08, 900, 0.8), bell(0.01, 880, 0.35, 0.045, { fm: [1.41, 2] })],
-  plate: [bell(0, 660, 0.16, 0.1, { fm: [1.41, 2.2] }), bell(0, 1650, 0.12, 0.04, { fm: [2.7, 1] }), nz(0, 0.03, 0.05, 3200, 2)]
+  plate: [bell(0, 660, 0.16, 0.1, { fm: [1.41, 2.2] }), bell(0, 1650, 0.12, 0.04, { fm: [2.7, 1] }), nz(0, 0.03, 0.05, 3200, 2)],
+  // pull to refresh: a double "wo-ba" when you let go, then a small ping when the data is in
+  refresh: [pop(0, 300, 620, 0.1, 0.1, { atk: 0.03 }), pop(0.12, 420, 980, 0.13, 0.11, { atk: 0.03 }), nz(0, 0.26, 0.022, 700, 1.4, 3000, 0.05)],
+  refreshDone: [bell(0, 1976, 0.2, 0.05, { fm: [3.5, 0.5] })]
 };
 export const SFX_KINDS = Object.keys(SFX);
 
@@ -63,8 +66,9 @@ function voice(v, t0, dest) {
   const t = t0 + v.t;
   if (v.k === 'noise') {
     const s = ctx.createBufferSource(); s.buffer = noiseBuf;
-    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = v.bp; f.Q.value = v.q;
-    const g = ctx.createGain(); env(g, t, 0.001, v.len, v.vol);
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.setValueAtTime(v.bp, t); f.Q.value = v.q;
+    if (v.bpTo) f.frequency.exponentialRampToValueAtTime(v.bpTo, t + v.len);   // a sweep: the air of a "woop"
+    const g = ctx.createGain(); env(g, t, v.atk || 0.001, v.len, v.vol);
     s.connect(f); f.connect(g); g.connect(dest); s.start(t); s.stop(t + v.len + 0.02);
     return;
   }

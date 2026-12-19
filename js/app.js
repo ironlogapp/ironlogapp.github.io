@@ -149,6 +149,7 @@ async function boot() {
   // Pull down to refresh: sync now and load the newest version if there is one.
   update.start({
     L, render, toast,
+    sound: (k) => { if (M.settings().uiSound !== false) sfx(k); },
     isSafe: () => !db.isMemoryOnly(),
     refreshData: async () => {
       if (!api.session() || api.session().demo) return;
