@@ -45,15 +45,15 @@ test('one likely reason each', () => {
   assert.equal(reasonOf({ email: 'x.y@company.com', sent_at: null }).key, 'not_sent');
   assert.equal(reasonOf({ email: 'x.y@company.com', sent_at: now }).key, 'no_code');
   const a = analyze({ unconfirmed: [{ email: 'mohamed.ali@gamil.com', sent_at: now }, { email: 'real@yahoo.com', sent_at: now }, { email: 'z@corp.com', sent_at: null }], confirmed });
-  assert.deepEqual(a.count, { bounced: 0, typo: 1, broken: 0, not_sent: 1, no_code: 1 });
+  assert.deepEqual(a.count, { typo: 1, broken: 0, not_sent: 1, no_code: 1 });
   assert.equal(a.retried, 1);
   assert.equal(a.total, 3);
   assert.equal(a.mailable, 2, 'real@yahoo.com and z@corp.com');
-  assert.deepEqual(a.skip, { bounced: 0, typo: 1, broken: 0, retried: 0 });
+  assert.deepEqual(a.skip, { typo: 1, broken: 0, retried: 0 });
   const b = analyze({ unconfirmed: [{ email: 'omarkhalid@gmail.com', sent_at: now }, { email: 'x@nodot', sent_at: now }], confirmed });
   assert.equal(b.mailable, 0);
-  assert.deepEqual(b.skip, { bounced: 0, typo: 0, broken: 1, retried: 1 });
-  assert.deepEqual(analyze(null), { rows: [], count: { bounced: 0, typo: 0, broken: 0, not_sent: 0, no_code: 0 }, retried: 0, total: 0, mailable: 0, mailed: 0, skip: { bounced: 0, typo: 0, broken: 0, retried: 0 } });
+  assert.deepEqual(b.skip, { typo: 0, broken: 1, retried: 1 });
+  assert.deepEqual(analyze(null), { rows: [], count: { typo: 0, broken: 0, not_sent: 0, no_code: 0 }, retried: 0, total: 0, mailable: 0, skip: { typo: 0, broken: 0, retried: 0 } });
 });
 
 const data = { unconfirmed: [
@@ -85,7 +85,7 @@ test('admin list: filter by reason and search', () => {
   assert.doesNotMatch(t, /mohamed\.ali@gamil\.com طلب/);
   t = text(A.unconfirmedHTML(data, { q: 'LOST' }));
   assert.match(t, /lost\.one@yahoo\.com/);
-  assert.doesNotMatch(t, /nobody@corp\.com طلب/);
+  assert.doesNotMatch(t, /nobody@corp\.com/);
 });
 
 test('admin list: setup, offline, empty, no html from emails', () => {
@@ -93,35 +93,4 @@ test('admin list: setup, offline, empty, no html from emails', () => {
   assert.match(text(A.unconfirmedHTML(null, { err: 'offline' })), /محتاج نت/);
   assert.match(text(A.unconfirmedHTML({ unconfirmed: [], confirmed: [] })), /مفيش حد هنا/);
   assert.doesNotMatch(A.unconfirmedHTML({ unconfirmed: [{ email: '<img src=x>@gmail.com', sent_at: null, created_at: '2026-12-18T10:00:00Z' }], confirmed: [] }), /<img/);
-});
-
-test('admin: the check-in email card shows the next batch and its code, nothing sends from here', () => {
-  const rows = { unconfirmed: [
-    { email: 'lost.one@yahoo.com', created_at: '2026-12-18T09:00:00Z', sent_at: '2026-12-18T09:00:01Z' },
-    { email: 'done@corp.com', created_at: '2026-12-17T09:00:00Z', sent_at: '2026-12-17T09:00:01Z', mailed: '2026-12-19T10:00:00Z' }], confirmed: [] };
-  const h = A.unconfirmedHTML(rows);
-  const t = text(h);
-  assert.match(t, /اتبعت 1 من 2/);
-  assert.match(t, /الدفعة الجاية 1 من 1 لسه/);
-  assert.match(t, /lost\.one@yahoo\.com/);
-  assert.match(t, /فريق Iron Log بيطمن عليك/);
-  assert.match(t, /كود الدفعة [0-9A-Z]{6}/);
-  assert.match(t, /Run workflow/);
-  const all = text(A.unconfirmedHTML({ ...rows, unconfirmed: rows.unconfirmed.map((r) => ({ ...r, mailed: '2026-12-19T10:00:00Z' })) }));
-  assert.match(all, /وصل لكل اللي ينفع يوصلهم \( ?2 ?\)/);
-});
-
-test('bounced: marked emails are never in the send list and show why', () => {
-  const now = '2026-12-19T10:00:00Z';
-  const d = { unconfirmed: [{ email: 'full.box@gmail.com', sent_at: now, created_at: now, bounced: now }, { email: 'ok.one@gmail.com', sent_at: now, created_at: now }], confirmed: [] };
-  const a = analyze(d);
-  assert.equal(a.rows[0].key, 'bounced');
-  assert.equal(a.mailable, 1);
-  assert.equal(a.skip.bounced, 1);
-  const t = text(A.unconfirmedHTML(d));
-  assert.match(t, /full\.box@gmail\.com .*غالبًا: الإيميل رجع \(مليان أو مش موجود\) .*شيل علامة/);
-  assert.match(t, /1 إيميلهم رجع/);
-  assert.match(t, /ok\.one@gmail\.com .*الإيميل رجع \/ مليان/);
-  const batch = text(A.unconfirmedHTML(d, { reason: 'mailable' }));
-  assert.doesNotMatch(batch, /full\.box@gmail\.com/);
 });

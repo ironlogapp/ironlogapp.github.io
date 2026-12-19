@@ -52,8 +52,7 @@ export function domainFix(dom) {
   return null;
 }
 
-const ADDR = /^[^\s<>@,;:"()[\]\\]+@[^\s<>@,;:"()[\]\\]+\.[^\s<>@,;:"()[\]\\]+$/;
-const looksBroken = (loc, dom) => !loc || !dom || !dom.includes('.') || dom.startsWith('.') || dom.endsWith('.') || dom.includes('..') || !ADDR.test(loc + '@' + dom);
+const looksBroken = (loc, dom) => !loc || !dom || !dom.includes('.') || /\s/.test(loc + dom) || dom.startsWith('.') || dom.includes('..');
 
 // A confirmed account that looks like the same person trying again with the email typed right.
 export function findRetry(email, confirmed) {
@@ -76,14 +75,13 @@ export function findRetry(email, confirmed) {
   return pick;
 }
 
-// One likely reason per account: bounced | typo | broken | not_sent | no_code.
+// One likely reason per account: typo | broken | not_sent | no_code.
 export function reasonOf(row, confirmed = []) {
   const { loc, dom } = split(row.email);
   const fix = domainFix(dom);
   const retry = findRetry(row.email, confirmed);
   let key;
-  if (row.bounced) key = 'bounced';             // the admin saw a bounce (full mailbox, no such address)
-  else if (fix) key = 'typo';
+  if (fix) key = 'typo';
   else if (looksBroken(loc, dom)) key = 'broken';
   else if (!row.sent_at) key = 'not_sent';
   else key = 'no_code';
@@ -93,51 +91,17 @@ export function reasonOf(row, confirmed = []) {
 export function analyze(data) {
   const confirmed = Array.isArray(data?.confirmed) ? data.confirmed : [];
   const rows = (Array.isArray(data?.unconfirmed) ? data.unconfirmed : []).map((r) => ({ ...r, ...reasonOf(r, confirmed) }));
-  const count = { bounced: 0, typo: 0, broken: 0, not_sent: 0, no_code: 0 };
+  const count = { typo: 0, broken: 0, not_sent: 0, no_code: 0 };
   for (const r of rows) count[r.key]++;
   const retried = rows.filter((r) => r.retry).length;
   // Who a one-time "finish signing up" email could reach: a real-looking address,
   // and no sign the same person already got in with another email.
-  for (const r of rows) { r.mailable = (r.key === 'not_sent' || r.key === 'no_code') && !r.retry; r.mailed = r.mailed || null; }
+  for (const r of rows) r.mailable = (r.key === 'not_sent' || r.key === 'no_code') && !r.retry;
   const mailable = rows.filter((r) => r.mailable).length;
-  const mailed = rows.filter((r) => r.mailable && r.mailed).length;
   const skip = {
-    bounced: rows.filter((r) => r.key === 'bounced').length,
     typo: rows.filter((r) => r.key === 'typo').length,
     broken: rows.filter((r) => r.key === 'broken').length,
-    retried: rows.filter((r) => !r.mailable && (r.key === 'not_sent' || r.key === 'no_code') && r.retry).length
+    retried: rows.filter((r) => !r.mailable && r.key !== 'typo' && r.key !== 'broken' && r.retry).length
   };
-  return { rows, count, retried, total: rows.length, mailable, mailed, skip };
-}
-
-// ---------- the one-time "finish signing up" email (Dec 19 2026) ----------
-// Sent only from GitHub Actions (.github/workflows/followup-mail.yml) when the admin runs it
-// with the code of the batch they looked at in the admin panel.
-export const BATCH = 30;
-export const FOLLOWUP = {
-  subject: 'فريق Iron Log بيطمن عليك 👋',
-  body: [
-    'أهلًا، إزيك؟',
-    'تسجيلك وقف عند كود التأكيد. لو الكود ما وصلش، دوّر عليه في الـ Spam، أو اطلب كود جديد من هنا: https://ironlogapp.github.io',
-    'ولو لسه في مشكلة، رد علينا وهنحلها.',
-    'فريق Iron Log'
-  ].join('\n')
-};
-
-// The next people to email: could get it and haven't yet, oldest sign-up first.
-export function nextBatch(rows, size = BATCH) {
-  return rows.filter((r) => r.mailable && !r.mailed)
-    .sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')) || a.email.localeCompare(b.email))
-    .slice(0, size);
-}
-
-// A short code for one exact batch. The sender refuses to run unless the admin types the code
-// of the batch they saw, so a list that changed in between is never sent.
-export function batchCode(emails) {
-  let h = 0x811c9dc5;
-  for (const ch of [...emails].map((e) => String(e).toLowerCase()).sort().join('\n')) {
-    h ^= ch.codePointAt(0);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return h.toString(36).toUpperCase().padStart(7, '0').slice(-6);
+  return { rows, count, retried, total: rows.length, mailable, skip };
 }

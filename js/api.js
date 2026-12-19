@@ -171,10 +171,6 @@ export async function adminUnconfirmed() {
   if (DEMO) return { unconfirmed: [], confirmed: [] };
   return rpc('admin_unconfirmed_users');
 }
-export async function adminMarkBounced(email, bounced) {
-  if (DEMO) return;
-  return rpc('admin_mark_bounced', { target_email: email, bounced: !!bounced });
-}
 export async function adminSetStatus(uid, status) {
   if (DEMO) { if (status === 'blocked') throw new ApiError('self', 400, 'self'); return; }
   return rpc('admin_set_status', { target: uid, new_status: status });
