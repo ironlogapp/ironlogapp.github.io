@@ -34,7 +34,7 @@ export const ANNOUNCEMENTS = [
     en: { title: 'Tomorrow\'s a day off 💪', body: 'You\'ve got until 11, but sleep early so you can pray Fajr and make the most of your day.' }
   },
   {
-    id: 'shugairi-first-time-2026-12-19', at: '2026-12-19T08:06:00Z', // Saturday morning, sent by hand right away
+    id: 'shugairi-first-time-2026-12-19', at: '2026-12-19T08:06:00Z', sent: true, // Saturday morning · went out 08:07Z to 41 phones, never again
     ar: { title: 'رساله من الشقيري🤍', m: 'متي كانت اخر مره عملت حاجه لاول مره', f: 'متي كانت اخر مره عملتي حاجه لاول مره' },
     en: { title: 'A message from Al-Shugairi 🤍', body: 'When was the last time you did something for the first time?' }
   }
