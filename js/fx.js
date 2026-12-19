@@ -36,9 +36,21 @@ const SFX = {
 export const SFX_KINDS = Object.keys(SFX);
 
 // One shared audio context, unlocked on a tap (iPhone only plays sound after a tap).
-let ctx = null, out = null, verb = null, noiseBuf = null;
+// Leaving the app for another one stops its sound, and on an iPhone it often stays stuck and silent after
+// coming back. So coming back throws the old one away, and the next tap builds a fresh one that plays.
+let ctx = null, out = null, verb = null, noiseBuf = null, stale = false;
+function markStale() { if (ctx) stale = true; }
+try {
+  document.addEventListener('visibilitychange', markStale);   // leaving, and coming back (a context made while away may be stuck too)
+  window.addEventListener('pagehide', markStale);
+  window.addEventListener('pageshow', (e) => { if (e.persisted) markStale(); });
+} catch { /* no page (tests) */ }
 export function unlockAudio() {
   try {
+    if (ctx && (stale || ctx.state === 'closed')) {
+      const old = ctx; ctx = null; stale = false;
+      try { old.close(); } catch { /* already gone */ }
+    }
     if (!ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
