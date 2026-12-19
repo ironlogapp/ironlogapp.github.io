@@ -6,7 +6,7 @@ import { langSwitch } from '../ui.js';
 import * as api from '../api.js';
 import * as db from '../db.js';
 import { afterLogin, logout } from '../app.js';
-import { cleanEmail, validEmail, latinDigits } from '../core.js';
+import { cleanEmail, validEmail, latinDigits, freshPendingCode } from '../core.js';
 export { validEmail };
 
 const CFG = window.IRONLOG_CONFIG || {};
@@ -32,6 +32,7 @@ async function send() {
     const r = await api.sendCode(email);
     st.email = email; st.code = ''; st.resendAt = Date.now() + 60000; st.demoCode = r.demoCode || '';
     db.setMeta('pendingEmail', email);
+    db.setMeta('pendingAt', Date.now());
     go('/code');
   } catch (e) { st.error = () => errText(e); }
   st.sending = false; render();
@@ -76,6 +77,7 @@ async function verify() {
     await api.verifyCode(st.email, st.code);
     if (!db.getMeta('createdAt')) db.setMeta('createdAt', new Date().toISOString());
     db.setMeta('pendingEmail', null);
+    db.setMeta('pendingAt', null);
     await afterLogin();
   } catch (e) { st.error = () => errText(e); st.code = ''; }
   st.verifying = false; render();
@@ -85,6 +87,9 @@ export const code = {
   enter() {
     st.email = st.email || db.getMeta('pendingEmail') || '';
     if (!st.email) { go('/login', true); return; }
+    // Back after a reload: the 1-minute wait before "send it again" still counts from the last request.
+    const at = +db.getMeta('pendingAt') || 0;
+    if (freshPendingCode(st.email, at)) st.resendAt = Math.max(st.resendAt, at + 60000);
     clearInterval(tick);
     tick = setInterval(() => { const el = document.getElementById('resend'); if (el) el.innerHTML = resendHTML(); }, 1000);
   },
@@ -116,12 +121,13 @@ export const code = {
       if (v.length === 6) verify();
     },
     verify,
-    change: () => { st.code = ''; st.error = ''; go('/login'); },
+    change: () => { st.code = ''; st.error = ''; db.setMeta('pendingAt', null); go('/login'); },
     resend: async () => {
       if (Date.now() < st.resendAt) return;
       try {
         const r = await api.sendCode(st.email);
         st.resendAt = Date.now() + 60000; st.demoCode = r.demoCode || ''; st.error = '';
+        db.setMeta('pendingAt', Date.now());
         toast(L('بعتنالك كود جديد', 'We sent you a new code')); render();
       } catch (e) { st.error = () => errText(e); render(); }
     }
