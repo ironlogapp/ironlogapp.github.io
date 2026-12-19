@@ -25,7 +25,10 @@ const SFX = {
   rest: [bell(0, 1319, 0.35, 0.3), bell(0.3, 1319, 0.35, 0.3), bell(0.6, 1760, 0.6, 0.32)],
   error: [pop(0, 420, 360, 0.11, 0.08, { wave: 'triangle' }), pop(0.12, 330, 280, 0.16, 0.08, { wave: 'triangle' })],
   delete: [pop(0, 1200, 420, 0.16, 0.06), nz(0, 0.12, 0.02, 2500, 0.8)],
-  save: [bell(0, 1319, 0.18, 0.08), bell(0.06, 1976, 0.3, 0.07)]
+  save: [bell(0, 1319, 0.18, 0.08), bell(0.06, 1976, 0.3, 0.07)],
+  // the opening intro: the barbell landing, then its plates ringing
+  thud: [pop(0, 150, 70, 0.24, 0.3), nz(0, 0.09, 0.08, 900, 0.8), bell(0.01, 880, 0.35, 0.045, { fm: [1.41, 2] })],
+  plate: [bell(0, 660, 0.16, 0.1, { fm: [1.41, 2.2] }), bell(0, 1650, 0.12, 0.04, { fm: [2.7, 1] }), nz(0, 0.03, 0.05, 3200, 2)]
 };
 export const SFX_KINDS = Object.keys(SFX);
 

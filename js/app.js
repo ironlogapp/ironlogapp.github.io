@@ -7,6 +7,7 @@ import * as push from './push.js';
 import * as update from './update.js';
 import { route, setGuard, resolve, render, startEvents, go, confirm, closeAll, globalAction, rerenderOverlays, setTapHook } from './kit.js';
 import { sfx, haptic } from './fx.js';
+import * as intro from './intro.js';
 import { setLang, L } from './i18n.js';
 import { toast, n } from './ui.js';
 import { login, code, blocked } from './screens/auth.js';
@@ -115,7 +116,12 @@ export async function logout(force = false) {
 
 // ---------- boot ----------
 async function boot() {
+  // The opening intro plays over the app while it loads underneath (fresh opens only, see intro.js).
+  const nav0 = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+  let loaded = false;
+  intro.play({ navType: nav0 && nav0.type, sound: (k) => { if (loaded && M.settings().uiSound !== false) sfx(k); } });
   await db.init();
+  loaded = true;
   // Tap sounds (Settings › Tap sounds): a soft tick on every button, its own sound on the big actions.
   setTapHook((kind) => { if (M.settings().uiSound === false) return; sfx(kind); haptic(kind === 'tap' || kind === 'toggle' ? 6 : 12); });
   startEvents();
