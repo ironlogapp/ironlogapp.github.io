@@ -266,6 +266,7 @@ export function pushStatsHTML(p, state = {}) {
   const rows = log.map((r, i) => `<div class="push-send">
       <div class="row between gap8"><span class="bold">${sendName(r, log.slice(i + 1))}</span><span class="xs muted3">${sendWhen(r.at)}</span></div>
       <div class="push-pills mt4"><span class="pill sm ok">${L('وصلت', 'Delivered')} ${n(fmtInt(+r.sent || 0))}</span><span class="pill sm${+r.failed ? ' bad' : ''}">${L('فشلت', 'Failed')} ${n(fmtInt(+r.failed || 0))}</span><span class="pill sm${+r.gone ? ' warn' : ''}">${L('اتشالت', 'Removed')} ${n(fmtInt(+r.gone || 0))}</span></div>
+      ${r.men != null || r.women != null ? `<div class="push-pills mt4"><span class="pill sm">${L('رجالة', 'Men')} ${n(fmtInt(+r.men || 0))}</span><span class="pill sm">${L('بنات', 'Women')} ${n(fmtInt(+r.women || 0))}</span></div>` : ''}
     </div>`).join('');
   return `<div class="grid2 mt16">
       ${tile(L('كل المستخدمين', 'All users'), n(fmtInt(total)), L('من أول يوم', 'Since day one'))}

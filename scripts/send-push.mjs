@@ -56,8 +56,10 @@ export async function run({
       if (!msg) continue;
       const r = await sendPush(j.s, { ...msg, tag: j.data?.id || j.kind }, keys, subject || 'https://ironlogapp.github.io', { fetchFn });
       const key = j.kind === 'announce' ? `announce:${j.data.id}` : j.kind;
-      const t = tally[key] || (tally[key] = { kind: j.kind, label: j.kind === 'announce' ? j.data.id : null, sent: 0, failed: 0, gone: 0 });
+      const t = tally[key] || (tally[key] = { kind: j.kind, label: j.kind === 'announce' ? j.data.id : null, sent: 0, failed: 0, gone: 0, men: 0, women: 0 });
       t[r.ok ? 'sent' : r.gone ? 'gone' : 'failed']++;
+      // Men and women among the phones it reached: a count only, from the phone's own setting (fem).
+      if (r.ok) t[j.s.prefs?.fem === true ? 'women' : 'men']++;
       if (r.ok) {
         count.sent++;
         if (j.day) await rpc('push_mark', { ep: j.s.endpoint, kind: j.kind, day: j.day });
@@ -78,6 +80,7 @@ export async function run({
     try { await rpc('push_log_add', { items }); }
     catch { log('Admin numbers not saved: run supabase/admin-stats.sql in Supabase once.'); }
   }
+  for (const t of items) log(`${t.label || t.kind}: sent ${t.sent} · men ${t.men} · women ${t.women}`);
   log(`Subscriptions: ${count.subscriptions} · due now: ${count.due} · sent: ${count.sent} · removed (phone unsubscribed): ${count.gone} · failed: ${count.failed}${count.failed ? ` ${JSON.stringify(statuses)}` : ''}`);
   if (mode === 'test' && !jobs.length) log('Test mode: no admin account has notifications on yet. Turn them on in the app first (Settings > Notifications).');
   return count;

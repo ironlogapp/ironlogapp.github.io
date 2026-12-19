@@ -14,6 +14,9 @@ create table if not exists public.push_log (
   failed int not null default 0 check (failed between 0 and 1000000),
   gone   int not null default 0 check (gone between 0 and 1000000)
 );
+-- How many men and how many women each send reached (Dec 19 2026). Empty for sends before that.
+alter table public.push_log add column if not exists men   int check (men is null or men between 0 and 1000000);
+alter table public.push_log add column if not exists women int check (women is null or women between 0 and 1000000);
 create index if not exists push_log_at on public.push_log (at desc);
 alter table public.push_log enable row level security;
 -- No policies on purpose: reached only through the functions below.
@@ -24,9 +27,10 @@ create or replace function public.push_log_add(items jsonb)
 returns void language plpgsql security definer set search_path = public as $$
 begin
   if jsonb_typeof(items) <> 'array' or jsonb_array_length(items) > 10 then raise exception 'bad items'; end if;
-  insert into push_log (kind, label, sent, failed, gone)
+  insert into push_log (kind, label, sent, failed, gone, men, women)
   select x->>'kind', nullif(x->>'label', ''),
-         greatest(0, coalesce((x->>'sent')::int, 0)), greatest(0, coalesce((x->>'failed')::int, 0)), greatest(0, coalesce((x->>'gone')::int, 0))
+         greatest(0, coalesce((x->>'sent')::int, 0)), greatest(0, coalesce((x->>'failed')::int, 0)), greatest(0, coalesce((x->>'gone')::int, 0)),
+         greatest(0, (x->>'men')::int), greatest(0, (x->>'women')::int)
   from jsonb_array_elements(items) x;
   delete from push_log where at < now() - interval '90 days';
 end $$;
@@ -43,7 +47,7 @@ begin
     'ios',         (select count(*) from push_subscriptions where endpoint like 'https://web.push.apple.com/%'),
     'android',     (select count(*) from push_subscriptions where endpoint like 'https://fcm.googleapis.com/%'),
     'other',       (select count(*) from push_subscriptions where endpoint not like 'https://web.push.apple.com/%' and endpoint not like 'https://fcm.googleapis.com/%'),
-    'log',         coalesce((select jsonb_agg(jsonb_build_object('at', l.at, 'kind', l.kind, 'label', l.label, 'sent', l.sent, 'failed', l.failed, 'gone', l.gone) order by l.at desc)
+    'log',         coalesce((select jsonb_agg(jsonb_build_object('at', l.at, 'kind', l.kind, 'label', l.label, 'sent', l.sent, 'failed', l.failed, 'gone', l.gone, 'men', l.men, 'women', l.women) order by l.at desc)
                              from (select * from push_log order by at desc limit 20) l), '[]'::jsonb)
   );
 end $$;

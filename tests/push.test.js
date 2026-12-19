@@ -176,7 +176,7 @@ test('sender: announce mode goes to everyone, once, nothing marked; outside its 
   assert.match(JSON.parse(decrypt(byUrl[a.endpoint].opt.body, a.priv, a.auth)).body, /متنسيش تصلي على النبي/);
   assert.match(JSON.parse(decrypt(byUrl[b.endpoint].opt.body, b.priv, b.auth)).body, /blessings on the Prophet/);
   assert.ok(!w.calls.some((x) => x.fn === 'push_mark'));
-  assert.deepEqual(w.calls.find((x) => x.fn === 'push_log_add').args.items, [{ kind: 'announce', label: 'jumuah-salawat-2026-12-18', sent: 2, failed: 0, gone: 0 }]);
+  assert.deepEqual(w.calls.find((x) => x.fn === 'push_log_add').args.items, [{ kind: 'announce', label: 'jumuah-salawat-2026-12-18', sent: 2, failed: 0, gone: 0, men: 1, women: 1 }]);
   w = fakeWorld(subs);
   const logs = [];
   const none = await run({ url: 'https://x.supabase.co', serviceKey: 'sb_secret_x', pub: v.pub, priv: v.priv, mode: 'announce', now: Date.parse('2026-12-20T09:10:00Z'), fetchFn: w.fetchFn, log: (m) => logs.push(m) });
@@ -240,7 +240,7 @@ test('sender: sends what is due, marks it, drops gone phones, logs counts only',
   assert.equal(payload.title, 'النهارده يوم تمرين 💪'); assert.equal(payload.tag, 'remind');
   assert.deepEqual(w.calls.map((x) => x.fn).sort(), ['push_drop', 'push_log_add', 'push_mark', 'push_targets']);
   const saved = w.calls.find((x) => x.fn === 'push_log_add').args;
-  assert.deepEqual(saved, { items: [{ kind: 'remind', label: null, sent: 1, failed: 0, gone: 1 }] });
+  assert.deepEqual(saved, { items: [{ kind: 'remind', label: null, sent: 1, failed: 0, gone: 1, men: 1, women: 0 }] });
   assert.ok(!JSON.stringify(saved).includes('http'), 'admin numbers carry no phone addresses');
   assert.deepEqual(w.calls.find((x) => x.fn === 'push_mark').args, { ep: a.endpoint, kind: 'remind', day: '2026-12-17' });
   assert.deepEqual(w.calls.find((x) => x.fn === 'push_drop').args, { ep: b.endpoint });
