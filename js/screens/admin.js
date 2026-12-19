@@ -13,7 +13,7 @@ import * as sync from '../sync.js';
 import * as M from '../model.js';
 import * as push from '../push.js';
 import { bytesToB64u, b64uToBytes } from '../push-core.js';
-import { analyze } from '../unconfirmed.js';
+import { analyze, nextBatch, batchCode, FOLLOWUP } from '../unconfirmed.js';
 
 let keys = null;   // made on this phone, shown once, never saved anywhere
 const st = { tab: 'users', ins: null, ierr: '', pstats: null, perr: '', ploading: false, stats: null, users: null, q: '', filter: 'all', open: null, err: '', loading: false, vq: '', vg: 'male', un: null, uerr: '', ureason: 'all' };
@@ -125,6 +125,18 @@ export const admin = {
     reload: () => load(),
     q: (el) => { st.q = el.value; clearTimeout(searchT); searchT = setTimeout(() => (st.filter === 'unconfirmed' ? render() : load()), st.filter === 'unconfirmed' ? 150 : 400); },
     ureason: (el) => { st.ureason = el.dataset.v; render(); },
+    bounce: async (el) => {
+      const email = el.dataset.email, on = el.dataset.v === '1';
+      try {
+        await api.adminMarkBounced(email, on);
+        const r = (st.un?.unconfirmed || []).find((x) => String(x.email).toLowerCase() === email);
+        if (r) r.bounced = on ? new Date().toISOString() : null;
+        toast(on ? L('اتعلّم، ومش هيتبعتله الإيميل', "Marked. It won't get the email") : L('اتشالت العلامة', 'Mark removed'));
+        render();
+      } catch (e) {
+        toast(/admin_mark_bounced|PGRST202|42883/.test(String(e.message || '')) ? L('شغّل admin-stats.sql تاني الأول', 'Run admin-stats.sql again first') : L('معرفناش نعلّم عليه', "Couldn't mark it"));
+      }
+    },
     filter: (el) => { st.filter = el.dataset.v; load(); },
     toggleU: (el) => { st.open = st.open === el.dataset.id ? null : el.dataset.id; render(); },
     status: async (el) => {
@@ -229,6 +241,7 @@ export function sendWhen(t, now = new Date()) {
 // "About the users": totals only, never one person's details.
 // ---------- accounts that never confirmed the sign-in code ----------
 const UN_REASONS = {
+  bounced: [L('الإيميل رجع (مليان أو مش موجود)', 'Mail came back (full or missing)'), L('انت علّمت عليهم إن الإيميل رجع، فمش هيتبعتلهم حاجة.', "You marked these as bounced, so they won't be emailed.")],
   typo: [L('الإيميل مكتوب غلط', 'Email typed wrong'), L('الدومين بعد @ فيه غلطة، فالكود راح لمكان مش موجود.', 'The part after @ has a slip, so the code went nowhere.')],
   broken: [L('الإيميل ناقص أو شكله غلط', 'Email incomplete or malformed'), L('الإيميل نفسه مش مكتمل، فمستحيل الكود يوصل.', "The address itself isn't complete, so the code can't arrive.")],
   not_sent: [L('الكود ما اتبعتش', 'Code never sent'), L('Supabase ما سجّلش إنه بعت الكود، غالبًا مشكلة في إرسال الإيميل وقتها.', "Supabase has no record of sending it; likely an email-sending problem at the time.")],
@@ -245,25 +258,49 @@ export function unconfirmedHTML(data, state = {}) {
   const lost = a.total - a.retried;
   const reason = state.reason || 'all', q = String(state.q || '').trim().toLowerCase();
   const shown = a.rows.filter((r) => (reason === 'all' || (reason === 'retried' ? r.retry : reason === 'mailable' ? r.mailable : r.key === reason)) && (!q || r.email.includes(q)));
-  const keys = ['typo', 'not_sent', 'no_code', 'broken'].filter((k) => a.count[k]);
+  const keys = ['typo', 'not_sent', 'no_code', 'broken', 'bounced'].filter((k) => a.count[k]);
   const chip = (k, l, c) => `<button class="chip ${reason === k ? 'on' : ''}" style="height:34px" data-a="ureason" data-v="${k}">${l} <b>${n(fmtInt(c))}</b></button>`;
   const rows = shown.map((r) => `<div class="card mt8" style="padding:12px">
       <div class="bold ellipsis ltr" dir="ltr" style="text-align:start">${esc(r.email)}</div>
       <div class="xs muted mt4">${L('طلب الكود', 'Asked')} ${dateShort(r.created_at)}${r.attempts > 1 ? ' · ' + L(`${n(r.attempts)} مرات`, `${n(r.attempts)} times`) : ''}</div>
       <div class="small mt8"><span class="bold">${L('غالبًا', 'Likely')}: ${UN_REASONS[r.key][0]}</span>${r.fix ? ` · ${L('قصده', 'meant')} ${en('@' + r.fix)}` : ''}</div>
       ${r.retry ? `<div class="xs mt4" style="color:var(--accent)">${L('غالبًا نفس الشخص ودخل بعدها بـ', 'Likely the same person, later signed in as')} ${en(r.retry)}</div>` : ''}
+      ${r.mailed ? `<div class="xs muted mt4">${L('وصله إيميل «بنطمن عليك»', 'Got the check-in email')} ${dateShort(r.mailed)}</div>` : ''}
+      <button class="link xs mt8" data-a="bounce" data-email="${esc(r.email)}" data-v="${r.bounced ? '0' : '1'}">${r.bounced ? L('شيل علامة «الإيميل رجع»', 'Remove the bounced mark') : L('الإيميل رجع / مليان', 'Mail came back / full')}</button>
     </div>`).join('');
   return `<div class="card tint mt16">
       <div class="row between"><span class="bold">${L('طلبوا كود وما أكدوش', 'Asked for a code, never confirmed')}</span><span class="bold">${n(fmtInt(a.total))}</span></div>
       <p class="xs muted mt4">${a.retried ? L(`منهم ${n(fmtInt(a.retried))} غالبًا رجعوا ودخلوا بإيميل صح، فاللي ضاعوا فعلًا حوالي ${n(fmtInt(lost))}.`, `${n(fmtInt(a.retried))} of them likely came back with the right email, so about ${n(fmtInt(lost))} were really lost.`) : L('ولا واحد منهم باين إنه رجع دخل بإيميل تاني.', 'None of them seems to have come back with another email.')}</p>
       <div class="ins-wide">${bars(keys.map((k) => [UN_REASONS[k][0], a.count[k]]))}</div>
       <div class="row between mt12"><span class="bold">${L('ينفع يوصلهم إيميل', 'Could get an email')}</span><span class="bold">${n(fmtInt(a.mailable))}</span></div>
-      <p class="xs muted mt4">${L(`إيميلهم شكله سليم ومفيش علامة إنهم دخلوا بإيميل تاني. مستبعدين: ${n(fmtInt(a.skip.typo))} إيميل مكتوب غلط، ${n(fmtInt(a.skip.broken))} إيميل ناقص، ${n(fmtInt(a.skip.retried))} رجعوا دخلوا بإيميل تاني.`, `Real-looking address and no sign they got in with another email. Left out: ${n(fmtInt(a.skip.typo))} typos, ${n(fmtInt(a.skip.broken))} incomplete, ${n(fmtInt(a.skip.retried))} came back with another email.`)}</p>
+      <p class="xs muted mt4">${L(`إيميلهم شكله سليم ومفيش علامة إنهم دخلوا بإيميل تاني. مستبعدين: ${n(fmtInt(a.skip.typo))} إيميل مكتوب غلط، ${n(fmtInt(a.skip.broken))} إيميل ناقص، ${n(fmtInt(a.skip.retried))} رجعوا دخلوا بإيميل تاني${a.skip.bounced ? `، ${n(fmtInt(a.skip.bounced))} إيميلهم رجع` : ''}.`, `Real-looking address and no sign they got in with another email. Left out: ${n(fmtInt(a.skip.typo))} typos, ${n(fmtInt(a.skip.broken))} incomplete, ${n(fmtInt(a.skip.retried))} came back with another email${a.skip.bounced ? `, ${n(fmtInt(a.skip.bounced))} bounced` : ''}.`)}</p>
       <p class="xs muted3 mt8">${L('الأسباب دي تخمين من شكل الإيميل وبيانات Supabase، مش أكيدة. ومحدش منهم اتمسح.', "These reasons are guesses from the email and Supabase's records, not certain. None of them was deleted.")}</p>
     </div>
+    ${reason === 'all' || reason === 'mailable' ? followupHTML(a) : ''}
     <div class="chips mt12">${chip('all', L('الكل', 'All'), a.total)}${keys.map((k) => chip(k, UN_REASONS[k][0], a.count[k])).join('')}${a.retried ? chip('retried', L('رجعوا دخلوا', 'Came back'), a.retried) : ''}${a.mailable ? chip('mailable', L('ينفع نبعتلهم', 'Could email'), a.mailable) : ''}</div>
     ${UN_REASONS[reason] ? `<p class="xs muted mt8">${UN_REASONS[reason][1]}</p>` : ''}
     <div class="mt8">${rows || `<div class="empty mt16">${L('مفيش حد بالبحث ده.', 'Nobody matches this search.')}</div>`}</div>`;
+}
+
+// The one-time "finish signing up" email: what's sent, who's next, and the code that sends them.
+function followupHTML(a) {
+  if (!a.mailable) return '';
+  const batch = nextBatch(a.rows);
+  const left = a.mailable - a.mailed;
+  const text = `<details class="mt8"><summary class="xs muted">${L('نص الإيميل', 'Email text')}</summary>
+      <div class="small mt8"><span class="bold">${esc(FOLLOWUP.subject)}</span><div class="mt4" style="white-space:pre-line">${esc(FOLLOWUP.body)}</div></div></details>`;
+  if (!batch.length) return `<div class="card mt12"><div class="bold">${L('إيميل «بنطمن عليك»', 'The check-in email')}</div>
+      <p class="xs muted mt4">${L(`وصل لكل اللي ينفع يوصلهم (${n(fmtInt(a.mailed))}).`, `Everyone who could get it did (${n(fmtInt(a.mailed))}).`)}</p>${text}</div>`;
+  const code = batchCode(batch.map((r) => r.email));
+  return `<div class="card mt12">
+      <div class="row between"><span class="bold">${L('إيميل «بنطمن عليك»', 'The check-in email')}</span><span class="xs muted3">${L(`اتبعت ${n(fmtInt(a.mailed))} من ${n(fmtInt(a.mailable))}`, `Sent ${n(fmtInt(a.mailed))} of ${n(fmtInt(a.mailable))}`)}</span></div>
+      <p class="xs muted mt4">${L(`الدفعة الجاية ${n(fmtInt(batch.length))} من ${n(fmtInt(left))} لسه. محدش هيوصله حاجة غير لما تبعت الدفعة دي بنفسك من GitHub.`, `Next batch: ${n(fmtInt(batch.length))} of ${n(fmtInt(left))} left. Nobody gets anything until you send this batch yourself from GitHub.`)}</p>
+      <details class="mt8"><summary class="xs muted">${L('الإيميلات اللي في الدفعة دي', 'Emails in this batch')}</summary>
+        <div class="xs mt8 ltr" dir="ltr" style="text-align:start;line-height:1.8">${batch.map((r) => esc(r.email)).join('<br>')}</div></details>
+      ${text}
+      <div class="row between mt12"><span class="small">${L('كود الدفعة', 'Batch code')}</span><span class="bold ltr" dir="ltr" style="letter-spacing:2px">${esc(code)}</span></div>
+      <p class="xs muted mt4">${L('عشان تبعتها: GitHub ← Actions ← Follow-up email ← Run workflow ← اكتب الكود ده ← Run. دفعة واحدة في اليوم، وكل واحد بيوصله مرة واحدة.', 'To send it: GitHub → Actions → Follow-up email → Run workflow → type this code → Run. One batch a day; each person gets it once.')}</p>
+    </div>`;
 }
 
 const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
