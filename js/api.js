@@ -127,50 +127,6 @@ export async function videos() {
   return Object.fromEntries(rows.map((r) => [r.exercise_id, r.url]));
 }
 
-// ---------- progress photos (men only in the app; needs supabase/progress-photos.sql) ----------
-// A private bucket: every user reaches only their own folder. In demo mode the photos stay on this phone.
-const BUCKET = 'progress-photos';
-const okPhotoName = (name) => typeof name === 'string' && /^\d{4}-\d{2}-\d{2}_[a-z0-9]{6,16}\.jpg$/.test(name);
-async function storageCall(path, { method = 'GET', body, type, blob = false } = {}) {
-  if (!navigator.onLine) throw new ApiError('offline', 0, 'offline');
-  const tok = await accessToken();
-  if (!tok) throw new ApiError('no session', 401, 'no_session');
-  let res;
-  try {
-    res = await fetch(`${URL_}/storage/v1/${path}`, { method, headers: { apikey: KEY, Authorization: `Bearer ${tok}`, ...(type ? { 'Content-Type': type } : {}) }, body });
-  } catch { throw new ApiError('network', 0, 'network'); }
-  if (!res.ok) { let m = ''; try { m = (await res.json()).message || ''; } catch { /* no body */ } throw new ApiError(m || `HTTP ${res.status}`, res.status, String(res.status)); }
-  return blob ? res.blob() : res.json().catch(() => null);
-}
-const myFolder = () => session()?.user?.id;
-// [{ name, at }], newest first. name looks like 2026-12-19_ab12cd34.jpg.
-export async function listPhotos() {
-  if (DEMO) return (db.getMeta('demoPhotos', []) || []).map((p) => ({ name: p.name, at: p.at })).sort((a, b) => b.name.localeCompare(a.name));
-  const rows = await storageCall(`object/list/${BUCKET}`, { method: 'POST', type: 'application/json', body: JSON.stringify({ prefix: myFolder(), limit: 500, offset: 0, sortBy: { column: 'name', order: 'desc' } }) });
-  return (Array.isArray(rows) ? rows : []).filter((r) => okPhotoName(r.name)).map((r) => ({ name: r.name, at: r.created_at || null }));
-}
-export async function uploadPhoto(name, jpeg) {
-  if (!okPhotoName(name)) throw new ApiError('bad name', 400, 'bad_name');
-  if (DEMO) {
-    const data = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(jpeg); });
-    db.setMeta('demoPhotos', [...(db.getMeta('demoPhotos', []) || []), { name, at: new Date().toISOString(), data }]);
-    return;
-  }
-  await storageCall(`object/${BUCKET}/${myFolder()}/${name}`, { method: 'POST', type: 'image/jpeg', body: jpeg });
-}
-export async function photoBlob(name) {
-  if (!okPhotoName(name)) throw new ApiError('bad name', 400, 'bad_name');
-  if (DEMO) { const p = (db.getMeta('demoPhotos', []) || []).find((x) => x.name === name); if (!p) throw new ApiError('missing', 404, '404'); return (await fetch(p.data)).blob(); }
-  return storageCall(`object/authenticated/${BUCKET}/${myFolder()}/${name}`, { blob: true });
-}
-export async function deletePhoto(name) {
-  if (!okPhotoName(name)) throw new ApiError('bad name', 400, 'bad_name');
-  if (DEMO) { db.setMeta('demoPhotos', (db.getMeta('demoPhotos', []) || []).filter((x) => x.name !== name)); return; }
-  await storageCall(`object/${BUCKET}`, { method: 'DELETE', type: 'application/json', body: JSON.stringify({ prefixes: [`${myFolder()}/${name}`] }) });
-}
-// The add-on not run yet: the bucket is missing (Supabase answers 400 or 404 "Bucket not found").
-export const photosMissing = (e) => e instanceof ApiError && (e.status === 404 || /bucket not found/i.test(e.message || ''));
-
 // ---------- leaderboard (opt-in; needs supabase/leaderboard.sql on the server) ----------
 // A missing function (the add-on not run yet) comes back as 404 / PGRST202.
 export const lbMissing = (e) => e instanceof ApiError && (e.status === 404 || e.code === 'PGRST202' || e.code === '42883');

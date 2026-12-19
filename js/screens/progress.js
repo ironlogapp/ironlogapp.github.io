@@ -1,18 +1,14 @@
 // Progress: per-exercise e1RM chart + records, and weekly sets per muscle.
-import { icon, esc, n, en, fmtW, toDisp, fromDisp, unitWord, MONTHS, cSets, plainDate, toast } from '../ui.js';
+import { icon, esc, n, en, fmtW, toDisp, fromDisp, unitWord, MONTHS, cSets, plainDate } from '../ui.js';
 import { nav, render, open, close, rerenderOverlays, confirm } from '../kit.js';
 import { L, isEn } from '../i18n.js';
-import { setE1rm, effLoad, isWorking, setVolume, itemVolume, weeklySets, fmtInt, fmtNum, addDays, dayKey } from '../core.js';
+import { setE1rm, effLoad, isWorking, setVolume, itemVolume, weeklySets, fmtInt, fmtNum, addDays } from '../core.js';
 import { MUSCLES } from '../seed.js';
 import * as M from '../model.js';
 import { openPicker } from './picker.js';
 import { MEASURES, weightPoints, measurePoints } from '../body.js';
-import * as api from '../api.js';
-import * as PH from '../photos.js';
 
 const st = { tab: 'ex', ex: null, range: 90 };
-// progress photos (men only): list from the server, loading / uploading flags, an error to show
-const ph = { list: null, loading: false, busy: false, err: '', owner: null };
 const RANGES = [[30, L('شهر', '1 month'), 'شهر', '1 month'], [90, '3 شهور', '3 شهور', '3 months'], [365, 'سنة', 'سنة', '1 year']];
 const rangeLabel = (r) => L(r[2], r[3]);
 
@@ -147,78 +143,7 @@ function bodyView() {
     ${recentHTML}
     <h2 class="h3 mt24">${L('المقاسات', 'Measurements')} <span class="small muted" style="font-weight:500">${L('(اختياري)', '(optional)')}</span></h2>
     ${logged.length ? `<div class="col mt8" style="gap:0">${mRows}</div>` : `<p class="small muted2 mt4">${L('لو حابب تتابع أكتر من الوزن: الوسط أسهل مقاس وأكتر واحد بيوضح التغيير. كفاية شريط قياس، ومن غير صور.', 'If you want more than the scale: the waist is the easiest measurement and shows change best. A tape measure is enough, no photos.')}</p>`}
-    ${logged.length < MEASURES.length ? `<button class="btn btn-outline btn-sm mt12" data-a="addMeasure">${icon('plus', 16, 2.6)}${L('ضيف مقاس', 'Add a measurement')}</button>` : ''}
-    ${photosSection()}`;
-}
-
-// ---------------- progress photos: men only, private to the user ----------------
-const isMale = () => M.settings().profile?.gender === 'male';
-async function loadPhotos(force = false) {
-  if (ph.loading || (ph.list && !force)) return;
-  ph.loading = true; ph.err = '';
-  try { ph.list = await api.listPhotos(); }
-  catch (e) { ph.list = ph.list || []; ph.err = api.photosMissing(e) ? 'missing' : 'net'; }
-  ph.loading = false;
-  render();
-  // fill the thumbnails one by one
-  for (const p of (ph.list || []).slice(0, 24)) {
-    if (PH.cachedUrl(p.name)) continue;
-    try { await PH.urlFor(p.name); const img = document.querySelector(`img[data-ph="${p.name}"]`); if (img) img.src = PH.cachedUrl(p.name); } catch { /* shows the empty tile */ }
-  }
-}
-function photosSection() {
-  if (!isMale()) return '';                 // women never see photos
-  const uid = api.session()?.user?.id || null;
-  if (ph.owner !== uid) { ph.list = null; ph.err = ''; ph.owner = uid; }   // another account signed in on this phone
-  if (!ph.list && !ph.loading) setTimeout(() => loadPhotos(), 0);
-  const list = ph.list || [];
-  const tiles = list.slice(0, 24).map((p) => `<button class="ph-tile" data-a="photo" data-n="${esc(p.name)}" aria-label="${L('صورة', 'Photo')} ${esc(plainDate(Date.parse(PH.dayOf(p.name) + 'T12:00:00')))}">
-      <img alt="" data-ph="${esc(p.name)}"${PH.cachedUrl(p.name) ? ` src="${PH.cachedUrl(p.name)}"` : ''}><span>${plainDate(Date.parse(PH.dayOf(p.name) + 'T12:00:00'))}</span></button>`).join('');
-  const msg = ph.err === 'missing' ? L('الصور لسه مش متفعّلة على السيرفر.', 'Photos aren\'t switched on on the server yet.')
-    : ph.err === 'net' ? L('معرفناش نجيب صورك.. اتأكد من النت.', 'Couldn\'t load your photos. Check your connection.') : '';
-  return `<h2 class="h3 mt24">${L('صور التقدم', 'Progress photos')} <span class="small muted" style="font-weight:500">${L('(اختياري)', '(optional)')}</span></h2>
-    <p class="small muted2 mt4">${icon('shield', 14)} ${L('صورك ليك انت بس، ومحدش تاني يقدر يشوفها من التطبيق.', 'Your photos are yours only. No one else can see them in the app.')}</p>
-    ${ph.loading && !list.length ? `<p class="small muted mt8">${L('بنجيب صورك…', 'Loading your photos…')}</p>` : ''}
-    ${msg ? `<p class="small muted mt8">${msg}</p>` : ''}
-    ${tiles ? `<div class="ph-grid mt12">${tiles}</div>` : ''}
-    ${ph.err === 'missing' ? '' : `<label class="btn btn-outline btn-sm mt12 ph-add${ph.busy ? ' busy' : ''}">${icon('plus', 16, 2.6)}${ph.busy ? L('بنرفع الصورة…', 'Uploading…') : L('ضيف صورة', 'Add a photo')}<input type="file" accept="image/jpeg,image/png,image/heic,image/heif,image/webp,image/*" data-ch="photoPick" hidden${ph.busy ? ' disabled' : ''}></label>`}`;
-}
-async function addPhoto(file) {
-  if (!file || ph.busy) return;
-  ph.busy = true; render();
-  try {
-    const jpeg = await PH.shrink(file);
-    const name = PH.newName(dayKey(Date.now()));
-    await api.uploadPhoto(name, jpeg);
-    PH.remember(name, jpeg);
-    ph.list = [{ name, at: new Date().toISOString() }, ...(ph.list || [])];
-    ph.err = '';
-    M.playUi('save');
-    toast(L('الصورة اتحفظت', 'Photo saved'));
-  } catch (e) {
-    M.playUi('error');
-    if (api.photosMissing(e)) ph.err = 'missing';
-    toast(e && (e.code === 'offline' || e.code === 'network') ? L('محتاج نت عشان ترفع الصورة', 'You need internet to upload the photo')
-      : e && e.message === 'too big' ? L('الصورة دي كبيرة قوي.. جرّب صورة تانية', 'This photo is too big. Try another one') : L('معرفناش نرفع الصورة.. جرّب تاني', 'Couldn\'t upload the photo. Try again'));
-  }
-  ph.busy = false; render();
-}
-function photoSheet(name) {
-  const day = plainDate(Date.parse(PH.dayOf(name) + 'T12:00:00'));
-  open({
-    render: () => `<div class="row between"><div class="h3">${day}</div><button class="icon-btn" data-a="__close" aria-label="${L('قفل', 'Close')}">${icon('close', 18)}</button></div>
-      <div class="ph-big mt12">${PH.cachedUrl(name) ? `<img alt="${L('صورة التقدم', 'Progress photo')}" src="${PH.cachedUrl(name)}">` : `<p class="small muted">${L('بنجيب الصورة…', 'Loading the photo…')}</p>`}</div>
-      <button class="btn btn-danger mt16" data-a="del" data-sfx="none">${L('امسح الصورة', 'Delete the photo')}</button>`,
-    mount: () => { if (!PH.cachedUrl(name)) PH.urlFor(name).then(() => rerenderOverlays()).catch(() => {}); },
-    actions: {
-      del: async () => {
-        const ok = await confirm({ title: L('تمسح الصورة دي؟', 'Delete this photo?'), body: L('مش هتقدر ترجّعها.', 'You can\'t get it back.'), ok: L('امسحها', 'Delete'), danger: true });
-        if (!ok) return;
-        try { await api.deletePhoto(name); PH.forget(name); ph.list = (ph.list || []).filter((p) => p.name !== name); close(); render(); toast(L('الصورة اتمسحت', 'Photo deleted')); }
-        catch (e) { M.playUi('error'); toast(e && (e.code === 'offline' || e.code === 'network') ? L('محتاج نت عشان تمسح الصورة', 'You need internet to delete the photo') : L('معرفناش نمسح الصورة.. جرّب تاني', 'Couldn\'t delete the photo. Try again')); }
-      }
-    }
-  });
+    ${logged.length < MEASURES.length ? `<button class="btn btn-outline btn-sm mt12" data-a="addMeasure">${icon('plus', 16, 2.6)}${L('ضيف مقاس', 'Add a measurement')}</button>` : ''}`;
 }
 
 // One number in a sheet: the weight (in the user's unit) or a measurement (cm).
@@ -338,8 +263,6 @@ export const progress = {
     tab: (el) => { st.tab = el.dataset.v; render(); },
     logWeight: () => weightSheet(),
     addMeasure: () => measurePicker(),
-    photoPick: (el) => { const f = el.files && el.files[0]; el.value = ''; if (isMale()) addPhoto(f); },
-    photo: (el) => photoSheet(el.dataset.n),
     measure: (el) => measureSheet(el.dataset.k),
     bodyDel: async (el) => {
       const ok = await confirm({ title: L('تمسح التسجيل ده؟', 'Delete this entry?'), body: plainDate(Date.parse(el.dataset.d + 'T12:00:00')), ok: L('امسحه', 'Delete'), danger: true });
