@@ -37,6 +37,11 @@ export const ANNOUNCEMENTS = [
     id: 'shugairi-first-time-2026-12-19', at: '2026-12-19T08:06:00Z', sent: true, // Saturday morning · went out 08:07Z to 41 phones, never again
     ar: { title: 'رساله من الشقيري🤍', m: 'متي كانت اخر مره عملت حاجه لاول مره', f: 'متي كانت اخر مره عملتي حاجه لاول مره' },
     en: { title: 'A message from Al-Shugairi 🤍', body: 'When was the last time you did something for the first time?' }
+  },
+  {
+    id: 'new-features-2026-12-19', at: '2026-12-19T10:26:00Z', // Saturday, right after the share card / weight card release (run by hand)
+    ar: { title: 'جديد في Iron Log 🔥', m: 'بعد كل تمرينة هتطلعلك صورة تشيرها على الـ Story، وتقدر تتابع وزنك أسبوع بأسبوع. افتح وجرّب', f: 'بعد كل تمرينة هتطلعلك صورة تشيريها على الـ Story، وتقدري تتابعي وزنك أسبوع بأسبوع. افتحي وجرّبي' },
+    en: { title: 'New in Iron Log 🔥', body: 'After every workout you\'ll get a picture to share on your Story, and you can track your weight week by week. Open it and try.' }
   }
 ];
 export const ANNOUNCE_WINDOW_H = 3;
