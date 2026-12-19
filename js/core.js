@@ -289,6 +289,22 @@ export function streakWeeks(finishedTimes, now) {
   return n;
 }
 
+// Longest run of weeks in a row with at least one workout, over the whole record.
+export function bestStreak(finishedTimes) {
+  const weeks = [...new Set(finishedTimes.map((t) => weekStart(t)))].sort((a, b) => a - b);
+  let best = 0, run = 0, prev = null;
+  for (const w of weeks) { run = prev != null && addDays(prev, 7) === w ? run + 1 : 1; best = Math.max(best, run); prev = w; }
+  return best;
+}
+// Where the streak stands this week: { cur, best, thisWeek, daysLeft }. thisWeek: the current week already counts.
+// daysLeft: days left in the week (Saturday to Friday), today included.
+export function streakState(finishedTimes, now) {
+  const cur = streakWeeks(finishedTimes, now);
+  const ws = weekStart(now);
+  const thisWeek = finishedTimes.some((t) => weekStart(t) === ws);
+  return { cur, best: Math.max(cur, bestStreak(finishedTimes)), thisWeek, daysLeft: 7 - satIndex(now) };
+}
+
 export function weeklySets(workouts, exMap, now) {
   const ws = weekStart(now), we = addDays(ws, 7);
   const out = {};

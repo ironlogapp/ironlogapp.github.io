@@ -135,12 +135,21 @@ function findHandler(name, el) {
   if (!ovEl && current?.screen.actions?.[name]) return current.screen.actions[name];
   return globalActions[name] || null;
 }
+// Called on every tap of a button or link with the sound it should make: the element's data-sfx, else 'tap'.
+let tapHook = null;
+export const setTapHook = (fn) => { tapHook = fn; };
+function tapSound(el, ev) {
+  if (!tapHook || !ev.isTrusted) return;   // only a real finger tap, never a click made by code
+  const kind = el.dataset.sfx || 'tap';
+  if (kind !== 'none') { try { tapHook(kind); } catch { /* sound is optional */ } }
+}
 export function startEvents() {
   document.addEventListener('click', (ev) => {
     const el = ev.target.closest('[data-a]');
-    if (!el || el.disabled) return;
+    if (!el) { const a = ev.target.closest('a[href], input[type="checkbox"]:not([switch]), select'); if (a) tapSound(a, ev); return; }
+    if (el.disabled) return;
     const fn = findHandler(el.dataset.a, el);
-    if (fn) { ev.preventDefault(); fn(el, ev); }
+    if (fn) { tapSound(el, ev); ev.preventDefault(); fn(el, ev); }
   });
   document.addEventListener('input', (ev) => {
     const el = ev.target.closest('[data-in]');
@@ -182,7 +191,7 @@ export function confirm({ title, body = '', ok = L('تمام', 'OK'), cancel = L
     const finish = (v) => { if (done) return; done = true; res(v); };
     open({
       render: () => `<div class="h3">${title}</div>${body ? `<p class="muted2 mt8">${body}</p>` : ''}
-        <div class="col mt20"><button class="btn ${danger ? 'btn-danger' : 'btn-primary'}" data-a="yes">${ok}</button>
+        <div class="col mt20"><button class="btn ${danger ? 'btn-danger' : 'btn-primary'}" data-a="yes"${danger ? ' data-sfx="delete"' : ''}>${ok}</button>
         <button class="btn btn-ghost" data-a="no">${cancel}</button></div>`,
       actions: { yes: () => { finish(true); close(); }, no: () => { finish(false); close(); } },
       onClose: () => finish(false)

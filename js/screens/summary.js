@@ -2,7 +2,7 @@
 import { icon, esc, n, en, fmtW, toDisp, unitWord, dateLong, plainDate, MONTHS, cSets, cPRs, cExercises, toast } from '../ui.js';
 import { go, params, open, close, rerenderOverlays, topOverlay } from '../kit.js';
 import { L, isEn } from '../i18n.js';
-import { compareShared, itemStatus, setE1rm, effLoad, isWorking, fmtInt, fmtNum, round2 } from '../core.js';
+import { compareShared, itemStatus, setE1rm, effLoad, isWorking, fmtInt, fmtNum, round2, streakWeeks } from '../core.js';
 import * as M from '../model.js';
 import { COACH, pick } from '../coach.js';
 import { countUp } from '../fx.js';
@@ -181,7 +181,7 @@ export const summary = {
       ${more > 0 ? `<div class="small muted" style="height:40px;display:flex;align-items:center">+ ${cExercises(more)} ${L('كمان', 'more')}</div>` : ''}
       ${suggestedProgram(w) ? `${stretchCard(dayFocus(w.items, M.exMap()), M.settings().profile?.gender)}${cardioHTML(w)}` : ''}
       <div style="margin-top:auto;padding-top:20px">
-        ${prs.length ? `<button class="btn btn-primary" data-a="share">${icon('share', 20, 2.4)}${L('شارك الرقم الجديد', 'Share your new PR')}</button>` : ''}
+        <button class="btn btn-primary" data-a="share">${icon('share', 20, 2.4)}${prs.length ? L(prs.length === 1 ? 'شارك الرقم الجديد' : 'شارك أرقامك الجديدة', prs.length === 1 ? 'Share your new PR' : 'Share your new PRs') : L('شارك تمرينتك', 'Share your workout')}</button>
         <button class="btn btn-outline mt8" data-a="done">${L('تم', 'Done')}</button></div>
     </div>`;
   },
@@ -190,10 +190,9 @@ export const summary = {
     cardioYes: () => answerCardio('yes'),
     cardioNo: () => answerCardio('no'),
     share: async (el) => {
-      const w = M.workout(params().id); const prs = prsOf(w);
-      if (!prs.length) return;
+      const w = M.workout(params().id); if (!w) return;
       el.disabled = true;
-      try { await shareCard(w, prs[0]); } catch (e) { if (e && e.name !== 'AbortError') toast(L('معرفناش نعمل الصورة.. جرّب تاني', 'Couldn\'t make the image. Try again.')); }
+      try { await shareCard(w, prsOf(w)); } catch (e) { if (e && e.name !== 'AbortError') toast(L('معرفناش نعمل الصورة.. جرّب تاني', 'Couldn\'t make the image. Try again.')); }
       el.disabled = false;
     }
   }
@@ -203,7 +202,23 @@ export const summary = {
 const C = { bg: '#0B0B0C', text: '#F5F5F2', muted: '#A1A1A6', muted2: '#C9C9CC', border: '#2A2A2E', accent: '#E6F23A' };
 function rrect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 
-export async function drawCard(w, pr) {
+// Plain-text counts for the canvas (no HTML).
+const pc = (k, one, two, few, many, enOne, enMany) => (isEn() ? `${k} ${k === 1 ? enOne : enMany}` : k === 1 ? one : k === 2 ? two : k <= 10 ? `${k} ${few}` : `${k} ${many}`);
+const fmtSetTxt = (s, ex, unit) => (ex.mode === 'time' ? `${s.r}s` : `${toDisp(s.w, unit)} × ${s.r}`);
+
+// The best working set of every exercise in the workout, heaviest first (for the card with no PR).
+export function topLifts(w, limit = 4) {
+  const b = M.bw();
+  return (w.items || []).map((it) => {
+    const ex = M.exById(it.ex);
+    const top = (it.logs || []).filter(isWorking).reduce((a, s2) => (!a || effLoad(s2, ex, b) > effLoad(a, ex, b) || (effLoad(s2, ex, b) === effLoad(a, ex, b) && s2.r > a.r) ? s2 : a), null);
+    return top ? { ex, set: top, load: ex.mode === 'time' ? 0 : effLoad(top, ex, b) } : null;
+  }).filter(Boolean).sort((a, c) => c.load - a.load).slice(0, limit);
+}
+
+// The 1080×1920 story card. With PRs: the first PR big, then its trend (one PR) or the next two PRs.
+// With no PR: the workout's minutes, volume and sets, and its top lifts.
+export async function drawCard(w, prs = []) {
   const unit = M.settings().unit;
   const F = 'Tajawal, sans-serif';
   try { await Promise.all(['400', '700', '800', '900'].map((wt) => document.fonts.load(`${wt} 20px Tajawal`, 'رقم 0123'))); } catch { /* fall back */ }
@@ -214,76 +229,131 @@ export async function drawCard(w, pr) {
   ctx.fillStyle = C.accent; ctx.fillRect(0, 0, 8, H);
   const EN = isEn();
   const R = EN ? 26 : W - 26; // start edge: right in Arabic, left in English
+  const E = EN ? W - 26 : 26; // end edge
   const fwd = EN ? 1 : -1;     // direction text grows from the start edge
   const txt = (t, x, y, { size = 14, weight = 400, color = C.text, align = EN ? 'left' : 'right', dir = EN ? 'ltr' : 'rtl' } = {}) => {
     ctx.font = `${weight} ${size}px ${F}`; ctx.fillStyle = color; ctx.textAlign = align; ctx.direction = dir; ctx.textBaseline = 'alphabetic';
     ctx.fillText(t, x, y); return ctx.measureText(t).width;
   };
-  const exNm = M.exName(pr.ex);
-  // header: logo tile + name on the right, date on the left
+  const fit = (t, size, weight, maxW, min = 12) => { let sz = size; ctx.font = `${weight} ${sz}px ${F}`; while (ctx.measureText(t).width > maxW && sz > min) { sz -= 1; ctx.font = `${weight} ${sz}px ${F}`; } return sz; };
+  const line = (y) => { ctx.strokeStyle = C.border; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(26, y); ctx.lineTo(W - 26, y); ctx.stroke(); };
+  // header: logo tile + name on the start side, date on the end side
   const tileX = EN ? R : R - 30;
   ctx.fillStyle = C.accent; rrect(ctx, tileX, 28, 30, 30, 9); ctx.fill();
   ctx.save(); ctx.translate(tileX + 6, 28 + 6); ctx.scale(0.75, 0.75); ctx.strokeStyle = C.bg; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
   ctx.beginPath(); [[6, 7, 6, 17], [18, 7, 18, 17], [3, 9, 3, 15], [21, 9, 21, 15], [6, 12, 18, 12]].forEach(([a, b, c, d]) => { ctx.moveTo(a, b); ctx.lineTo(c, d); }); ctx.stroke(); ctx.restore();
   txt('Iron Log', R + fwd * 38, 48, { size: 16, weight: 800, dir: 'ltr' });
   const d = new Date(w.startedAt);
-  txt(EN ? `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}` : `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`, EN ? W - 26 : 26, 48, { size: 12, color: C.muted, align: EN ? 'right' : 'left' });
+  txt(EN ? `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}` : `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`, E, 48, { size: 12, color: C.muted, align: EN ? 'right' : 'left' });
   // pill
-  const pillT = L('رقم قياسي جديد', 'NEW PR');
-  ctx.font = `800 14px ${F}`; const pw = ctx.measureText(pillT).width + 28;
-  ctx.fillStyle = C.accent; rrect(ctx, EN ? R : R - pw, 102, pw, 30, 15); ctx.fill();
-  txt(pillT, R + fwd * 14, 122, { size: 14, weight: 800, color: C.bg });
-  // exercise name (shrink to fit)
-  let ns = 28; ctx.font = `800 ${ns}px ${F}`;
-  while (ctx.measureText(exNm).width > W - 60 && ns > 18) { ns -= 1; ctx.font = `800 ${ns}px ${F}`; }
-  txt(exNm, R, 176, { size: ns, weight: 800 });
-  // big number
-  const timeMode = pr.ex.mode === 'time';
-  const big = timeMode ? String(pr.set.r) : String(toDisp(pr.set.w, unit));
-  const unitTxt = timeMode ? L('ثانية', 'sec') : unitWord(unit);
-  let bs = 104; ctx.font = `900 ${bs}px ${F}`;
-  ctx.font = `700 22px ${F}`; const uw = ctx.measureText(unitTxt).width;
-  ctx.font = `900 ${bs}px ${F}`;
-  while (ctx.measureText(big).width + uw + 10 > W - 60 && bs > 56) { bs -= 4; ctx.font = `900 ${bs}px ${F}`; }
-  const bw2 = txt(big, R, 270, { size: bs, weight: 900, color: C.accent, dir: 'ltr' });
-  txt(unitTxt, R + fwd * (bw2 + 10), 270, { size: 22, weight: 700 });
-  if (!timeMode) {
-    txt(EN ? `× ${pr.set.r} ${pr.set.r === 1 ? 'rep' : 'reps'}` : `× ${pr.set.r} ${pr.set.r === 1 ? 'عدّة' : pr.set.r === 2 ? 'عدّتين' : pr.set.r <= 10 ? 'عدّات' : 'عدّة'}`, R, 306, { size: 24, weight: 800 });
-    if (pr.e1rm != null) txt(EN ? `Est. 1RM: ${Math.round(toDisp(pr.e1rm, unit))} ${unitWord(unit)}` : `1RM تقديري: ${Math.round(toDisp(pr.e1rm, unit))} ${unitWord(unit)}`, R, 330, { size: 14, color: C.muted2 });
-  }
-  // trend
-  const pts = trend(pr.ex.id, w);
-  const gx = 26, gy = 356, gw = W - 52, gh = 80;
-  ctx.strokeStyle = C.border; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(gx, gy + 76); ctx.lineTo(gx + gw, gy + 76); ctx.stroke();
-  if (pts.length >= 2) {
-    const vs = pts.map((p) => p.v), lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
-    const xy = pts.map((p, k) => [gx + 6 + (k * (gw - 12)) / (pts.length - 1), gy + 64 - ((p.v - lo) / span) * 50]);
-    ctx.strokeStyle = C.accent; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    ctx.beginPath(); xy.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
-    const [lx, ly] = xy[xy.length - 1];
-    ctx.fillStyle = C.accent; ctx.beginPath(); ctx.arc(lx, ly, 6, 0, Math.PI * 2); ctx.fill();
-    ctx.globalAlpha = 0.35; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(lx, ly, 11, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
-    txt(EN ? `Last ${Math.min(pts.length, 8)} workouts` : pts.length >= 8 ? 'آخر 8 تمرينات' : `آخر ${pts.length} ${pts.length <= 10 && pts.length > 2 ? 'تمرينات' : 'تمرين'}`.replace('آخر 2 تمرين', 'آخر تمرينين'), R, gy + 96, { size: 12, color: C.muted });
+  const pill = (t) => {
+    ctx.font = `800 14px ${F}`; const pw = ctx.measureText(t).width + 28;
+    ctx.fillStyle = C.accent; rrect(ctx, EN ? R : R - pw, 102, pw, 30, 15); ctx.fill();
+    txt(t, R + fwd * 14, 122, { size: 14, weight: 800, color: C.bg });
+  };
+  // two-sided row: name on the start side, value on the end side
+  const row = (name, val, y, { valColor = C.accent, size = 15 } = {}) => {
+    ctx.font = `800 ${size}px ${F}`; const vw = ctx.measureText(val).width;
+    txt(val, E, y, { size, weight: 800, color: valColor, align: EN ? 'right' : 'left', dir: 'ltr' });
+    const ns = fit(name, size, 700, W - 52 - vw - 16, 11);
+    txt(name, R, y, { size: ns, weight: 700 });
+  };
+
+  if (prs.length) {
+    const pr = prs[0];
+    pill(prs.length === 1 ? L('رقم قياسي جديد', 'NEW PR') : pc(prs.length, '', 'رقمين قياسيين جداد', 'أرقام قياسية جديدة', 'رقم قياسي جديد', 'NEW PR', 'NEW PRs'));
+    const exNm = M.exName(pr.ex);
+    const ns = fit(exNm, 28, 800, W - 60, 18);
+    txt(exNm, R, 176, { size: ns, weight: 800 });
+    // big number
+    const timeMode = pr.ex.mode === 'time';
+    const big = timeMode ? String(pr.set.r) : String(toDisp(pr.set.w, unit));
+    const unitTxt = timeMode ? L('ثانية', 'sec') : unitWord(unit);
+    let bs = 104;
+    ctx.font = `700 22px ${F}`; const uw = ctx.measureText(unitTxt).width;
+    ctx.font = `900 ${bs}px ${F}`;
+    while (ctx.measureText(big).width + uw + 10 > W - 60 && bs > 56) { bs -= 4; ctx.font = `900 ${bs}px ${F}`; }
+    const bw2 = txt(big, R, 270, { size: bs, weight: 900, color: C.accent, dir: 'ltr' });
+    txt(unitTxt, R + fwd * (bw2 + 10), 270, { size: 22, weight: 700 });
+    if (!timeMode) {
+      txt(EN ? `× ${pr.set.r} ${pr.set.r === 1 ? 'rep' : 'reps'}` : `× ${pr.set.r} ${pr.set.r === 1 ? 'عدّة' : pr.set.r === 2 ? 'عدّتين' : pr.set.r <= 10 ? 'عدّات' : 'عدّة'}`, R, 306, { size: 24, weight: 800 });
+      if (pr.e1rm != null) txt(EN ? `Est. 1RM: ${Math.round(toDisp(pr.e1rm, unit))} ${unitWord(unit)}` : `1RM تقديري: ${Math.round(toDisp(pr.e1rm, unit))} ${unitWord(unit)}`, R, 330, { size: 14, color: C.muted2 });
+    }
+    if (prs.length === 1) {
+      // trend
+      const pts = trend(pr.ex.id, w);
+      const gx = 26, gy = 356, gw = W - 52;
+      line(gy + 76);
+      if (pts.length >= 2) {
+        const vs = pts.map((p) => p.v), lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
+        const xy = pts.map((p, k) => [gx + 6 + (k * (gw - 12)) / (pts.length - 1), gy + 64 - ((p.v - lo) / span) * 50]);
+        ctx.strokeStyle = C.accent; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.beginPath(); xy.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
+        const [lx, ly] = xy[xy.length - 1];
+        ctx.fillStyle = C.accent; ctx.beginPath(); ctx.arc(lx, ly, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 0.35; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(lx, ly, 11, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
+        txt(EN ? `Last ${Math.min(pts.length, 8)} workouts` : pts.length >= 8 ? 'آخر 8 تمرينات' : `آخر ${pts.length} ${pts.length <= 10 && pts.length > 2 ? 'تمرينات' : 'تمرين'}`.replace('آخر 2 تمرين', 'آخر تمرينين'), R, gy + 96, { size: 12, color: C.muted });
+      } else {
+        txt(L('أول رقم ليك في التمرين ده', 'Your first number on this exercise'), R, gy + 96, { size: 12, color: C.muted });
+      }
+    } else {
+      // the next two PRs
+      line(352);
+      prs.slice(1, 3).forEach((x, k) => {
+        const y = 384 + k * 46;
+        row(M.exName(x.ex), fmtSetTxt(x.set, x.ex, unit), y);
+        line(y + 16);
+      });
+      if (prs.length > 3) txt(L(`+ ${prs.length - 3} كمان`, `+ ${prs.length - 3} more`), R, 384 + 2 * 46 + 6, { size: 12, color: C.muted });
+    }
   } else {
-    txt(L('أول رقم ليك في التمرين ده', 'Your first number on this exercise'), R, gy + 96, { size: 12, color: C.muted });
+    pill(L('خلّصت تمرينة', 'WORKOUT DONE'));
+    const name = String(w.name || '');
+    const isLatin = !/[\u0600-\u06FF]/.test(name);
+    const ns = fit(name, 28, 800, W - 60, 16);
+    txt(name, R, 176, { size: ns, weight: 800, dir: isLatin ? 'ltr' : 'rtl' });
+    // three numbers
+    const sets = w.items.reduce((a, it) => a + it.logs.filter(isWorking).length, 0);
+    const vol = Math.round(toDisp(M.volumeOf(w), unit));
+    const stats = [[String(M.durationMin(w)), L('دقيقة', 'min')], [vol.toLocaleString('en-US'), L(`${unitWord(unit)} حجم`, `${unitWord(unit)} volume`)], [String(sets), L(sets === 1 || sets > 10 ? 'مجموعة' : 'مجاميع', sets === 1 ? 'set' : 'sets')]];
+    const colW = (W - 52) / 3;
+    stats.forEach(([v, l], k) => {
+      const cx = EN ? 26 + colW * k + colW / 2 : W - 26 - colW * k - colW / 2;
+      const vs = fit(v, 40, 900, colW - 8, 20);
+      txt(v, cx, 246, { size: vs, weight: 900, color: C.accent, align: 'center', dir: 'ltr' });
+      txt(l, cx, 270, { size: 12, color: C.muted2, align: 'center' });
+    });
+    line(300);
+    txt(L('أعلى الأوزان', 'Top lifts'), R, 330, { size: 13, weight: 700, color: C.muted });
+    topLifts(w, 4).forEach((x, k) => {
+      const y = 362 + k * 38;
+      row(M.exName(x.ex), fmtSetTxt(x.set, x.ex, unit), y, { valColor: C.text });
+    });
+  }
+  // streak (2 weeks or more), right above the footer
+  const streak = streakWeeks(M.finished().map((x) => Date.parse(x.startedAt)), Date.parse(w.startedAt));
+  if (streak >= 2) {
+    const wk = pc(streak, '', 'أسبوعين', 'أسابيع', 'أسبوع', 'week', 'weeks');
+    txt(EN ? `Streak: ${wk} in a row` : `Streak: ${wk} ورا بعض`, R, H - 124, { size: 13, weight: 800, color: C.accent });
   }
   // footer
-  ctx.strokeStyle = C.border; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(26, H - 110); ctx.lineTo(W - 26, H - 110); ctx.stroke();
+  line(H - 110);
   txt(L('اتسجّل على Iron Log · مجاني', 'Logged on Iron Log · free'), R, H - 82, { size: 13, color: C.muted2 });
   txt(HANDLE, R, H - 52, { size: 22, weight: 800, color: C.accent, dir: 'ltr' });
   txt(L('اللينك في البايو', 'Link in bio'), R, H - 28, { size: 13, color: C.muted2 });
   return cv;
 }
 
-export async function shareCard(w, pr) {
-  const cv = await drawCard(w, pr);
+export async function shareCard(w, prs = []) {
+  const cv = await drawCard(w, prs);
   const blob = await new Promise((res) => cv.toBlob(res, 'image/png'));
-  const file = new File([blob], 'ironlog-pr.png', { type: 'image/png' });
+  const fname = prs.length ? 'ironlog-pr.png' : 'ironlog-workout.png';
+  const file = new File([blob], fname, { type: 'image/png' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    await navigator.share({ files: [file], title: L('رقم قياسي جديد', 'New PR') });
+    await navigator.share({ files: [file], title: prs.length ? L('رقم قياسي جديد', 'New PR') : 'Iron Log' });
     return;
   }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'ironlog-pr.png';
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fname;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   toast(L('الصورة اتنزلت', 'Image downloaded'));

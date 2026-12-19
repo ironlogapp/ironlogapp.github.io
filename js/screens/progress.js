@@ -1,11 +1,12 @@
 // Progress: per-exercise e1RM chart + records, and weekly sets per muscle.
-import { icon, esc, n, en, fmtW, toDisp, unitWord, MONTHS, cSets } from '../ui.js';
-import { nav, render } from '../kit.js';
+import { icon, esc, n, en, fmtW, toDisp, fromDisp, unitWord, MONTHS, cSets, plainDate } from '../ui.js';
+import { nav, render, open, close, rerenderOverlays, confirm } from '../kit.js';
 import { L, isEn } from '../i18n.js';
 import { setE1rm, effLoad, isWorking, setVolume, itemVolume, weeklySets, fmtInt, fmtNum, addDays } from '../core.js';
 import { MUSCLES } from '../seed.js';
 import * as M from '../model.js';
 import { openPicker } from './picker.js';
+import { MEASURES, weightPoints, measurePoints } from '../body.js';
 
 const st = { tab: 'ex', ex: null, range: 90 };
 const RANGES = [[30, L('شهر', '1 month'), 'شهر', '1 month'], [90, '3 شهور', '3 شهور', '3 months'], [365, 'سنة', 'سنة', '1 year']];
@@ -82,12 +83,121 @@ function muscleBars() {
     <p class="xs muted3 mt12">${L('بتتحسب المجاميع العادية والدروب بس، من السبت للجمعة.', 'Counts working sets and drop sets only, Saturday to Friday.')}</p>`;
 }
 
+// ---------------- body: weight (main) and optional measurements ----------------
+const MEAS = {
+  waist: () => [L('الوسط', 'Waist'), L('حوالين أضيق حتة في وسطك، فوق السُرّة بشوية. الشريط مستقيم ومش مشدود، والقياس بعد ما تخرج النفس.', 'Around the narrowest part of your waist, a little above the belly button. Keep the tape level and not tight, and measure after breathing out.')],
+  hips: () => [L('الهيبس', 'Hips'), L('حوالين أعرض حتة في الهيبس من ورا، والرجلين لازقين في بعض.', 'Around the widest part of your hips and glutes, with your feet together.')],
+  chest: () => [L('الصدر', 'Chest'), L('تحت الإبط على طول حوالين أعرض حتة في الصدر، والشريط مستقيم من ورا والدراع مرتاح.', 'Just under the armpits, around the fullest part of the chest, tape level at the back and arms relaxed.')],
+  arm: () => [L('الدراع', 'Arm'), L('حوالين نص الدراع بين الكتف والكوع، والدراع مرتاح جنبك.', 'Around the middle of the upper arm, halfway between shoulder and elbow, arm relaxed at your side.')],
+  thigh: () => [L('الفخذ', 'Thigh'), L('حوالين أعرض حتة في الفخذ، تحت الهيبس بشوية، والقياس من وقوف.', 'Around the widest part of the thigh, just below the hip, standing up.')]
+};
+const mName = (k) => MEAS[k]()[0];
+const mHow = (k) => MEAS[k]()[1];
+const cmWord = () => L('سم', 'cm');
+// A plain body outline with a yellow tape where to measure (no photos, no body detail).
+const MARK = { chest: [50, 40, 16, 3], waist: [50, 64, 13.5, 3], hips: [50, 82, 16, 3], arm: [27.5, 45, 5.2, 2], thigh: [40, 97, 7, 2.4] };
+export function measureDrawing(k, size = 84) {
+  const [cx, cy, rx, ry] = MARK[k];
+  return `<svg width="${size}" height="${Math.round(size * 1.4)}" viewBox="0 0 100 140" aria-hidden="true" style="flex:none">
+    <g fill="#2A2A2E" stroke="#2A2A2E" stroke-linecap="round">
+      <circle cx="50" cy="14" r="9" stroke="none"/>
+      <path d="M36 30 Q50 26 64 30 L66 56 Q60 66 63 86 L37 86 Q40 66 34 56 Z" stroke="none"/>
+      <path d="M36 32 Q29 34 27.5 46 L26 74" fill="none" stroke-width="8"/><path d="M64 32 Q71 34 72.5 46 L74 74" fill="none" stroke-width="8"/>
+      <path d="M41 86 L40 132" fill="none" stroke-width="11"/><path d="M59 86 L60 132" fill="none" stroke-width="11"/></g>
+    <ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="none" stroke="#E6F23A" stroke-width="2.6"/></svg>`;
+}
+
+function bodyView() {
+  const s = M.settings(), unit = s.unit, uw = unitWord(unit);
+  const all = weightPoints(s);
+  const t0 = Date.now() - st.range * 864e5;
+  const pts = all.filter((p) => p.t >= t0);
+  let top;
+  if (all.length) {
+    const lastV = toDisp(all[all.length - 1].v, unit), firstV = toDisp(all[0].v, unit);
+    const diff = Math.round((lastV - firstV) * 10) / 10;
+    top = `<div class="row between mt16" style="align-items:flex-end">
+      <div class="col" style="gap:0"><span class="small muted">${L('وزنك دلوقتي', 'Your weight now')}</span>
+        <span style="font-size:40px;font-weight:800;line-height:1.1">${n(fmtNum(lastV))} <span style="font-size:16px;font-weight:500">${uw}</span></span></div>
+      ${all.length > 1 ? `<span class="bold muted2" style="font-size:14px;padding-bottom:6px">${n(diff > 0 ? `+${fmtNum(diff)}` : fmtNum(diff))} ${uw} ${L('من البداية', 'since you started')}</span>` : ''}</div>`;
+  } else {
+    top = `<div class="empty mt16">${L('لسه مفيش وزن متسجّل.. سجّل وزنك وهتشوف التغيير هنا كل أسبوع.', 'No weight logged yet. Log it and you\'ll see the change here every week.')}</div>`;
+  }
+  const ranges = `<div class="row gap4 mt12" role="group" aria-label="${L('المدة', 'Range')}">${RANGES.map((r) => `<button class="chip ${st.range === r[0] ? 'on' : ''}" style="height:36px;padding:0 12px;font-size:13px" data-a="range" data-v="${r[0]}">${rangeLabel(r)}</button>`).join('')}</div>`;
+  const chartHTML = pts.length ? `<div class="mt8">${chart(pts.map((p) => ({ t: p.t, best: p.v })), unit, false, st.range)}</div>`
+    : all.length ? `<div class="empty mt12">${L('مفيش وزن في المدة دي. جرّب مدة أطول.', 'No weight in this period. Try a longer range.')}</div>` : '';
+  const recent = M.bodyLog().filter((e) => e.w != null).slice(-5).reverse();
+  const recentHTML = recent.length ? `<div class="col mt12" style="gap:0">${recent.map((e) => `<div class="row gap8" style="height:44px;border-bottom:1px solid var(--surface2)">
+      <span class="grow small muted">${plainDate(Date.parse(e.d + 'T12:00:00'))}</span><span class="bold">${n(fmtNum(toDisp(e.w, unit)))} ${uw}</span>
+      <button class="icon-btn" style="width:36px;height:36px" data-a="bodyDel" data-d="${e.d}" aria-label="${L('امسح', 'Delete')}">${icon('close', 14)}</button></div>`).join('')}</div>` : '';
+  // measurements: optional, shown only once one is logged; the rest sit behind "Add a measurement"
+  const logged = MEASURES.filter((k) => measurePoints(s, k).length);
+  const mRows = logged.map((k) => {
+    const mp = measurePoints(s, k), last = mp[mp.length - 1].v, d = Math.round((last - mp[0].v) * 10) / 10;
+    return `<button class="row gap12" style="width:100%;min-height:56px;border-bottom:1px solid var(--surface2);text-align:start" data-a="measure" data-k="${k}">
+      ${measureDrawing(k, 26)}<span class="grow bold">${mName(k)}</span>
+      ${mp.length > 1 ? `<span class="xs muted">${n(d > 0 ? `+${fmtNum(d)}` : fmtNum(d))}</span>` : ''}<span class="bold">${n(fmtNum(last))} ${cmWord()}</span>${icon('chevR', 14)}</button>`;
+  }).join('');
+  return `${top}${ranges}${chartHTML}
+    <button class="btn btn-primary mt16" data-a="logWeight">${icon('scale', 18)}${L('سجّل وزنك', 'Log your weight')}</button>
+    ${recentHTML}
+    <h2 class="h3 mt24">${L('المقاسات', 'Measurements')} <span class="small muted" style="font-weight:500">${L('(اختياري)', '(optional)')}</span></h2>
+    ${logged.length ? `<div class="col mt8" style="gap:0">${mRows}</div>` : `<p class="small muted2 mt4">${L('لو حابب تتابع أكتر من الوزن: الوسط أسهل مقاس وأكتر واحد بيوضح التغيير. كفاية شريط قياس، ومن غير صور.', 'If you want more than the scale: the waist is the easiest measurement and shows change best. A tape measure is enough, no photos.')}</p>`}
+    ${logged.length < MEASURES.length ? `<button class="btn btn-outline btn-sm mt12" data-a="addMeasure">${icon('plus', 16, 2.6)}${L('ضيف مقاس', 'Add a measurement')}</button>` : ''}`;
+}
+
+// One number in a sheet: the weight (in the user's unit) or a measurement (cm).
+function valueSheet({ title, top = '', value, unitTxt, min, max, placeholder, onSave }) {
+  let v = value == null ? '' : String(value), err = '';
+  open({
+    render: () => `<div class="h3">${title}</div>${top}
+      <div class="row mt16"><input type="number" inputmode="decimal" step="any" min="${min}" max="${max}" class="ltr${err ? ' invalid' : ''}" style="text-align:center;font-size:22px;font-weight:800" placeholder="${placeholder}" value="${esc(v)}" data-in="v" data-enter="ok" data-keep="bodysheet" autofocus aria-label="${esc(title)}"${err ? ' aria-invalid="true" aria-describedby="err-body"' : ''}><span class="muted bold" style="min-width:36px">${unitTxt}</span></div>
+      ${err ? `<p class="field-err" id="err-body" role="alert">${esc(err)}</p>` : ''}
+      <p class="xs muted3 mt8">${L('بيتسجّل بتاريخ النهارده.', 'Saved with today\'s date.')}</p>
+      <button class="btn btn-primary mt12" data-a="ok" data-sfx="none">${L('احفظ', 'Save')}</button>`,
+    actions: {
+      v: (el) => { v = el.value; },
+      ok: () => {
+        const x = parseFloat(v);
+        if (!Number.isFinite(x)) { err = L('اكتب رقم الأول.', 'Type a number first.'); M.playUi('error'); rerenderOverlays(); return; }
+        if (!(x >= min && x <= max)) { err = L(`الرقم لازم يكون بين ${n(min)} و ${n(max)}.`, `The number must be between ${min} and ${max}.`); M.playUi('error'); rerenderOverlays(); return; }
+        M.playUi('save'); onSave(x); close(); render();
+      }
+    }
+  });
+}
+function weightSheet() {
+  const s = M.settings(), unit = s.unit;
+  const last = weightPoints(s).slice(-1)[0];
+  valueSheet({ title: L('وزنك النهارده', 'Your weight today'), top: `<p class="small muted mt4">${L('اتوزن الصبح قبل الأكل لو تقدر، عشان الأرقام تبقى قريبة من بعض كل أسبوع.', 'Weigh in the morning before eating if you can, so the numbers are comparable every week.')}</p>`,
+    value: null, unitTxt: unitWord(unit), min: unit === 'lb' ? 45 : 20, max: unit === 'lb' ? 880 : 400, placeholder: last ? fmtNum(toDisp(last.v, unit)) : (unit === 'lb' ? '170' : '75'),
+    onSave: (x) => M.logBody({ w: Math.round(fromDisp(x, unit) * 10) / 10 }) });
+}
+function measureSheet(k) {
+  const mp = measurePoints(M.settings(), k);
+  const last = mp.length ? mp[mp.length - 1] : null;
+  valueSheet({ title: mName(k), top: `<div class="row gap12 mt12" style="align-items:center">${measureDrawing(k, 70)}<p class="small muted2">${mHow(k)}</p></div>
+      ${last ? `<p class="xs muted mt8">${L('آخر مرة', 'Last time')}: ${n(fmtNum(last.v))} ${cmWord()} · ${plainDate(last.t)}</p>` : ''}`,
+    value: null, unitTxt: cmWord(), min: 20, max: 250, placeholder: last ? fmtNum(last.v) : (k === 'arm' ? '35' : k === 'thigh' ? '55' : '85'),
+    onSave: (x) => M.logBody({ [k]: Math.round(x * 10) / 10 }) });
+}
+function measurePicker() {
+  const s = M.settings();
+  const left = MEASURES.filter((k) => !measurePoints(s, k).length);
+  open({
+    render: () => `<div class="h3">${L('ضيف مقاس', 'Add a measurement')}</div><p class="small muted mt4">${L('اختار اللي تقدر تقيسه بسهولة. مش لازم كلهم.', 'Pick the ones you can measure easily. You don\'t need all of them.')}</p>
+      <div class="col mt12" style="gap:8px">${left.map((k, i) => `<button class="option" data-a="pick" data-k="${k}">${measureDrawing(k, 30)}<span class="col grow" style="gap:2px;text-align:start"><span class="bold">${mName(k)}${i === 0 && k === 'waist' ? ` <span class="pill accent sm">${L('الأسهل', 'Easiest')}</span>` : ''}</span><span class="xs muted">${mHow(k).split('،')[0].split(',')[0]}</span></span></button>`).join('')}</div>`,
+    actions: { pick: (el) => { close(); measureSheet(el.dataset.k); } }
+  });
+}
+
 export const progress = {
   enter() { if (!st.ex || !M.historyFor(st.ex).length) st.ex = defaultEx(); },
   render() {
     const unit = M.settings().unit, b = M.bw();
     const head = `<div class="row between"><h1 class="h1">${L('التقدم', 'Progress')}</h1>
-      <div class="seg" style="width:auto" role="group" aria-label="${L('عرض حسب', 'View by')}"><button style="padding:0 14px;height:36px" class="${st.tab === 'ex' ? 'on' : ''}" data-a="tab" data-v="ex">${L('تمرين', 'Exercise')}</button><button style="padding:0 14px;height:36px" class="${st.tab === 'mu' ? 'on' : ''}" data-a="tab" data-v="mu">${L('عضلات', 'Muscles')}</button></div></div>`;
+      <div class="seg" style="width:auto" role="group" aria-label="${L('عرض حسب', 'View by')}"><button style="padding:0 12px;height:36px" class="${st.tab === 'ex' ? 'on' : ''}" data-a="tab" data-v="ex">${L('تمرين', 'Exercise')}</button><button style="padding:0 12px;height:36px" class="${st.tab === 'mu' ? 'on' : ''}" data-a="tab" data-v="mu">${L('عضلات', 'Muscles')}</button><button style="padding:0 12px;height:36px" class="${st.tab === 'body' ? 'on' : ''}" data-a="tab" data-v="body">${L('جسمي', 'Body')}</button></div></div>`;
+    if (st.tab === 'body') return `<div class="screen with-nav">${head}${bodyView()}</div>${nav('/progress')}`;
     if (st.tab === 'mu') {
       const now = Date.now();
       const cur = Object.values(weeklySets(M.finished(), M.exMap(), now)).reduce((a, x) => a + x, 0);
@@ -151,6 +261,13 @@ export const progress = {
   },
   actions: {
     tab: (el) => { st.tab = el.dataset.v; render(); },
+    logWeight: () => weightSheet(),
+    addMeasure: () => measurePicker(),
+    measure: (el) => measureSheet(el.dataset.k),
+    bodyDel: async (el) => {
+      const ok = await confirm({ title: L('تمسح التسجيل ده؟', 'Delete this entry?'), body: plainDate(Date.parse(el.dataset.d + 'T12:00:00')), ok: L('امسحه', 'Delete'), danger: true });
+      if (ok) { M.deleteBodyDay(el.dataset.d); render(); }
+    },
     range: (el) => { st.range = Number(el.dataset.v); render(); },
     pickEx: () => openPicker({ title: L('اختار تمرين', 'Pick an exercise'), onlyWithHistory: true, onDone: ([id]) => { if (id) { st.ex = id; render(); } } })
   }

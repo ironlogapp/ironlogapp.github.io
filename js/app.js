@@ -5,7 +5,8 @@ import * as sync from './sync.js';
 import * as M from './model.js';
 import * as push from './push.js';
 import * as update from './update.js';
-import { route, setGuard, resolve, render, startEvents, go, confirm, closeAll, globalAction, rerenderOverlays } from './kit.js';
+import { route, setGuard, resolve, render, startEvents, go, confirm, closeAll, globalAction, rerenderOverlays, setTapHook } from './kit.js';
+import { sfx, haptic } from './fx.js';
 import { setLang, L } from './i18n.js';
 import { toast, n } from './ui.js';
 import { login, code, blocked } from './screens/auth.js';
@@ -115,6 +116,8 @@ export async function logout(force = false) {
 // ---------- boot ----------
 async function boot() {
   await db.init();
+  // Tap sounds (Settings › Tap sounds): a soft tick on every button, its own sound on the big actions.
+  setTapHook((kind) => { if (M.settings().uiSound === false) return; sfx(kind); haptic(kind === 'tap' || kind === 'toggle' ? 6 : 12); });
   startEvents();
   // A fresh open starts on the home screen (an open workout shows there to pick up again).
   const nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];

@@ -8,7 +8,7 @@ import * as M from '../model.js';
 import * as db from '../db.js';
 import * as push from '../push.js';
 import { openPicker } from './picker.js';
-import { unlockAudio, playFeedbackTone, confetti } from '../fx.js';
+import { unlockAudio, playFeedbackTone, confetti, sfx } from '../fx.js';
 import { COACH, pick, EFFORT_KEY } from '../coach.js';
 import { dayFocus, warmupCard } from '../conditioning.js';
 import { CONFIG as PLAN } from '../plan-config.js';
@@ -65,7 +65,7 @@ function canWarm(it, ex) {
 }
 function startRest(sec) { db.setMeta('rest', { endAt: Date.now() + sec * 1000, total: sec, alerted: false }); }
 function stopRest() { db.setMeta('rest', null); }
-let ticker = null;
+let ticker = null, lastTick = null;
 function tick() {
   const el = document.getElementById('elapsed');
   const w = M.openWorkout();
@@ -75,6 +75,10 @@ function tick() {
   document.body.classList.toggle('resting', !!(r && box));
   if (!r) { if (box) box.classList.add('hidden'); return; }
   const left = (r.endAt - Date.now()) / 1000;
+  // A soft tick at 3, 2 and 1 seconds left, then the end beeps.
+  const sec = Math.ceil(left);
+  if (left > 0 && sec <= 3 && sec !== lastTick && document.visibilityState === 'visible' && M.settings().sound) sfx('tick');
+  lastTick = left > 0 && sec <= 3 ? sec : null;
   if (box) {
     box.classList.remove('hidden');
     box.classList.toggle('over', left <= 0);
@@ -312,10 +316,10 @@ function afterLiveSave(w, info) {
     }
     const s = M.settings();
     flash = { i: info.i, j: info.j, pr: !!log.pr };
+    if (log.pr && s.sound) sfx('pr'); else M.playUi('set');
     if (log.pr) {
       toast(pick(COACH.active_workout.pr_celebration_badge));
       confetti();
-      if (s.sound) playFeedbackTone('pr');
     } else if (log.type === 'normal' && unlockClose(it)) {
       toast(pick(COACH.active_workout.unlock_weight_one_set_left));
     } else if (log.type !== 'warmup' && EFFORT_KEY[log.effort]) {
@@ -559,6 +563,7 @@ export const workoutScreen = {
       w.finishedAt = new Date().toISOString();
       delete w.cur;
       M.saveWorkout(w); stopRest(); keepAwake(false);
+      M.playUi('finish');
       // New records: a notification that stays on the phone (only when the user turned it on).
       const prItems = w.items.filter((it) => it.logs.some((s) => s.pr && isWorking(s)));
       const prCount = w.items.reduce((a, it) => a + it.logs.filter((s) => s.pr && isWorking(s)).length, 0);

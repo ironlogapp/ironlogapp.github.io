@@ -1,16 +1,18 @@
 // Home: today's workout (or resume), week strip, streak, quick stats, recent workouts.
-import { icon, esc, toast, en, n, toDisp, unitWord, WEEK_SHORT, WEEKDAYS, MONTHS, cExercises, cWeeks, fmtW } from '../ui.js';
+import { icon, esc, toast, en, n, toDisp, fromDisp, unitWord, WEEK_SHORT, WEEKDAYS, MONTHS, cExercises, cWeeks, cDays, fmtW } from '../ui.js';
 import { go, render, nav, open, close, confirm } from '../kit.js';
 import { L } from '../i18n.js';
 import * as M from '../model.js';
 import * as push from '../push.js';
 import { nudgeKind } from '../push-core.js';
 import { COACH, pick } from '../coach.js';
-import { nextDayIndex, streakWeeks, weekStart, addDays, dayKey, fmtInt, isWorking } from '../core.js';
+import { nextDayIndex, streakWeeks, streakState, weekStart, addDays, dayKey, fmtInt, fmtNum, isWorking } from '../core.js';
+import { showWeighCard, latestWeight } from '../body.js';
 import { suggestPlan, PLAN_VERSION } from '../plan.js';
 
 let chosenDay = null; // index override for today's card
 let nudgeBusy = false;
+const weigh = { v: '', err: '' }; // the weekly weigh-in card's input
 
 const isFem = () => M.settings().profile?.gender === 'female';
 
@@ -55,6 +57,38 @@ export function nudgeCard(kind, fem = false, busy = false) {
   </section>`;
 }
 
+// One line under the week strip about the Streak (weeks in a row with at least one workout).
+export function streakLine(st) {
+  let t = '';
+  if (st.cur > 0 && !st.thisWeek) {
+    t = st.daysLeft >= 7 ? L('أسبوع جديد بدأ.. تمرينة واحدة وتكمّل الـ Streak', 'A new week started.. one workout keeps your Streak going')
+      : st.daysLeft <= 1 ? L('النهارده آخر يوم في الأسبوع.. تمرينة واحدة وتكمّل الـ Streak', 'Today is the last day of the week.. one workout keeps your Streak going')
+      : L(`فاضل ${cDays(st.daysLeft)} في الأسبوع.. تمرينة واحدة وتكمّل الـ Streak`, `${cDays(st.daysLeft)} left this week.. one workout keeps your Streak going`);
+  } else if (st.cur > 0) {
+    t = L('الأسبوع ده اتحسب في الـ Streak ✓', 'This week counts for your Streak ✓');
+    if (st.best > st.cur) t += ` · ${L(`أطول Streak ليك: ${cWeeks(st.best)}`, `Best Streak: ${cWeeks(st.best)}`)}`;
+    else if (st.cur >= 2) t += ` · ${L('ده أطول Streak ليك', 'Your best Streak yet')}`;
+  } else if (st.best > 0) {
+    t = L(`أطول Streak ليك: ${cWeeks(st.best)}.. تمرينة واحدة الأسبوع ده وتبدأ واحد جديد`, `Best Streak: ${cWeeks(st.best)}.. one workout this week starts a new one`);
+  }
+  return t ? `<div class="streak-line mt8 ${st.cur > 0 && !st.thisWeek ? 'warn' : ''}">${icon('flame', 15)}<span>${t}</span></div>` : '';
+}
+
+// "Did you weigh in this week?": once a week on Home, gone for the week once saved or closed.
+export function weighCard(s) {
+  const unit = s.unit, last = latestWeight(M.bodyLog()) || s.bodyWeight || s.profile?.weight;
+  const ph = last ? fmtNum(toDisp(last, unit)) : (unit === 'lb' ? '170' : '75');
+  return `<section class="card weigh mt16"><button class="nudge-x" data-a="weighHide" aria-label="${L('إخفاء', 'Hide')}">${icon('close', 16)}</button>
+    <div class="row" style="gap:12px;padding-inline-end:36px"><span class="nudge-ic">${icon('scale', 22)}</span>
+      <div class="col" style="gap:2px"><div class="bold" style="font-size:17px">${L('اتوزنت الأسبوع ده؟', 'Weighed in this week?')}</div>
+      <div class="small muted">${L('سجّل وزنك وشوف تغيّرك في صفحة التقدم', 'Log your weight and see how it changes on Progress')}</div></div></div>
+    <div class="row gap8 mt12"><input type="number" inputmode="decimal" step="any" min="20" max="400" class="ltr grow${weigh.err ? ' invalid' : ''}" style="text-align:center;font-size:20px;font-weight:800;height:48px" placeholder="${ph}" value="${esc(weigh.v)}" data-in="weighV" data-enter="weighSave" data-keep="weigh" aria-label="${L('وزنك', 'Your weight')}"${weigh.err ? ' aria-invalid="true" aria-describedby="err-weigh"' : ''}>
+      <span class="muted bold" style="min-width:30px">${unitWord(unit)}</span>
+      <button class="btn btn-primary btn-sm" style="width:auto;padding:0 18px;height:48px" data-a="weighSave" data-sfx="none">${L('احفظ', 'Save')}</button></div>
+    ${weigh.err ? `<p class="field-err" id="err-weigh" role="alert">${esc(weigh.err)}</p>` : ''}
+  </section>`;
+}
+
 // Captain Ahmed's line for the top of Home, from the real training record.
 // The "we lowered the weight" line only shows after 14+ days, because that's when the app lowers it.
 export function coachLine(fin, streak, now = Date.now()) {
@@ -93,7 +127,9 @@ export const home = {
     const fin = M.finished();
     const prog = M.activeProgram();
     const open_ = M.openWorkout();
-    const streak = streakWeeks(fin.map((w) => Date.parse(w.startedAt)), now);
+    const times = fin.map((w) => Date.parse(w.startedAt));
+    const streak = streakWeeks(times, now);
+    const sState = streakState(times, now);
     const d = new Date();
     const pname = (s.profile?.name || '').trim().split(/\s+/)[0];
     const hello = pname ? L(`أهلاً يا ${esc(pname)}`, `Hi ${esc(pname)}`) : L('أهلاً يا بطل', 'Hi champ');
@@ -125,13 +161,13 @@ export const home = {
         <div class="row between mt8" style="align-items:baseline"><h2 class="h2">${en(day.name)}</h2>
           <span class="small muted">${day.items.length ? `${cExercises(day.items.length)} · ${L(`حوالي ${n(estMinutes(day))} دقيقة`, `about ${estMinutes(day)} min`)}` : L('لسه مفيش تمارين', 'No exercises yet')}</span></div>
         <div class="mt8">${rows}${more > 0 ? `<span class="small muted3">+ ${cExercises(more)} ${L('كمان', 'more')}</span>` : ''}</div>
-        <button class="btn btn-primary mt16" data-a="start" data-i="${idx}">${icon('play', 18)}${L('ابدأ التمرين', 'Start the workout')}</button>
+        <button class="btn btn-primary mt16" data-a="start" data-sfx="start" data-i="${idx}">${icon('play', 18)}${L('ابدأ التمرين', 'Start the workout')}</button>
       </section>`;
     } else {
       today = `<section class="card mt16"><div class="small bold muted">${L('تمرين النهارده', 'Today\'s workout')}</div>
         <p class="muted2 mt8">${L('مفيش برنامج شغال دلوقتي. اختار برنامج أو ابدأ تمرين فاضي وضيف تمارينك.', 'No active program right now. Pick a program, or start an empty workout and add your exercises.')}</p>
         <div class="grid2 mt16"><a class="btn btn-outline btn-sm" style="width:100%" href="#/programs">${L('اختار برنامج', 'Pick a program')}</a>
-        <button class="btn btn-primary btn-sm" style="width:100%" data-a="startFree">${L('تمرين فاضي', 'Empty workout')}</button></div></section>`;
+        <button class="btn btn-primary btn-sm" style="width:100%" data-a="startFree" data-sfx="start">${L('تمرين فاضي', 'Empty workout')}</button></div></section>`;
     }
 
     // stats
@@ -160,8 +196,10 @@ export const home = {
       <p class="coach-line mt12">${coachLine(fin, streak, now)}</p>
       ${nudgeCard(nudgeKind(push.state(), push.nudgeHidden()), isFem(), nudgeBusy)}
       <div class="week mt12" role="list" aria-label="${L('الأسبوع ده', 'This week')}">${week}</div>
+      ${streakLine(sState)}
       ${!open_ && planIsOld(prog, s) ? planNotice() : ''}
       ${today}
+      ${!open_ && showWeighCard(s, now) ? weighCard(s) : ''}
       <a class="help-link" href="#/help">${icon('info', 16)}${L('مش في المود أو عندك مشكلة النهارده؟', 'Not in the mood or stuck on something today?')}</a>
       <div class="grid2 mt12">
         <div class="stat"><span class="l">${L('حجم الأسبوع', 'Weekly volume')}</span><span class="n">${n(fmtInt(toDisp(vThis, unit)))} <span class="small muted">${unitWord(unit)}</span></span>
@@ -185,6 +223,19 @@ export const home = {
     },
     planLater: () => { M.saveSettings({ planNoticeHidden: PLAN_VERSION }); toast(L('تقدر تحدّثه في أي وقت من الإعدادات، تحت «برامجي».', 'You can update it any time in Settings, under My programs.')); render(); },
     nudgeHide: () => { push.hideNudge(); render(); },
+    weighV: (el) => { weigh.v = el.value; if (weigh.err) { weigh.err = ''; el.classList.remove('invalid'); document.getElementById('err-weigh')?.remove(); } },
+    weighSave: () => {
+      const s = M.settings(), x = parseFloat(weigh.v);
+      const lo = s.unit === 'lb' ? 45 : 20, hi = s.unit === 'lb' ? 880 : 400;
+      if (!Number.isFinite(x)) { weigh.err = L('اكتب وزنك الأول.', 'Type your weight first.'); M.playUi('error'); render(); return; }
+      if (!(x >= lo && x <= hi)) { weigh.err = L(`الوزن لازم يكون بين ${n(lo)} و ${n(hi)}.`, `The weight must be between ${lo} and ${hi}.`); M.playUi('error'); render(); return; }
+      M.logBody({ w: Math.round(fromDisp(x, s.unit) * 10) / 10 });
+      M.playUi('save');
+      weigh.v = ''; weigh.err = '';
+      toast(L('اتسجّل. هتلاقي الرسم في التقدم › جسمي', 'Saved. You\'ll find the chart in Progress › Body'));
+      render();
+    },
+    weighHide: () => { M.hideWeighCard(); weigh.v = ''; weigh.err = ''; render(); },
     nudgeOn: async () => {
       // Straight from the tap: iPhone only asks for permission inside a tap.
       if (nudgeBusy) return;

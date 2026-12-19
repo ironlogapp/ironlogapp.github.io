@@ -1,5 +1,6 @@
 // Cleans one stored record before it enters the app from outside this phone (a backup file or the server).
 // A record that can't be made safe is dropped (returns null), so one bad row never breaks a screen.
+import { cleanLog } from './body.js';
 const MUSCLES = ['chest', 'back', 'shoulders', 'legs', 'arms', 'core'];
 const EQUIP = ['barbell', 'dumbbell', 'machine', 'cable', 'bodyweight'];
 const MODES = ['total', 'per_hand', 'added_bw', 'assisted_bw', 'time'];
@@ -85,11 +86,13 @@ function settings(d) {
     if (Array.isArray(d.plates)) { const pl = d.plates.slice(0, 30).filter((x) => num(x, 0.1, 100, null) != null); if (pl.length) out.plates = pl; }
     if (isObj(d.inc)) { const inc = {}; for (const [k, v] of Object.entries(d.inc).slice(0, 20)) if (num(v, 0.01, 50, null) != null) inc[k] = v; out.inc = inc; }
   }
-  for (const k of ['keepAwake', 'sound', 'vibrate', 'programChosen', 'proTools']) if (typeof d[k] === 'boolean') out[k] = d[k];
+  for (const k of ['keepAwake', 'sound', 'vibrate', 'uiSound', 'programChosen', 'proTools']) if (typeof d[k] === 'boolean') out[k] = d[k];
   if (d.videoGender === 'male' || d.videoGender === 'female') out.videoGender = d.videoGender;
   out.activeProgramId = typeof d.activeProgramId === 'string' ? d.activeProgramId : null;
   if (Number.isInteger(d.planNoticeHidden) && d.planNoticeHidden > 0 && d.planNoticeHidden < 100) out.planNoticeHidden = d.planNoticeHidden;
   out.shareName = str(d.shareName, 50); out.shareHandle = str(d.shareHandle, 40);
+  const log = cleanLog(d.bodyLog); if (log.length) out.bodyLog = log;
+  if (typeof d.bodyCardHidden === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.bodyCardHidden)) out.bodyCardHidden = d.bodyCardHidden;
   const pr = profile(d.profile); if (pr) out.profile = pr;
   return out;
 }

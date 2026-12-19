@@ -172,6 +172,7 @@ export const onboard = {
       const e = check(os.step);
       os.err = e;
       if (Object.keys(e).length) {
+        M.playUi('error');
         render();
         const f = Object.keys(e)[0];
         requestAnimationFrame(() => { const el = document.querySelector(`[data-f="${f}"]`) || document.getElementById(`q-${f}`); if (el) { el.scrollIntoView({ block: 'center' }); if (el.tagName === 'INPUT') el.focus(); } });

@@ -63,6 +63,7 @@ export const settings = {
       ['plates', L('الطارات اللي في الجيم', 'Plates at your gym'), plates.length ? `${n(fmtNum(plates[0]))} ${L('لحد', 'to')} ${n(fmtNum(plates[plates.length - 1]))}` : '—']
     ];
     const toggles = [
+      ['uiSound', L('أصوات الضغط', 'Tap sounds'), L('صوت خفيف لكل ضغطة وتسجيل Set، واهتزاز خفيف على الموبايلات اللي بتسمح', 'A soft sound for every tap and logged set, and a light vibration on phones that allow it')],
       ['keepAwake', L('خلّي الشاشة منوّرة', 'Keep the screen on'), L('طول ما التمرين شغال', 'While a workout is running')],
       ['sound', L('صوت لما الراحة تخلص أو تكسر رقم', 'Sound when rest ends or you hit a PR'), L('والبرنامج مفتوح', 'While the app is open')],
       ['vibrate', L('اهتزاز لما الراحة تخلص', 'Vibrate when rest ends'), L('على الأندرويد بس', 'Android only')]
@@ -119,8 +120,8 @@ export const settings = {
         <a class="row between" style="width:100%;height:48px;border-top:1px solid var(--surface2);color:var(--text)" href="#/leaderboard"><span>${L('لوحة الصدارة', 'Leaderboard')} <span class="xs muted">${L('(اختياري)', '(optional)')}</span></span>${icon('chevR', 16)}</a>
       </div>
 
-      <div class="sec">${L('أثناء التمرين', 'During the workout')}</div>
-      <div class="card" style="padding:4px 14px">${toggles.map(([k, l, sub], i) => `<button class="row between" style="width:100%;min-height:58px;text-align:start;${i ? 'border-top:1px solid var(--surface2)' : ''}" data-a="toggle" data-k="${k}" role="switch" aria-checked="${!!s[k]}">
+      <div class="sec">${L('الأصوات والتمرين', 'Sounds & workout')}</div>
+      <div class="card" style="padding:4px 14px">${toggles.map(([k, l, sub], i) => `<button class="row between" style="width:100%;min-height:58px;text-align:start;${i ? 'border-top:1px solid var(--surface2)' : ''}" data-a="toggle" data-sfx="toggle" data-k="${k}" role="switch" aria-checked="${!!s[k]}">
         <span class="col" style="gap:2px"><span>${l}</span><span class="xs muted">${sub}</span></span><span class="toggle ${s[k] ? 'on' : ''}"></span></button>`).join('')}</div>
 
       ${pushCard(isAdmin)}
@@ -171,7 +172,7 @@ export const settings = {
         finishImport(p);
       } catch { bad(L('الكود ده بايظ أو ناقص', 'This code is broken or incomplete')); }
     },
-    toggle: (el) => { const k = el.dataset.k; M.saveSettings({ [k]: !M.settings()[k] }); render(); },
+    toggle: (el) => { const k = el.dataset.k; const on = !M.settings()[k]; M.saveSettings({ [k]: on }); if (k === 'uiSound' && on) M.playUi('toggle'); render(); },
     pro: () => { const on = !M.proOn(); M.saveSettings({ proTools: on }); render(); toast(on ? L('أدوات المحترفين اشتغلت.. هتلاقيها جوه التمرين', 'Pro tools on.. you\'ll find them in the workout') : L('أدوات المحترفين اتقفلت', 'Pro tools off')); },
     plateCalc: () => openPlateCalc(),
     pushOn: async () => {
@@ -312,14 +313,14 @@ function numberSheet({ title, sub = '', value, unit, min, max, placeholder, onSa
     render: () => `<div class="h3">${title}</div>${sub ? `<p class="small muted mt4">${sub}</p>` : ''}
       <div class="row mt16"><input type="number" inputmode="decimal" step="any" min="${min}" max="${max}" class="ltr${err ? ' invalid' : ''}" style="text-align:center;font-size:22px;font-weight:800" placeholder="${placeholder}" value="${esc(v)}" data-in="v" data-enter="ok" data-keep="numsheet" autofocus aria-label="${esc(title)}"${err ? ' aria-invalid="true" aria-describedby="err-num"' : ''}><span class="muted bold" style="min-width:36px">${unit}</span></div>
       ${err ? `<p class="field-err" id="err-num" role="alert">${esc(err)}</p>` : ''}
-      <button class="btn btn-primary mt16" data-a="ok">${L('احفظ', 'Save')}</button>${clearable && value != null ? `<button class="btn btn-ghost mt4" data-a="clear">${L('امسحه', 'Clear it')}</button>` : ''}`,
+      <button class="btn btn-primary mt16" data-a="ok" data-sfx="none">${L('احفظ', 'Save')}</button>${clearable && value != null ? `<button class="btn btn-ghost mt4" data-a="clear">${L('امسحه', 'Clear it')}</button>` : ''}`,
     actions: {
       v: (el) => { v = el.value; },
       ok: () => {
         const x = parseFloat(v);
-        if (String(v).trim() === '' || !Number.isFinite(x)) { err = L('اكتب رقم الأول.', 'Type a number first.'); rerenderOverlays(); return; }
-        if (!(x >= min && x <= max)) { err = L(`الرقم لازم يكون بين ${n(min)} و ${n(max)}.`, `The number must be between ${min} and ${max}.`); rerenderOverlays(); return; }
-        onSave(x); close(); render();
+        if (String(v).trim() === '' || !Number.isFinite(x)) { err = L('اكتب رقم الأول.', 'Type a number first.'); M.playUi('error'); rerenderOverlays(); return; }
+        if (!(x >= min && x <= max)) { err = L(`الرقم لازم يكون بين ${n(min)} و ${n(max)}.`, `The number must be between ${min} and ${max}.`); M.playUi('error'); rerenderOverlays(); return; }
+        M.playUi('save'); onSave(x); close(); render();
       },
       clear: () => { onSave(null); close(); render(); }
     }
@@ -328,7 +329,10 @@ function numberSheet({ title, sub = '', value, unit, min, max, placeholder, onSa
 function bwSheet() {
   const s = M.settings();
   numberSheet({ title: L('وزن جسمك', 'Body weight'), sub: L('بيحسب صح تمارين زي العقلة والمتوازي.', 'Used to count exercises like pull-ups and dips correctly.'), value: s.bodyWeight ? toDisp(s.bodyWeight, s.unit) : null, unit: unitWord(s.unit), min: 20, max: 400, placeholder: s.unit === 'lb' ? '170' : '75', clearable: true,
-    onSave: (x) => { M.saveSettings({ bodyWeight: x == null ? null : fromDisp(x, s.unit) }); M.recomputePRs(); } });
+    onSave: (x) => {
+      if (x == null) { M.saveSettings({ bodyWeight: null }); M.recomputePRs(); return; }
+      M.logBody({ w: Math.round(fromDisp(x, s.unit) * 10) / 10 });   // also a point on the Progress › Body chart
+    } });
 }
 function barSheet() {
   const s = M.settings();

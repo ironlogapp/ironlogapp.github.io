@@ -424,3 +424,10 @@ body.ptr-snap #app > .screen > :not(.bottom-bar) { transition: transform .25s ea
 .ptr.busy .ptr-ring { display: block; }
 .ptr-txt { display: none; font-size: 13px; font-weight: 700; color: var(--muted2); background: var(--surface2); border: 1px solid var(--border); border-radius: 99px; padding: 4px 12px; white-space: nowrap; }
 .ptr.busy .ptr-txt { display: block; }
+
+/* Streak line under the week strip, and the weekly weigh-in card */
+.streak-line { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--muted2); }
+.streak-line svg { color: var(--accent); flex-shrink: 0; }
+.streak-line.warn { color: var(--tint-text); }
+.weigh { position: relative; }
+.weigh input { min-width: 0; }

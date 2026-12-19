@@ -1,18 +1,20 @@
 // Iron Log — domain layer on top of local storage: settings, exercises, programs, workouts.
 import * as db from './db.js';
 import {
-  suggest, incFor, detectPR, isWorking, warmupPlan, UNIT_DEFAULTS, workoutVolume, round2, KG_PER_LB, setE1rm, effLoad, weekStart, addDays
+  suggest, incFor, detectPR, isWorking, warmupPlan, UNIT_DEFAULTS, workoutVolume, round2, KG_PER_LB, setE1rm, effLoad, weekStart, addDays, dayKey
 } from './core.js';
 import { SEED_EXERCISES, STARTER_PROGRAMS, starterDayName } from './seed.js';
 import { isEn, L, lang, setFemSource } from './i18n.js';
 import { uid } from './ui.js';
 import { cleanRecord } from './clean.js';
+import { upsert, latestWeight, bodyLog as bodyLogOf, weekKey } from './body.js';
+import { sfx } from './fx.js';
 
 // ---------- settings (synced) ----------
 export const DEFAULT_SETTINGS = {
   id: 'main', unit: 'kg', bodyWeight: null, rest: 90,
   barWeight: UNIT_DEFAULTS.kg.barWeight, plates: UNIT_DEFAULTS.kg.plates.slice(), inc: { ...UNIT_DEFAULTS.kg.inc },
-  keepAwake: true, sound: true, vibrate: true,
+  keepAwake: true, sound: true, vibrate: true, uiSound: true,
   activeProgramId: null, programChosen: false, shareName: '', shareHandle: '', profile: null
 };
 // The app talks to a woman in the feminine once she picks أنثى.
@@ -26,6 +28,8 @@ export function saveSettings(patch) {
   }
   return db.put('settings', s);
 }
+// A tap-sound for an action (set logged, saved, error…), when Tap sounds is on in Settings.
+export function playUi(kind) { if (settings().uiSound !== false) sfx(kind); }
 // Pro tools show for the Pro level, or when switched on in Settings (and can be switched off there).
 export function proOn() { const s = settings(); return s.proTools === true || (s.proTools !== false && s.profile?.level === 'pro'); }
 export const unitWordOf = (s) => (s.unit === 'lb' ? 'رطل' : 'كجم');
@@ -81,6 +85,24 @@ export const workout = (id) => db.get('workout', id);
 export const saveWorkout = (w) => db.put('workout', w);
 export const deleteWorkout = (id) => db.del('workout', id);
 export const bw = () => settings().bodyWeight || null;
+
+// ---------- body weight & measurements (inside settings, see body.js) ----------
+export const bodyLog = () => bodyLogOf(settings());
+// Save one day's entry. patch: { w: kg } and/or measurements in cm. The newest weight also becomes
+// the body weight used for pull-ups and dips, as when it is changed in Settings.
+export function logBody(patch, day = dayKey(Date.now())) {
+  const log = upsert(settings().bodyLog, day, patch);
+  const w = latestWeight(log);
+  const changed = 'w' in patch && w != null && w !== settings().bodyWeight;
+  saveSettings({ bodyLog: log, ...(changed ? { bodyWeight: w } : {}) });
+  if (changed) recomputePRs();
+  return log;
+}
+export function deleteBodyDay(day) {
+  const log = bodyLog().filter((e) => e.d !== day);
+  saveSettings({ bodyLog: log });
+}
+export const hideWeighCard = (now = Date.now()) => saveSettings({ bodyCardHidden: weekKey(now) });
 export const volumeOf = (w) => workoutVolume(w, exMap(), bw());
 export const durationMin = (w) => Math.max(1, Math.round(((w.finishedAt ? Date.parse(w.finishedAt) : Date.now()) - Date.parse(w.startedAt)) / 60000));
 

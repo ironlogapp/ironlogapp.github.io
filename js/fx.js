@@ -48,6 +48,62 @@ export function playFeedbackTone(type = 'rest_done') {
   } catch { /* the browser blocked sound before a tap */ }
 }
 
+// ---------- UI sounds ----------
+// Short synthesized sounds for taps and actions (no files, no music, works offline).
+// Each is a list of notes: [start s, frequency Hz, length s, loudness, wave, slide-to Hz].
+const SFX = {
+  tap: [[0, 1300, 0.03, 0.035, 'triangle']],
+  toggle: [[0, 1500, 0.035, 0.045, 'triangle']],
+  set: [[0, 620, 0.07, 0.12, 'sine'], [0.07, 930, 0.09, 0.12, 'sine']],
+  start: [[0, 440, 0.09, 0.11, 'sine'], [0.09, 660, 0.14, 0.12, 'sine']],
+  finish: [[0, 523.25, 0.1, 0.11, 'sine'], [0.09, 659.25, 0.1, 0.11, 'sine'], [0.18, 783.99, 0.1, 0.11, 'sine'], [0.27, 1046.5, 0.26, 0.12, 'sine']],
+  pr: [[0, 523.25, 0.12, 0.16, 'sine'], [0.08, 659.25, 0.12, 0.16, 'sine'], [0.16, 783.99, 0.12, 0.16, 'sine'], [0.24, 1046.5, 0.32, 0.18, 'sine']],
+  tick: [[0, 1000, 0.05, 0.16, 'sine']],
+  error: [[0, 230, 0.09, 0.09, 'triangle'], [0.1, 180, 0.13, 0.09, 'triangle']],
+  delete: [[0, 560, 0.16, 0.08, 'sine', 300]],
+  save: [[0, 880, 0.06, 0.09, 'sine'], [0.06, 1320, 0.1, 0.08, 'sine']]
+};
+export const SFX_KINDS = Object.keys(SFX);
+export function sfx(kind) {
+  const notes = SFX[kind];
+  if (!notes) return;
+  try {
+    if (!ctx) unlockAudio();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') ctx.resume();
+    const now = ctx.currentTime + 0.005;
+    for (const [d, f, len, vol, wave = 'sine', to] of notes) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = wave; o.frequency.setValueAtTime(f, now + d);
+      if (to) o.frequency.exponentialRampToValueAtTime(to, now + d + len);
+      g.gain.setValueAtTime(0.0001, now + d);
+      g.gain.exponentialRampToValueAtTime(vol, now + d + Math.min(0.012, len / 3));
+      g.gain.exponentialRampToValueAtTime(0.0001, now + d + len);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(now + d); o.stop(now + d + len + 0.02);
+    }
+  } catch { /* the browser blocked sound */ }
+}
+
+// A tiny vibration with a tap. Android: the vibration API. iPhone (iOS 18 and newer): web apps have no
+// vibration API, but tapping a native switch gives a small tick, so a hidden one is tapped. Older phones: nothing.
+let hapticEl = null;
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export function haptic(ms = 8) {
+  try {
+    if (navigator.vibrate) { navigator.vibrate(ms); return; }
+    if (!isIOS() || typeof document === 'undefined') return;
+    if (!hapticEl) {
+      hapticEl = document.createElement('label');
+      hapticEl.setAttribute('aria-hidden', 'true');
+      hapticEl.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none';
+      const inp = document.createElement('input'); inp.type = 'checkbox'; inp.setAttribute('switch', ''); inp.tabIndex = -1;
+      hapticEl.appendChild(inp); document.body.appendChild(hapticEl);
+    }
+    hapticEl.click();
+  } catch { /* no haptics */ }
+}
+
 // ---------- confetti ----------
 // 45 pieces from the middle of the screen, spread 60°, about 140 frames, in the app's colors.
 export function confetti({ count = 45, spread = 60, ticks = 140, colors = ['#E6F23A', '#FFFFFF', '#2A2A2A'] } = {}) {
