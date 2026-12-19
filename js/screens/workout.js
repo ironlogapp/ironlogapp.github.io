@@ -11,6 +11,7 @@ import { openPicker } from './picker.js';
 import { unlockAudio, playFeedbackTone, confetti, sfx } from '../fx.js';
 import { COACH, pick, EFFORT_KEY } from '../coach.js';
 import { dayFocus, warmupCard } from '../conditioning.js';
+import { podcastCard, pickAnother, todayPick } from '../podcasts.js';
 import { CONFIG as PLAN } from '../plan-config.js';
 
 // Easier swaps (rules version 2): a beginner's program starts with the easier version and can switch back;
@@ -408,6 +409,7 @@ export const workoutScreen = {
         <div class="bar mt8"><i style="width:${Math.round(((cur + (allDone ? 1 : 0)) / total) * 100)}%"></i></div></div>
       <div class="chips mt12">${w.items.map((x, k) => `<button class="chip ${k === cur ? 'on' : ''}" style="height:34px;font-size:13px" data-a="goto" data-k="${k}">${doneItem(x) ? icon('check', 14, 3) : n(k + 1)} ${esc(M.exName(M.exById(x.ex)))}${x.ss || w.items[k - 1]?.ss ? ` <span class="ss-mark">${en('SS')}</span>` : ''}</button>`).join('')}</div>
       ${w.programId && M.program(w.programId)?.suggested && !w.items.some((x) => x.logs.some((s) => s.done)) ? warmupCard(dayFocus(w.items, M.exMap()), M.settings().profile?.gender) : ''}
+      ${!w.podOff && !w.items.some((x) => x.logs.some((s) => s.done)) ? podcastCard(w.pod, M.settings().profile?.gender) : ''}
       <section class="ex-card mt12">
         <div class="row between" style="align-items:flex-start">
           <div class="col grow" style="gap:4px">
@@ -457,6 +459,12 @@ export const workoutScreen = {
       it.logs.push({ type: 'normal', w: last ? last.w : null, r: last ? last.r : it.target?.min || 8, effort: null, done: false });
       M.saveWorkout(w); render();
     },
+    podTopic: (el) => {
+      const w = M.openWorkout(), v = el.dataset.v, topic = v === 'any' ? null : v;
+      const ep = pickAnother(topic, w.pod?.id || todayPick().id);
+      w.pod = { id: ep.id, topic: v }; M.saveWorkout(w); render();
+    },
+    podOff: () => { const w = M.openWorkout(); w.podOff = true; M.saveWorkout(w); render(); },
     goto: (el) => { const w = M.openWorkout(); w.cur = Number(el.dataset.k); M.saveWorkout(w); render(); window.scrollTo(0, 0); },
     prev: () => { const w = M.openWorkout(); w.cur = Math.max(0, (w.cur || 0) - 1); M.saveWorkout(w); render(); window.scrollTo(0, 0); },
     next: () => { const w = M.openWorkout(); w.cur = Math.min(w.items.length - 1, (w.cur || 0) + 1); M.saveWorkout(w); render(); window.scrollTo(0, 0); },
