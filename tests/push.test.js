@@ -276,6 +276,13 @@ test('sendPush: refuses endpoints outside the allowlist without a request; netwo
   assert.equal(r.ok, false); assert.equal(r.gone, false);
 });
 
+test('sendPush asks for delivery right away (Urgency high), so a locked iPhone shows it without opening the app', async () => {
+  const keys = vapidKeys(...Object.values(newVapid()));
+  let headers = null;
+  await sendPush(newSub(), { title: 'x' }, keys, 'https://a.b', { fetchFn: async (u, o) => { headers = o.headers; return { status: 201 }; } });
+  assert.equal(headers.Urgency, 'high');
+});
+
 test('home card: shows only to people who can still turn notifications on', () => {
   assert.equal(P.nudgeKind('off', false), 'enable');
   assert.equal(P.nudgeKind('ios-install', false), 'install');

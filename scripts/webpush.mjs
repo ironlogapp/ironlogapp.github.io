@@ -68,7 +68,9 @@ export async function sendPush(sub, payload, keys, subject, { ttl = 6 * 3600, fe
         'Content-Encoding': 'aes128gcm',
         'Content-Type': 'application/octet-stream',
         TTL: String(ttl),
-        Urgency: 'normal'
+        // high = show it now. With normal, an iPhone that is locked or saving battery can hold the
+        // notification until the phone wakes up or the app is opened (Apple's web push docs).
+        Urgency: 'high'
       },
       body,
       redirect: 'error',
