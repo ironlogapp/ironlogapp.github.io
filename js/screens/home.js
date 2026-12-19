@@ -7,12 +7,12 @@ import * as push from '../push.js';
 import { nudgeKind } from '../push-core.js';
 import { COACH, pick } from '../coach.js';
 import { nextDayIndex, streakWeeks, streakState, weekStart, addDays, dayKey, fmtInt, fmtNum, isWorking } from '../core.js';
-import { showWeighCard, latestWeight } from '../body.js';
+import { showWeighCard, latestWeight, weightPoints } from '../body.js';
 import { suggestPlan, PLAN_VERSION } from '../plan.js';
 
 let chosenDay = null; // index override for today's card
 let nudgeBusy = false;
-const weigh = { v: '', err: '' }; // the weekly weigh-in card's input
+const weigh = { v: null, saved: null, closing: false }; // the weekly weigh-in card: value on the ruler (display unit), the saved result
 
 const isFem = () => M.settings().profile?.gender === 'female';
 
@@ -74,19 +74,74 @@ export function streakLine(st) {
   return t ? `<div class="streak-line mt8 ${st.cur > 0 && !st.thisWeek ? 'warn' : ''}">${icon('flame', 15)}<span>${t}</span></div>` : '';
 }
 
-// "Did you weigh in this week?": once a week on Home, gone for the week once saved or closed.
+// "What's your weight this week?": once a week on Home, gone for the week once saved or put off.
+// The ruler starts at last week's weight, so an unchanged weight is saved with one tap.
+const RULER_PX = 10;                         // one tick = 0.1 in the user's unit
+const rulerRange = (last, unit) => { const span = unit === 'lb' ? 55 : 25; return [Math.max(unit === 'lb' ? 45 : 20, Math.floor(last - span)), Math.ceil(last + span)]; };
+const lastWeight = (s) => latestWeight(M.bodyLog()) || s.bodyWeight || s.profile?.weight || null;
+function weighDelta(v, last) {
+  if (last == null) return '';
+  const d = Math.round((v - last) * 10) / 10;
+  return d === 0 ? L('زي الأسبوع اللي فات', 'Same as last week') : L(`${d > 0 ? '+' : '−'}${fmtNum(Math.abs(d))} عن الأسبوع اللي فات`, `${d > 0 ? '+' : '−'}${fmtNum(Math.abs(d))} vs last week`);
+}
+function sparkline(vals) {
+  if (vals.length < 2) return '';
+  const w = 300, h = 40, lo = Math.min(...vals) - 0.3, hi = Math.max(...vals) + 0.3;
+  const pts = vals.map((v, i) => [6 + i * (w - 12) / (vals.length - 1), h - 6 - (v - lo) / (hi - lo) * (h - 12)]);
+  const [lx, ly] = pts[pts.length - 1];
+  return `<svg class="weigh-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts.map((p) => p.map((x) => x.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="#E6F23A" stroke-opacity=".55" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="4.5" fill="#E6F23A"/></svg>`;
+}
 export function weighCard(s) {
-  const unit = s.unit, last = latestWeight(M.bodyLog()) || s.bodyWeight || s.profile?.weight;
-  const ph = last ? fmtNum(toDisp(last, unit)) : (unit === 'lb' ? '170' : '75');
-  return `<section class="card weigh mt16"><button class="nudge-x" data-a="weighHide" aria-label="${L('إخفاء', 'Hide')}">${icon('close', 16)}</button>
-    <div class="row" style="gap:12px;padding-inline-end:36px"><span class="nudge-ic">${icon('scale', 22)}</span>
-      <div class="col" style="gap:2px"><div class="bold" style="font-size:17px">${L('وزنك كام الأسبوع ده؟ ⚖', 'What\'s your weight this week? ⚖')}</div>
-      <div class="small muted">${L('سجّل وزنك وشوف تغيّرك في صفحة التقدم', 'Log your weight and see how it changes on Progress')}</div></div></div>
-    <div class="row gap8 mt12"><input type="number" inputmode="decimal" step="any" min="20" max="400" class="ltr grow${weigh.err ? ' invalid' : ''}" style="text-align:center;font-size:20px;font-weight:800;height:48px" placeholder="${ph}" value="${esc(weigh.v)}" data-in="weighV" data-enter="weighSave" data-keep="weigh" aria-label="${L('وزنك', 'Your weight')}"${weigh.err ? ' aria-invalid="true" aria-describedby="err-weigh"' : ''}>
-      <span class="muted bold" style="min-width:30px">${unitWord(unit)}</span>
-      <button class="btn btn-primary btn-sm" style="width:auto;padding:0 18px;height:48px" data-a="weighSave" data-sfx="none">${L('احفظ', 'Save')}</button></div>
-    ${weigh.err ? `<p class="field-err" id="err-weigh" role="alert">${esc(weigh.err)}</p>` : ''}
+  const unit = s.unit, uw = unitWord(unit);
+  const lastKg = lastWeight(s);
+  const last = lastKg ? Math.round(toDisp(lastKg, unit) * 10) / 10 : (unit === 'lb' ? 170 : 75);
+  if (weigh.v == null) weigh.v = last;
+  if (weigh.saved) {
+    return `<section class="card weigh saved mt16${weigh.closing ? ' gone' : ''}" id="weigh"><div class="row gap12">
+      <span class="weigh-chk">${icon('check', 24, 3)}</span>
+      <div class="col" style="gap:2px"><div class="bold" style="font-size:17px">${L(`اتسجّل: ${n(fmtNum(weigh.saved.v))} ${uw}`, `Saved: ${fmtNum(weigh.saved.v)} ${uw}`)}</div>
+      <div class="small muted2">${weigh.saved.delta ? `${esc(weigh.saved.delta)} · ` : ''}${L('هتلاقيه في التقدم › جسمي', 'See it in Progress › Body')}</div></div></div></section>`;
+  }
+  const [lo, hi] = rulerRange(last, unit);
+  let ticks = '';
+  for (let i = 0; i <= (hi - lo) * 10; i++) ticks += `<span class="tk${i % 10 === 0 ? ' w' : i % 5 === 0 ? ' h' : ''}">${i % 10 === 0 ? `<i>${lo + i / 10}</i>` : ''}</span>`;
+  const hist = weightPoints(s).slice(-6).map((p) => toDisp(p.v, unit));
+  return `<section class="card weigh mt16${weigh.closing ? ' gone' : ''}" id="weigh" data-lo="${lo}" data-hi="${hi}" data-last="${lastKg ? last : ''}">
+    <button class="weigh-later" data-a="weighHide">${L('بعدين', 'Later')}</button>
+    <div class="bold" style="font-size:17px">${L('وزنك كام الأسبوع ده؟ ⚖', 'What\'s your weight this week? ⚖')}</div>
+    <div class="small muted">${L('اسحب المسطرة لحد وزنك', 'Slide the ruler to your weight')}</div>
+    <div class="weigh-val"><span class="n" id="weigh-n">${fmtNum(weigh.v)}</span><span class="u">${uw}</span></div>
+    ${lastKg ? `<div class="weigh-delta"><span id="weigh-d">${esc(weighDelta(weigh.v, last))}</span></div>` : ''}
+    <div class="ruler" role="slider" tabindex="0" aria-label="${L('وزنك', 'Your weight')}" aria-valuemin="${lo}" aria-valuemax="${hi}" aria-valuenow="${weigh.v}" id="weigh-ruler">
+      <div class="track" id="weigh-track"><div class="ticks"><span class="pad"></span>${ticks}<span class="pad"></span></div></div><div class="needle"></div></div>
+    ${sparkline(hist)}
+    <button class="btn btn-primary mt12" data-a="weighSave" data-sfx="none">${icon('check', 20, 2.8)}${L('احفظ وزن الأسبوع', 'Save this week\'s weight')}</button>
   </section>`;
+}
+// Wire the ruler after Home is drawn: start at the value, read it while scrolling, keys for a keyboard.
+function mountWeigh(root) {
+  const card = root.querySelector('#weigh'), track = root.querySelector('#weigh-track');
+  if (!card || !track) return;
+  const lo = Number(card.dataset.lo), hi = Number(card.dataset.hi), last = card.dataset.last === '' ? null : Number(card.dataset.last);
+  const pads = () => { const w = Math.max(0, track.clientWidth / 2 - RULER_PX / 2) + 'px'; track.querySelectorAll('.pad').forEach((p) => { p.style.width = w; }); };
+  const toX = (v) => Math.round((v - lo) * 10) * RULER_PX;
+  pads(); track.scrollLeft = toX(weigh.v);
+  let raf = 0, lastTick = Math.round(weigh.v * 10);
+  const show = () => {
+    const v = Math.min(hi, Math.max(lo, lo + Math.round(track.scrollLeft / RULER_PX) / 10));
+    weigh.v = Math.round(v * 10) / 10;
+    const nEl = root.querySelector('#weigh-n'); if (nEl) nEl.textContent = fmtNum(weigh.v);
+    const dEl = root.querySelector('#weigh-d'); if (dEl) dEl.textContent = weighDelta(weigh.v, last);
+    root.querySelector('#weigh-ruler')?.setAttribute('aria-valuenow', String(weigh.v));
+    const t = Math.round(weigh.v * 10);
+    if (t !== lastTick) { lastTick = t; if (t % 5 === 0) M.playUi('tick'); }
+  };
+  track.addEventListener('scroll', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(show); }, { passive: true });
+  root.querySelector('#weigh-ruler')?.addEventListener('keydown', (e) => {
+    const k = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+    if (!k) return; e.preventDefault(); track.scrollLeft += k * RULER_PX;
+  });
+  if (window.ResizeObserver) new window.ResizeObserver(() => { pads(); track.scrollLeft = toX(weigh.v); }).observe(track);
 }
 
 // Captain Ahmed's line for the top of Home, from the real training record.
@@ -122,6 +177,7 @@ export function resumeCard(w) {
 
 export const home = {
   enter() { chosenDay = null; },
+  mount(root) { mountWeigh(root); },
   render() {
     const s = M.settings(), unit = s.unit, now = Date.now();
     const fin = M.finished();
@@ -199,7 +255,7 @@ export const home = {
       ${streakLine(sState)}
       ${!open_ && planIsOld(prog, s) ? planNotice() : ''}
       ${today}
-      ${!open_ && showWeighCard(s, now) ? weighCard(s) : ''}
+      ${!open_ && (weigh.saved || showWeighCard(s, now)) ? weighCard(s) : ''}
       <a class="help-link" href="#/help">${icon('info', 16)}${L('مش في المود أو عندك مشكلة النهارده؟', 'Not in the mood or stuck on something today?')}</a>
       <div class="grid2 mt12">
         <div class="stat"><span class="l">${L('حجم الأسبوع', 'Weekly volume')}</span><span class="n">${n(fmtInt(toDisp(vThis, unit)))} <span class="small muted">${unitWord(unit)}</span></span>
@@ -223,19 +279,20 @@ export const home = {
     },
     planLater: () => { M.saveSettings({ planNoticeHidden: PLAN_VERSION }); toast(L('تقدر تحدّثه في أي وقت من الإعدادات، تحت «برامجي».', 'You can update it any time in Settings, under My programs.')); render(); },
     nudgeHide: () => { push.hideNudge(); render(); },
-    weighV: (el) => { weigh.v = el.value; if (weigh.err) { weigh.err = ''; el.classList.remove('invalid'); document.getElementById('err-weigh')?.remove(); } },
     weighSave: () => {
-      const s = M.settings(), x = parseFloat(weigh.v);
-      const lo = s.unit === 'lb' ? 45 : 20, hi = s.unit === 'lb' ? 880 : 400;
-      if (!Number.isFinite(x)) { weigh.err = L('اكتب وزنك الأول.', 'Type your weight first.'); M.playUi('error'); render(); return; }
-      if (!(x >= lo && x <= hi)) { weigh.err = L(`الوزن لازم يكون بين ${n(lo)} و ${n(hi)}.`, `The weight must be between ${lo} and ${hi}.`); M.playUi('error'); render(); return; }
-      M.logBody({ w: Math.round(fromDisp(x, s.unit) * 10) / 10 });
+      if (weigh.saved) return;
+      const s = M.settings(), lastKg = lastWeight(s);
+      const last = lastKg ? Math.round(toDisp(lastKg, s.unit) * 10) / 10 : null;
+      const v = weigh.v;
+      M.logBody({ w: Math.round(fromDisp(v, s.unit) * 10) / 10 });
       M.playUi('save');
-      weigh.v = ''; weigh.err = '';
-      toast(L('اتسجّل. هتلاقي الرسم في التقدم › جسمي', 'Saved. You\'ll find the chart in Progress › Body'));
+      try { if (navigator.vibrate) navigator.vibrate(12); } catch { /* iPhone */ }
+      weigh.saved = { v, delta: last != null ? weighDelta(v, last) : '' };
       render();
+      // the card says "saved" for 2 seconds, folds away, and stays gone this week
+      setTimeout(() => { weigh.closing = true; render(); setTimeout(() => { weigh.saved = null; weigh.closing = false; weigh.v = null; render(); }, 450); }, 2000);
     },
-    weighHide: () => { M.hideWeighCard(); weigh.v = ''; weigh.err = ''; render(); },
+    weighHide: () => { weigh.closing = true; render(); setTimeout(() => { M.hideWeighCard(); weigh.closing = false; weigh.v = null; render(); }, 450); },
     nudgeOn: async () => {
       // Straight from the tap: iPhone only asks for permission inside a tap.
       if (nudgeBusy) return;

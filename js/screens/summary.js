@@ -200,7 +200,7 @@ export const summary = {
 
 // ---------------- share card ----------------
 // Which look the story card has: 'poster' or 'glow' (share-card.js), or 'classic' (drawn below).
-export const CARD_STYLE = 'classic';
+export const CARD_STYLE = 'glow';
 const C = { bg: '#0B0B0C', text: '#F5F5F2', muted: '#A1A1A6', muted2: '#C9C9CC', border: '#2A2A2E', accent: '#E6F23A' };
 function rrect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 

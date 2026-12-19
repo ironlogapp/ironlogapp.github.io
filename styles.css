@@ -429,5 +429,33 @@ body.ptr-snap #app > .screen > :not(.bottom-bar) { transition: transform .25s ea
 .streak-line { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--muted2); }
 .streak-line svg { color: var(--accent); flex-shrink: 0; }
 .streak-line.warn { color: var(--tint-text); }
-.weigh { position: relative; }
-.weigh input { min-width: 0; }
+.weigh { position: relative; overflow: hidden; border-radius: 20px; }
+.weigh-later { position: absolute; top: 12px; inset-inline-end: 12px; font-size: 13px; font-weight: 700; color: var(--muted); padding: 6px 8px; border-radius: 10px; }
+.weigh-later:active { background: var(--surface2); }
+.weigh-val { display: flex; align-items: baseline; justify-content: center; gap: 6px; direction: ltr; margin-top: 10px; }
+.weigh-val .n { font-size: 54px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+.weigh-val .u { font-size: 17px; font-weight: 700; color: var(--muted2); }
+.weigh-delta { display: flex; justify-content: center; margin-top: 6px; }
+.weigh-delta span { font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 99px; background: var(--surface2); color: var(--muted2); }
+.weigh .ruler { position: relative; margin-top: 12px; height: 64px; direction: ltr; outline-offset: 4px; border-radius: 8px; }
+.weigh .ruler:focus-visible { outline: 2px solid var(--accent); }
+.weigh .track { height: 100%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; touch-action: pan-x; overscroll-behavior-x: contain;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); }
+.weigh .track::-webkit-scrollbar { display: none; }
+.weigh .ticks { display: flex; align-items: flex-start; height: 100%; width: max-content; }
+.weigh .tk { flex: none; width: 10px; height: 100%; scroll-snap-align: center; position: relative; }
+.weigh .tk::before { content: ''; position: absolute; left: 50%; top: 0; width: 2px; height: 16px; background: var(--border2); border-radius: 2px; transform: translateX(-50%); }
+.weigh .tk.h::before { height: 24px; background: var(--muted3); }
+.weigh .tk.w::before { height: 34px; background: var(--muted2); }
+.weigh .tk i { position: absolute; top: 38px; left: 50%; transform: translateX(-50%); font-style: normal; font-size: 12px; color: var(--muted); font-weight: 700; }
+.weigh .pad { flex: none; }
+.weigh .needle { position: absolute; left: 50%; top: -4px; width: 4px; height: 44px; border-radius: 4px; background: var(--accent); transform: translateX(-50%); pointer-events: none; box-shadow: 0 0 12px rgba(230, 242, 58, .45); }
+.weigh-spark { display: block; width: 100%; height: 40px; margin-top: 4px; }
+.weigh.saved { background: var(--tint); border-color: var(--tint-border); animation: weighIn .35s cubic-bezier(.34, 1.56, .64, 1); }
+.weigh-chk { width: 44px; height: 44px; border-radius: 50%; background: var(--accent); color: var(--bg); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.weigh-chk path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: weighDraw .4s .15s ease-out forwards; }
+.weigh.gone { animation: weighOut .45s ease forwards; }
+@keyframes weighIn { from { transform: scale(.94); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes weighDraw { to { stroke-dashoffset: 0; } }
+@keyframes weighOut { from { max-height: 460px; opacity: 1; } to { max-height: 0; opacity: 0; padding-top: 0; padding-bottom: 0; margin-top: 0; border-width: 0; } }
+@media (prefers-reduced-motion: reduce) { .weigh-chk path { stroke-dashoffset: 0; } }
