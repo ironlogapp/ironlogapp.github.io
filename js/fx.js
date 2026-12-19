@@ -85,13 +85,20 @@ function voice(v, t0, dest) {
   o.connect(g); g.connect(dest); o.start(t); o.stop(t + v.len + 0.02);
 }
 
+// Is a tap happening right now? true / false, or null when the phone can't tell (older iPhones).
+const inTap = () => { try { const u = navigator.userActivation; return u ? !!u.isActive : null; } catch { return null; } };
+
 // Play one sound by name (tap, toggle, set, start, finish, pr, tick, rest, error, delete, save). Never throws.
-export function sfx(kind) {
+// Phones keep sound off until the first tap. A sound asked for before that (or while the phone has paused
+// sound) is dropped, never saved up: otherwise it would play late, on the next tap. onlyNow: drop it even
+// when the phone can't tell whether a tap is happening (the opening intro, which never follows a tap).
+export function sfx(kind, { onlyNow = false } = {}) {
   const notes = SFX[kind];
   if (!notes) return;
   try {
     unlockAudio();
     if (!ctx) return;
+    if (ctx.state !== 'running') { const t = inTap(); if (t === false || (t === null && onlyNow)) return; }
     const dry = ctx.createGain(); dry.connect(out);
     const w = ctx.createGain(); w.gain.value = WET; dry.connect(w); w.connect(verb);
     const t0 = ctx.currentTime + 0.01;

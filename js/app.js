@@ -119,7 +119,7 @@ async function boot() {
   // The opening intro plays over the app while it loads underneath (fresh opens only, see intro.js).
   const nav0 = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
   let loaded = false;
-  intro.play({ navType: nav0 && nav0.type, sound: (k) => { if (loaded && M.settings().uiSound !== false) sfx(k); } });
+  intro.play({ navType: nav0 && nav0.type, sound: (k) => { if (loaded && M.settings().uiSound !== false) sfx(k, { onlyNow: true }); } });
   await db.init();
   loaded = true;
   // Tap sounds (Settings › Tap sounds): a soft tick on every button, its own sound on the big actions.
