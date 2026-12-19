@@ -10,7 +10,6 @@ import { sfx, haptic } from './fx.js';
 import * as intro from './intro.js';
 import { setLang, L } from './i18n.js';
 import { toast, n } from './ui.js';
-import { freshPendingCode } from './core.js';
 import { login, code, blocked } from './screens/auth.js';
 import { welcome } from './screens/welcome.js';
 import { onboard } from './screens/onboard.js';
@@ -56,11 +55,7 @@ setGuard((p) => {
   const base = p.split('?')[0];
   if (base.startsWith('/p/')) return null;                       // a shared plan is public
   const s = api.session();
-  if (!s) {
-    if (base === '/login' || base === '/code') return null;
-    // Asked for a code less than an hour ago (the page may have reloaded while they checked their mail).
-    return freshPendingCode(db.getMeta('pendingEmail'), db.getMeta('pendingAt')) ? '/code' : '/login';
-  }
+  if (!s) return base === '/login' || base === '/code' ? null : '/login';
   if (base === '/login' || base === '/code') return '/home';
   const prof = db.getMeta('profile');
   if (prof && prof.status === 'blocked') return base === '/blocked' ? null : '/blocked';
