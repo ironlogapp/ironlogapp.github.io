@@ -414,7 +414,11 @@ ul.guide-list li svg { flex: none; margin-top: 5px; color: var(--danger, #e5484d
 .ask-later { height: 44px; font-size: 15px; font-weight: 700; color: var(--muted); background: none; margin-top: 6px; }
 
 /* pull to refresh */
-.ptr { position: fixed; top: var(--safe-t); left: 50%; transform: translate(-50%, -56px); opacity: 0; z-index: 25; pointer-events: none; }
-.ptr-dot { width: 40px; height: 40px; border-radius: 50%; background: var(--surface2); border: 1px solid var(--border2); color: var(--muted2); display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
+.ptr { position: fixed; top: var(--safe-t); left: 50%; transform: translate(-50%, -56px); opacity: 0; z-index: 25; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.ptr-dot { position: relative; width: 44px; height: 44px; border-radius: 50%; background: var(--surface2); border: 1px solid var(--border2); color: var(--muted2); display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(0,0,0,.4); transition: color .15s, border-color .15s; }
 .ptr.armed .ptr-dot { color: var(--accent); border-color: var(--accent); }
-.ptr.busy svg { animation: spin .7s linear infinite; }
+.ptr-ring { display: none; width: 24px; height: 24px; border-radius: 50%; border: 3px solid rgba(230, 242, 58, .2); border-top-color: var(--accent); animation: spin .7s linear infinite; }
+.ptr.busy .ptr-dot svg { display: none; }
+.ptr.busy .ptr-ring { display: block; }
+.ptr-txt { display: none; font-size: 13px; font-weight: 700; color: var(--muted2); background: var(--surface2); border: 1px solid var(--border); border-radius: 99px; padding: 4px 12px; white-space: nowrap; }
+.ptr.busy .ptr-txt { display: block; }

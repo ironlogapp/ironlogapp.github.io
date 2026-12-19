@@ -79,7 +79,7 @@ export function start({ refreshData, render, toast, isSafe, L }) {
   const ind = document.createElement('div');
   ind.className = 'ptr';
   ind.setAttribute('aria-hidden', 'true');
-  ind.innerHTML = '<div class="ptr-dot"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></div>';
+  ind.innerHTML = '<div class="ptr-dot"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg><i class="ptr-ring"></i></div><span class="ptr-txt"></span>';
   document.body.appendChild(ind);
 
   let y0 = null, x0 = 0, dist = 0, pulling = false, busy = false;
@@ -118,12 +118,14 @@ export function start({ refreshData, render, toast, isSafe, L }) {
   document.addEventListener('touchend', end, { passive: true });
   document.addEventListener('touchcancel', () => { y0 = null; pulling = false; hide(); }, { passive: true });
 
+  const SPIN = 1100;            // the circle keeps turning at least this long, so the refresh is seen
   async function run() {
     busy = true;
+    ind.querySelector('.ptr-txt').textContent = L('بنجيب آخر بياناتك…', 'Getting your latest data…');
     ind.classList.add('busy'); show(PULL);
     let newer = false;
     try {
-      const res = await Promise.allSettled([up.check(), refreshData()]);
+      const res = await Promise.allSettled([up.check(), refreshData(), new Promise((r) => setTimeout(r, SPIN))]);
       newer = res[0].status === 'fulfilled' && res[0].value;
     } finally {
       if (newer && safe()) { reload(); return; }
