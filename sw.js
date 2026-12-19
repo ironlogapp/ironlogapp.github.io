@@ -6,7 +6,7 @@ const SHELL = [
   'fonts/tajawal.css',
   ...['400', '500', '700', '800', '900'].flatMap((w) => [`fonts/tajawal-${w}-arabic.woff2`, `fonts/tajawal-${w}-latin.woff2`]),
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon.png',
-  'js/app.js', 'js/api.js', 'js/clean.js', 'js/coach.js', 'js/core.js', 'js/db.js', 'js/fx.js', 'js/i18n.js', 'js/kit.js', 'js/muscles.js', 'js/plan.js', 'js/plan-config.js', 'js/plan-engine.js', 'js/model.js', 'js/seed.js', 'js/seed-more.js', 'js/anim.js', 'js/guide.js', 'js/conditioning.js', 'js/sync.js', 'js/ui.js', 'js/push.js', 'js/push-core.js', 'js/push-ask.js', 'js/update.js', 'js/body.js', 'js/share-card.js',
+  'js/app.js', 'js/api.js', 'js/clean.js', 'js/coach.js', 'js/core.js', 'js/db.js', 'js/fx.js', 'js/i18n.js', 'js/kit.js', 'js/muscles.js', 'js/plan.js', 'js/plan-config.js', 'js/plan-engine.js', 'js/model.js', 'js/seed.js', 'js/seed-more.js', 'js/anim.js', 'js/guide.js', 'js/conditioning.js', 'js/sync.js', 'js/ui.js', 'js/push.js', 'js/push-core.js', 'js/push-ask.js', 'js/update.js', 'js/body.js', 'js/share-card.js', 'js/photos.js',
   ...['admin', 'auth', 'history', 'home', 'picker', 'programs', 'progress', 'help', 'onboard', 'settings', 'summary', 'welcome', 'workout', 'exercise', 'leaderboard'].map((s) => `js/screens/${s}.js`)
 ];
 
