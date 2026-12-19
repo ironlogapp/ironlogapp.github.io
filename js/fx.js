@@ -5,85 +5,95 @@ export const reducedMotion = () => {
 };
 
 // ---------- sound ----------
+// Tap sounds, the "Glass" set: clean, bright taps and soft bells, all made with Web Audio (no files, no music,
+// works offline). A sound is a list of voices: { k: 'tone' | 'noise', t: start s, len: s, vol, ... }.
+//   tone:  f (Hz), to (slide to Hz), wave, atk (attack s), fm: [ratio, index] makes a bell
+//   noise: bp (band-pass Hz), q   (a tiny click at the start of a tap)
+// A small room reverb (decaying noise, no file) and a compressor give them a little air without clipping.
+const bell = (t, f, len, vol, extra = {}) => ({ k: 'tone', t, f, len, vol, wave: 'sine', atk: 0.003, fm: [3.5, 0.9], ...extra });
+const pop = (t, f, to, len, vol, extra = {}) => ({ k: 'tone', t, f, to, len, vol, wave: 'sine', atk: 0.002, ...extra });
+const nz = (t, len, vol, bp, q = 1.2) => ({ k: 'noise', t, len, vol, bp, q });
+const WET = 0.16;
+const SFX = {
+  tap: [pop(0, 2600, 1900, 0.022, 0.035), nz(0, 0.01, 0.025, 5200, 2)],
+  toggle: [pop(0, 2100, 1600, 0.035, 0.05), nz(0, 0.012, 0.025, 4200, 2)],
+  set: [bell(0, 1046.5, 0.22, 0.09), bell(0.07, 1568, 0.32, 0.08)],
+  start: [bell(0, 784, 0.22, 0.08), bell(0.09, 1175, 0.4, 0.08)],
+  finish: [bell(0, 784, 0.4, 0.07), bell(0.08, 988, 0.4, 0.07), bell(0.16, 1175, 0.45, 0.07), bell(0.24, 1568, 0.7, 0.08)],
+  pr: [bell(0, 1046.5, 0.4, 0.09), bell(0.07, 1319, 0.4, 0.09), bell(0.14, 1568, 0.45, 0.09), bell(0.21, 2093, 0.9, 0.1), bell(0.21, 3136, 0.6, 0.03)],
+  tick: [bell(0, 1760, 0.08, 0.07, { fm: [3.5, 0.4] })],
+  rest: [bell(0, 1319, 0.35, 0.3), bell(0.3, 1319, 0.35, 0.3), bell(0.6, 1760, 0.6, 0.32)],
+  error: [pop(0, 420, 360, 0.11, 0.08, { wave: 'triangle' }), pop(0.12, 330, 280, 0.16, 0.08, { wave: 'triangle' })],
+  delete: [pop(0, 1200, 420, 0.16, 0.06), nz(0, 0.12, 0.02, 2500, 0.8)],
+  save: [bell(0, 1319, 0.18, 0.08), bell(0.06, 1976, 0.3, 0.07)]
+};
+export const SFX_KINDS = Object.keys(SFX);
+
 // One shared audio context, unlocked on a tap (iPhone only plays sound after a tap).
-let ctx = null;
+let ctx = null, out = null, verb = null, noiseBuf = null;
 export function unlockAudio() {
   try {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    if (!ctx) ctx = new AC();
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      ctx = new AC();
+      out = ctx.createDynamicsCompressor();          // keeps chords from clipping
+      out.threshold.value = -14; out.ratio.value = 4; out.attack.value = 0.002; out.release.value = 0.12;
+      const master = ctx.createGain(); master.gain.value = 1.5;   // phone speakers are small
+      out.connect(master); master.connect(ctx.destination);
+      noiseBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.25), ctx.sampleRate);
+      const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      const len = Math.floor(ctx.sampleRate * 0.5), ir = ctx.createBuffer(2, len, ctx.sampleRate);
+      for (let c = 0; c < 2; c++) { const x = ir.getChannelData(c); for (let i = 0; i < len; i++) x[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
+      verb = ctx.createConvolver(); verb.buffer = ir; verb.connect(out);
+    }
     if (ctx.state === 'suspended') ctx.resume();
   } catch { /* no audio */ }
 }
-// type 'pr': soft C5-E5-G5 rising. 'rest_done': three loud 880 Hz beeps, to be heard over gym music.
-export function playFeedbackTone(type = 'rest_done') {
-  try {
-    if (!ctx) unlockAudio();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    if (type !== 'pr') {
-      [0, 0.25, 0.5].forEach((d) => {
-        const o = ctx.createOscillator(), g = ctx.createGain();
-        o.type = 'sine'; o.frequency.setValueAtTime(880, now + d); o.connect(g); g.connect(ctx.destination);
-        g.gain.setValueAtTime(0.0001, now + d); g.gain.exponentialRampToValueAtTime(0.4, now + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, now + d + 0.18);
-        o.start(now + d); o.stop(now + d + 0.2);
-      });
-      return;
-    }
-    const notes = [523.25, 659.25, 783.99];
-    notes.forEach((freq, idx) => {
-      const at = now + idx * 0.09;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, at);
-      gain.gain.setValueAtTime(0.001, at);
-      gain.gain.exponentialRampToValueAtTime(0.12, at + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, at + 0.18);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(at);
-      osc.stop(at + 0.2);
-    });
-  } catch { /* the browser blocked sound before a tap */ }
+
+function env(g, t, atk, len, vol) {
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + atk);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+}
+function voice(v, t0, dest) {
+  const t = t0 + v.t;
+  if (v.k === 'noise') {
+    const s = ctx.createBufferSource(); s.buffer = noiseBuf;
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = v.bp; f.Q.value = v.q;
+    const g = ctx.createGain(); env(g, t, 0.001, v.len, v.vol);
+    s.connect(f); f.connect(g); g.connect(dest); s.start(t); s.stop(t + v.len + 0.02);
+    return;
+  }
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = v.wave || 'sine'; o.frequency.setValueAtTime(v.f, t);
+  if (v.to) o.frequency.exponentialRampToValueAtTime(v.to, t + v.len);
+  env(g, t, Math.min(v.atk || 0.004, v.len / 3), v.len, v.vol);
+  if (v.fm) {                                   // a bell: a second oscillator moves the pitch, fading fast
+    const m = ctx.createOscillator(), mg = ctx.createGain();
+    m.frequency.value = v.f * v.fm[0];
+    mg.gain.setValueAtTime(v.f * v.fm[1], t); mg.gain.exponentialRampToValueAtTime(1, t + v.len * 0.6);
+    m.connect(mg); mg.connect(o.frequency); m.start(t); m.stop(t + v.len + 0.02);
+  }
+  o.connect(g); g.connect(dest); o.start(t); o.stop(t + v.len + 0.02);
 }
 
-// ---------- UI sounds ----------
-// Short synthesized sounds for taps and actions (no files, no music, works offline).
-// Each is a list of notes: [start s, frequency Hz, length s, loudness, wave, slide-to Hz].
-const SFX = {
-  tap: [[0, 1300, 0.03, 0.035, 'triangle']],
-  toggle: [[0, 1500, 0.035, 0.045, 'triangle']],
-  set: [[0, 620, 0.07, 0.12, 'sine'], [0.07, 930, 0.09, 0.12, 'sine']],
-  start: [[0, 440, 0.09, 0.11, 'sine'], [0.09, 660, 0.14, 0.12, 'sine']],
-  finish: [[0, 523.25, 0.1, 0.11, 'sine'], [0.09, 659.25, 0.1, 0.11, 'sine'], [0.18, 783.99, 0.1, 0.11, 'sine'], [0.27, 1046.5, 0.26, 0.12, 'sine']],
-  pr: [[0, 523.25, 0.12, 0.16, 'sine'], [0.08, 659.25, 0.12, 0.16, 'sine'], [0.16, 783.99, 0.12, 0.16, 'sine'], [0.24, 1046.5, 0.32, 0.18, 'sine']],
-  tick: [[0, 1000, 0.05, 0.16, 'sine']],
-  error: [[0, 230, 0.09, 0.09, 'triangle'], [0.1, 180, 0.13, 0.09, 'triangle']],
-  delete: [[0, 560, 0.16, 0.08, 'sine', 300]],
-  save: [[0, 880, 0.06, 0.09, 'sine'], [0.06, 1320, 0.1, 0.08, 'sine']]
-};
-export const SFX_KINDS = Object.keys(SFX);
+// Play one sound by name (tap, toggle, set, start, finish, pr, tick, rest, error, delete, save). Never throws.
 export function sfx(kind) {
   const notes = SFX[kind];
   if (!notes) return;
   try {
-    if (!ctx) unlockAudio();
+    unlockAudio();
     if (!ctx) return;
-    if (ctx.state === 'suspended') ctx.resume();
-    const now = ctx.currentTime + 0.005;
-    for (const [d, f, len, vol, wave = 'sine', to] of notes) {
-      const o = ctx.createOscillator(), g = ctx.createGain();
-      o.type = wave; o.frequency.setValueAtTime(f, now + d);
-      if (to) o.frequency.exponentialRampToValueAtTime(to, now + d + len);
-      g.gain.setValueAtTime(0.0001, now + d);
-      g.gain.exponentialRampToValueAtTime(vol, now + d + Math.min(0.012, len / 3));
-      g.gain.exponentialRampToValueAtTime(0.0001, now + d + len);
-      o.connect(g); g.connect(ctx.destination);
-      o.start(now + d); o.stop(now + d + len + 0.02);
-    }
+    const dry = ctx.createGain(); dry.connect(out);
+    const w = ctx.createGain(); w.gain.value = WET; dry.connect(w); w.connect(verb);
+    const t0 = ctx.currentTime + 0.01;
+    for (const v of notes) voice(v, t0, dry);
+    setTimeout(() => { try { dry.disconnect(); w.disconnect(); } catch { /* done */ } }, 2500);
   } catch { /* the browser blocked sound */ }
 }
+// Older name kept for the rest timer and PRs: 'rest_done' is the end-of-rest bells, 'pr' the record chime.
+export function playFeedbackTone(type = 'rest_done') { sfx(type === 'pr' ? 'pr' : 'rest'); }
 
 // A tiny vibration with a tap. Android: the vibration API. iPhone (iOS 18 and newer): web apps have no
 // vibration API, but tapping a native switch gives a small tick, so a hidden one is tapped. Older phones: nothing.
