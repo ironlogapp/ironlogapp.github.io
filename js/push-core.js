@@ -49,7 +49,7 @@ export const ANNOUNCEMENTS = [
     en: { title: 'New: podcasts while you train 🎧', body: 'You can now listen to podcasts like Waie, Fnjan, Thmanyah and many more on Iron Log while you train.' }
   },
   {
-    id: 'back-to-work-2026-12-19', at: '2026-12-19T18:35:00Z', sent: false, // Saturday night, sent by hand on his yes
+    id: 'back-to-work-2026-12-19', at: '2026-12-19T18:35:00Z', sent: true, // Saturday night · went out by hand to 62 phones (57 men, 5 women), never again
     ar: { title: 'السبت خلص؟ 🤍', m: 'متزعلش إنك راجع لشغلك أو دراستك، دي نعمة غيرك بيتمناها', f: 'متزعليش إنك راجعة لشغلك أو دراستك، دي نعمة غيرك بيتمناها' },
     en: { title: 'Saturday\'s over? 🤍', body: 'Don\'t be sad about going back to work or study. It\'s a blessing many others wish for.' }
   }
