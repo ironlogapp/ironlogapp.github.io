@@ -31,3 +31,11 @@ test('any other address still opens the app', async () => {
   assert.equal(await open('/index.html'), 'cached:index.html');
   assert.equal(await open('/settings'), 'cached:index.html');
 });
+
+test('the coaching page always comes fresh from the site, never the app', async () => {
+  const { open } = load();
+  assert.equal(await open('/coaching.html'), undefined);
+  assert.equal(await open('/coaching'), undefined);
+  assert.equal(await open('/coaching/sample-cover.jpg', 'no-cors'), undefined);
+  assert.equal(await open('/coachingx'), 'cached:index.html');
+});

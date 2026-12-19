@@ -22,6 +22,8 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;           // Supabase and YouTube go straight to the network
+  // The coaching page is a plain web page with prices that change by date: always load it fresh.
+  if (/^\/coaching(\.html)?$|^\/coaching\//.test(url.pathname)) return;
   if (req.mode === 'navigate') {
     // The privacy page is its own page; every other address opens the app.
     const page = /\/privacy\.html$/.test(url.pathname) ? 'privacy.html' : 'index.html';
