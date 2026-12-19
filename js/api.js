@@ -166,6 +166,11 @@ export async function adminUserInsights() {
   if (DEMO) return { total: 1, profiles: 0, male: 0, female: 0, age: { b: [0, 0, 0, 0, 0], avg: null }, weight: { b: [0, 0, 0, 0, 0], avg_male: null, avg_female: null }, goal: { bulk: 0, cut: 0 }, level: { beginner: 0, intermediate: 0, pro: 0 }, days: [0, 0, 0, 0, 0], equipment: { gym: 0, home: 0 } };
   return rpc('admin_user_insights');
 }
+// Accounts that never confirmed the sign-in code (needs supabase/admin-stats.sql).
+export async function adminUnconfirmed() {
+  if (DEMO) return { unconfirmed: [], confirmed: [] };
+  return rpc('admin_unconfirmed_users');
+}
 export async function adminSetStatus(uid, status) {
   if (DEMO) { if (status === 'blocked') throw new ApiError('self', 400, 'self'); return; }
   return rpc('admin_set_status', { target: uid, new_status: status });

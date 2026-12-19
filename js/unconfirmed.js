@@ -1,0 +1,98 @@
+// Accounts that asked for a sign-in code and never confirmed it (admin only, Dec 19 2026).
+// The server gives the facts; this file guesses a LIKELY reason for each one. Guesses only:
+// Supabase doesn't tell us why a code was never typed.
+
+// Big mail providers people mean when they mistype. Exact matches are never "wrong".
+export const KNOWN = ['gmail.com', 'hotmail.com', 'yahoo.com', 'outlook.com', 'icloud.com', 'live.com', 'googlemail.com', 'ymail.com', 'protonmail.com', 'yandex.com'];
+// Real regional addresses that must not be flagged.
+const OK_TOO = new Set(['me.com', 'mac.com', 'msn.com', 'aol.com', 'proton.me', 'outlook.sa', 'hotmail.co.uk', 'yahoo.co.uk', 'hotmail.fr', 'yahoo.fr', 'live.fr', 'hotmail.it', 'outlook.fr', 'gmx.com', 'gmx.de', 'gmx.net', 'mail.ru', 'mail.com', 'email.com', 'zoho.com', 'aim.com', 'hotmail.es', 'yahoo.es']);
+// Endings that are a slip of the finger, not a real country ending.
+const BAD_TLD = new Set(['con', 'co', 'cm', 'om', 'comm', 'cpm', 'vom', 'xom', 'cim', 'coom', 'c', 'cmo', 'ocm', 'col', 'cok', 'come']);
+
+export function lev(a, b) {
+  if (a === b) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+const split = (email) => {
+  const e = String(email || '').trim().toLowerCase();
+  const at = e.lastIndexOf('@');
+  return at < 0 ? { loc: e, dom: '' } : { loc: e.slice(0, at), dom: e.slice(at + 1) };
+};
+
+// The provider the person most likely meant, or null if the domain looks fine (or unknown but real-looking).
+export function domainFix(dom) {
+  dom = String(dom || '').toLowerCase().replace(/\.+$/, '');
+  if (!dom || KNOWN.includes(dom) || OK_TOO.has(dom)) return null;
+  const parts = dom.split('.');
+  const label = parts[0], tld = parts.length > 1 ? parts.slice(1).join('.') : '';
+  // gmail / gmailcom / gmail.con
+  for (const k of KNOWN) {
+    const kl = k.split('.')[0];
+    if (dom === kl || dom === kl + 'com' || (label === kl && (!tld || BAD_TLD.has(tld)))) return k;
+  }
+  let best = null, bd = 99;
+  for (const k of KNOWN) {
+    const d = lev(dom, k);
+    if (d < bd) { bd = d; best = k; }
+  }
+  if (best && bd <= (best.length >= 9 ? 2 : 1)) return best;
+  // A known name with a typo AND a broken ending: gmial.con
+  if (BAD_TLD.has(tld)) {
+    for (const k of KNOWN) if (lev(label, k.split('.')[0]) <= 2) return k;
+  }
+  return null;
+}
+
+const looksBroken = (loc, dom) => !loc || !dom || !dom.includes('.') || /\s/.test(loc + dom) || dom.startsWith('.') || dom.includes('..');
+
+// A confirmed account that looks like the same person trying again with the email typed right.
+export function findRetry(email, confirmed) {
+  const { loc, dom } = split(email);
+  if (loc.length < 3) return null;
+  const fix = domainFix(dom) || dom;
+  let pick = null, score = 99;
+  for (const c of confirmed || []) {
+    const o = split(c);
+    if (!o.loc || o.loc + '@' + o.dom === loc + '@' + dom) continue;
+    let s = 99;
+    if (o.loc === loc) s = 0;                                         // same name, different domain
+    else if (o.dom === dom || o.dom === fix) {                        // same (or corrected) domain
+      if (Math.abs(o.loc.length - loc.length) > 2) continue;
+      const d = lev(o.loc, loc);
+      if (d <= (loc.length >= 6 ? 2 : 1)) s = d;
+    }
+    if (s < score) { score = s; pick = c; }
+  }
+  return pick;
+}
+
+// One likely reason per account: typo | broken | not_sent | no_code.
+export function reasonOf(row, confirmed = []) {
+  const { loc, dom } = split(row.email);
+  const fix = domainFix(dom);
+  const retry = findRetry(row.email, confirmed);
+  let key;
+  if (fix) key = 'typo';
+  else if (looksBroken(loc, dom)) key = 'broken';
+  else if (!row.sent_at) key = 'not_sent';
+  else key = 'no_code';
+  return { key, fix, retry };
+}
+
+export function analyze(data) {
+  const confirmed = Array.isArray(data?.confirmed) ? data.confirmed : [];
+  const rows = (Array.isArray(data?.unconfirmed) ? data.unconfirmed : []).map((r) => ({ ...r, ...reasonOf(r, confirmed) }));
+  const count = { typo: 0, broken: 0, not_sent: 0, no_code: 0 };
+  for (const r of rows) count[r.key]++;
+  const retried = rows.filter((r) => r.retry).length;
+  return { rows, count, retried, total: rows.length };
+}

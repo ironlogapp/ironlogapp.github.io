@@ -1,0 +1,86 @@
+// Admin: accounts that never confirmed the sign-in code, with a likely reason each (Dec 19 2026).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { domainFix, findRetry, reasonOf, analyze, lev } from '../js/unconfirmed.js';
+
+globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+Object.defineProperty(globalThis, 'navigator', { value: { onLine: true, language: 'ar' }, configurable: true });
+globalThis.window = globalThis;
+globalThis.document = { documentElement: { lang: 'ar', dir: 'rtl', setAttribute() {} }, addEventListener() {}, querySelector: () => null, getElementById: () => null, createElement: () => ({ style: {}, setAttribute() {}, appendChild() {} }), body: { appendChild() {} } };
+globalThis.location = { hash: '', href: 'https://x/' };
+globalThis.addEventListener = () => {};
+const A = await import('../js/screens/admin.js');
+const text = (h) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+
+test('edit distance', () => {
+  assert.equal(lev('gamil.com', 'gmail.com'), 2);
+  assert.equal(lev('abc', 'abc'), 0);
+  assert.equal(lev('', 'ab'), 2);
+});
+
+test('domain typos point to the provider they meant', () => {
+  for (const [d, want] of [['gamil.com', 'gmail.com'], ['amil.com', 'gmail.com'], ['gmial.com', 'gmail.com'], ['gmail.con', 'gmail.com'], ['gmail.co', 'gmail.com'],
+    ['gmailcom', 'gmail.com'], ['gmail', 'gmail.com'], ['hotmial.com', 'hotmail.com'], ['hotmai.com', 'hotmail.com'], ['yaho.com', 'yahoo.com'], ['outlok.com', 'outlook.com'],
+    ['icoud.com', 'icloud.com'], ['gmial.con', 'gmail.com'], ['gmail.com.', null]]) assert.equal(domainFix(d), want, d);
+  for (const d of ['gmail.com', 'hotmail.com', 'outlook.sa', 'hotmail.co.uk', 'me.com', 'mail.com', 'company.com.sa', 'stc.com.sa', 'aramco.com', 'proton.me', 'msn.com'])
+    assert.equal(domainFix(d), null, d);
+});
+
+const confirmed = ['mohamed.ali@gmail.com', 'sara99@hotmail.com', 'omarkhaled@gmail.com', 'ab@gmail.com'];
+test('same person signing up again with the email typed right', () => {
+  assert.equal(findRetry('mohamed.ali@gamil.com', confirmed), 'mohamed.ali@gmail.com');
+  assert.equal(findRetry('sara99@hotmial.com', confirmed), 'sara99@hotmail.com');
+  assert.equal(findRetry('omarkhalid@gmail.com', confirmed), 'omarkhaled@gmail.com');
+  assert.equal(findRetry('mohamed.al@gamil.com', confirmed), 'mohamed.ali@gmail.com');
+  assert.equal(findRetry('someone.else@gmail.com', confirmed), null);
+  assert.equal(findRetry('ab@gamil.com', confirmed), null, 'too short to judge');
+  assert.equal(findRetry('mohamed.ali@gmail.com', confirmed), null, 'not itself');
+});
+
+test('one likely reason each', () => {
+  const now = '2026-12-19T10:00:00Z';
+  assert.equal(reasonOf({ email: 'x.y@gamil.com', sent_at: now }).key, 'typo');
+  assert.equal(reasonOf({ email: 'x.y@gamil.com', sent_at: null }).key, 'typo', 'a typo explains it first');
+  assert.equal(reasonOf({ email: 'x.y@nodot', sent_at: now }).key, 'broken');
+  assert.equal(reasonOf({ email: 'x.y@company.com', sent_at: null }).key, 'not_sent');
+  assert.equal(reasonOf({ email: 'x.y@company.com', sent_at: now }).key, 'no_code');
+  const a = analyze({ unconfirmed: [{ email: 'mohamed.ali@gamil.com', sent_at: now }, { email: 'real@yahoo.com', sent_at: now }, { email: 'z@corp.com', sent_at: null }], confirmed });
+  assert.deepEqual(a.count, { typo: 1, broken: 0, not_sent: 1, no_code: 1 });
+  assert.equal(a.retried, 1);
+  assert.equal(a.total, 3);
+  assert.deepEqual(analyze(null), { rows: [], count: { typo: 0, broken: 0, not_sent: 0, no_code: 0 }, retried: 0, total: 0 });
+});
+
+const data = { unconfirmed: [
+  { email: 'mohamed.ali@gamil.com', created_at: '2026-12-18T10:00:00Z', sent_at: '2026-12-18T10:00:01Z', attempts: 3 },
+  { email: 'lost.one@yahoo.com', created_at: '2026-12-18T09:00:00Z', sent_at: '2026-12-18T09:00:01Z', attempts: null },
+  { email: 'nobody@corp.com', created_at: '2026-12-17T09:00:00Z', sent_at: null }], confirmed };
+
+test('admin list: count, really lost, reasons, rows, guess note', () => {
+  const t = text(A.unconfirmedHTML(data));
+  assert.match(t, /طلبوا كود وما أكدوش 3/);
+  assert.match(t, /منهم 1 غالبًا رجعوا ودخلوا بإيميل صح، فاللي ضاعوا فعلًا حوالي 2/);
+  assert.match(t, /تخمين/);
+  assert.match(t, /mohamed\.ali@gamil\.com .* 3 مرات.*غالبًا: الإيميل مكتوب غلط · قصده @gmail\.com.*mohamed\.ali@gmail\.com/);
+  assert.match(t, /lost\.one@yahoo\.com .* الكود اتبعت ومحدش كتبه/);
+  assert.match(t, /nobody@corp\.com .* غالبًا: الكود ما اتبعتش/);
+});
+
+test('admin list: filter by reason and search', () => {
+  let t = text(A.unconfirmedHTML(data, { reason: 'typo' }));
+  assert.match(t, /mohamed\.ali@gamil\.com/);
+  assert.doesNotMatch(t, /lost\.one@yahoo\.com/);
+  assert.match(t, /الدومين بعد @ فيه غلطة/);
+  t = text(A.unconfirmedHTML(data, { reason: 'retried' }));
+  assert.doesNotMatch(t, /nobody@corp\.com/);
+  t = text(A.unconfirmedHTML(data, { q: 'LOST' }));
+  assert.match(t, /lost\.one@yahoo\.com/);
+  assert.doesNotMatch(t, /nobody@corp\.com/);
+});
+
+test('admin list: setup, offline, empty, no html from emails', () => {
+  assert.match(text(A.unconfirmedHTML(null, { err: 'setup' })), /admin-stats\.sql/);
+  assert.match(text(A.unconfirmedHTML(null, { err: 'offline' })), /محتاج نت/);
+  assert.match(text(A.unconfirmedHTML({ unconfirmed: [], confirmed: [] })), /مفيش حد هنا/);
+  assert.doesNotMatch(A.unconfirmedHTML({ unconfirmed: [{ email: '<img src=x>@gmail.com', sent_at: null, created_at: '2026-12-18T10:00:00Z' }], confirmed: [] }), /<img/);
+});

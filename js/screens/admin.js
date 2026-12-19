@@ -13,12 +13,25 @@ import * as sync from '../sync.js';
 import * as M from '../model.js';
 import * as push from '../push.js';
 import { bytesToB64u, b64uToBytes } from '../push-core.js';
+import { analyze } from '../unconfirmed.js';
 
 let keys = null;   // made on this phone, shown once, never saved anywhere
-const st = { tab: 'users', ins: null, ierr: '', pstats: null, perr: '', ploading: false, stats: null, users: null, q: '', filter: 'all', open: null, err: '', loading: false, vq: '', vg: 'male' };
+const st = { tab: 'users', ins: null, ierr: '', pstats: null, perr: '', ploading: false, stats: null, users: null, q: '', filter: 'all', open: null, err: '', loading: false, vq: '', vg: 'male', un: null, uerr: '', ureason: 'all' };
 let searchT = null;
 
+async function loadUnconfirmed() {
+  st.loading = true; st.uerr = ''; render();
+  try {
+    const [stats, un] = await Promise.all([api.adminStats(), api.adminUnconfirmed()]);
+    st.stats = stats; st.un = un;
+  } catch (e) {
+    st.uerr = e.code === 'offline' || e.code === 'network' ? 'offline'
+      : (e.status === 404 || /admin_unconfirmed_users|PGRST202|42883/.test(String(e.message || ''))) ? 'setup' : 'error';
+  }
+  st.loading = false; render();
+}
 async function load() {
+  if (st.filter === 'unconfirmed') return loadUnconfirmed();
   st.loading = true; st.err = ''; render();
   try {
     const [stats, users] = await Promise.all([api.adminStats(), api.adminUsers(st.q.trim(), st.filter)]);
@@ -80,11 +93,12 @@ export const admin = {
       <div class="grid2 mt16">${stats.map(([l, v]) => `<div class="stat"><span class="l">${l.replace('Pro', en('Pro'))}</span><span class="n">${v == null ? '—' : n(fmtInt(v))}</span></div>`).join('')}</div>
       ${insightsHTML(st.ins, { err: st.ierr })}
       <div class="search mt16">${icon('search', 18)}<input type="search" placeholder="${L('دوّر بالإيميل', 'Search by email')}" value="${esc(st.q)}" data-in="q" data-keep="q"></div>
-      <div class="chips mt12">${[['all', L('الكل', 'All')], ['active', L('نشط', 'Active')], ['blocked', L('مقفول', 'Blocked')], ['pro', 'Pro']].map(([k, l]) => `<button class="chip ${st.filter === k ? 'on' : ''}" style="height:36px" data-a="filter" data-v="${k}">${k === 'pro' ? en(l) : l}</button>`).join('')}</div>
+      <div class="chips mt12">${[['all', L('الكل', 'All')], ['active', L('نشط', 'Active')], ['blocked', L('مقفول', 'Blocked')], ['pro', 'Pro'], ['unconfirmed', L('ما أكدوش الكود', 'Never confirmed')]].map(([k, l]) => `<button class="chip ${st.filter === k ? 'on' : ''}" style="height:36px" data-a="filter" data-v="${k}">${k === 'pro' ? en(l) : l}</button>`).join('')}</div>
+      ${st.filter === 'unconfirmed' ? unconfirmedHTML(st.un, { err: st.uerr, loading: st.loading, q: st.q, reason: st.ureason }) : `
       ${st.err ? `<div class="empty mt16">${st.err}<br><button class="link mt8" data-a="reload">${L('جرّب تاني', 'Try again')}</button></div>` : ''}
       ${st.loading && !st.users ? '<div class="center mt24"><span class="spinner"></span></div>' : ''}
       <div class="mt8">${users || (st.users && !st.err ? `<div class="empty mt16">${L('مفيش حد بالبحث ده.', 'Nobody matches this search.')}</div>` : '')}</div>
-      ${st.users && st.users.length >= 200 ? `<p class="xs muted3 mt8">${L('بيظهر أول 200 بس.. دوّر بالإيميل عشان توصل لحد معيّن.', 'Only the first 200 show. Search by email to find someone.')}</p>` : ''}
+      ${st.users && st.users.length >= 200 ? `<p class="xs muted3 mt8">${L('بيظهر أول 200 بس.. دوّر بالإيميل عشان توصل لحد معيّن.', 'Only the first 200 show. Search by email to find someone.')}</p>` : ''}`}
     </div>`;
   },
   actions: {
@@ -109,7 +123,8 @@ export const admin = {
       try { await navigator.clipboard.writeText(v); toast(L('اتنسخ', 'Copied')); } catch { toast(L('علّم على النص وانسخه بإيدك', 'Select the text and copy it by hand')); }
     },
     reload: () => load(),
-    q: (el) => { st.q = el.value; clearTimeout(searchT); searchT = setTimeout(load, 400); },
+    q: (el) => { st.q = el.value; clearTimeout(searchT); searchT = setTimeout(() => (st.filter === 'unconfirmed' ? render() : load()), st.filter === 'unconfirmed' ? 150 : 400); },
+    ureason: (el) => { st.ureason = el.dataset.v; render(); },
     filter: (el) => { st.filter = el.dataset.v; load(); },
     toggleU: (el) => { st.open = st.open === el.dataset.id ? null : el.dataset.id; render(); },
     status: async (el) => {
@@ -212,6 +227,43 @@ export function sendWhen(t, now = new Date()) {
   return `${day} ${clock}`;
 }
 // "About the users": totals only, never one person's details.
+// ---------- accounts that never confirmed the sign-in code ----------
+const UN_REASONS = {
+  typo: [L('الإيميل مكتوب غلط', 'Email typed wrong'), L('الدومين بعد @ فيه غلطة، فالكود راح لمكان مش موجود.', 'The part after @ has a slip, so the code went nowhere.')],
+  broken: [L('الإيميل ناقص أو شكله غلط', 'Email incomplete or malformed'), L('الإيميل نفسه مش مكتمل، فمستحيل الكود يوصل.', "The address itself isn't complete, so the code can't arrive.")],
+  not_sent: [L('الكود ما اتبعتش', 'Code never sent'), L('Supabase ما سجّلش إنه بعت الكود، غالبًا مشكلة في إرسال الإيميل وقتها.', "Supabase has no record of sending it; likely an email-sending problem at the time.")],
+  no_code: [L('الكود اتبعت ومحدش كتبه', 'Code sent, never typed'), L('ممكن راح Spam، أو اتأخر، أو الشخص ساب البرنامج قبل ما يكتبه.', 'It may have gone to spam, arrived late, or the person left first.')]
+};
+export function unconfirmedHTML(data, state = {}) {
+  if (state.err === 'setup') return `<div class="card tint mt16"><div class="bold">${L('القايمة دي محتاجة خطوة واحدة', 'This list needs one step')}</div>
+    <p class="small muted mt4">${L('شغّل ملف supabase/admin-stats.sql تاني في Supabase (SQL Editor ← New query ← الصق ← Run)، وبعدين افتح الفلتر ده تاني.', 'Run supabase/admin-stats.sql again in Supabase (SQL Editor → New query → paste → Run), then open this filter again.')}</p>
+    <button class="btn btn-outline btn-sm mt12" data-a="reload">${L('جرّب تاني', 'Try again')}</button></div>`;
+  if (state.err) return `<div class="empty mt16">${state.err === 'offline' ? L('محتاج نت عشان القايمة تظهر.', 'This list needs internet.') : L('القايمة مظهرتش دلوقتي.', "The list didn't load.")}<br><button class="link mt8" data-a="reload">${L('جرّب تاني', 'Try again')}</button></div>`;
+  if (!data) return state.loading ? '<div class="center mt24"><span class="spinner"></span></div>' : '';
+  const a = analyze(data);
+  if (!a.total) return `<div class="empty mt16">${L('كل اللي طلبوا كود أكدوه. مفيش حد هنا.', 'Everyone who asked for a code confirmed it.')}</div>`;
+  const lost = a.total - a.retried;
+  const reason = state.reason || 'all', q = String(state.q || '').trim().toLowerCase();
+  const shown = a.rows.filter((r) => (reason === 'all' || (reason === 'retried' ? r.retry : r.key === reason)) && (!q || r.email.includes(q)));
+  const keys = ['typo', 'not_sent', 'no_code', 'broken'].filter((k) => a.count[k]);
+  const chip = (k, l, c) => `<button class="chip ${reason === k ? 'on' : ''}" style="height:34px" data-a="ureason" data-v="${k}">${l} <b>${n(fmtInt(c))}</b></button>`;
+  const rows = shown.map((r) => `<div class="card mt8" style="padding:12px">
+      <div class="bold ellipsis ltr" dir="ltr" style="text-align:start">${esc(r.email)}</div>
+      <div class="xs muted mt4">${L('طلب الكود', 'Asked')} ${dateShort(r.created_at)}${r.attempts > 1 ? ' · ' + L(`${n(r.attempts)} مرات`, `${n(r.attempts)} times`) : ''}</div>
+      <div class="small mt8"><span class="bold">${L('غالبًا', 'Likely')}: ${UN_REASONS[r.key][0]}</span>${r.fix ? ` · ${L('قصده', 'meant')} ${en('@' + r.fix)}` : ''}</div>
+      ${r.retry ? `<div class="xs mt4" style="color:var(--accent)">${L('غالبًا نفس الشخص ودخل بعدها بـ', 'Likely the same person, later signed in as')} ${en(r.retry)}</div>` : ''}
+    </div>`).join('');
+  return `<div class="card tint mt16">
+      <div class="row between"><span class="bold">${L('طلبوا كود وما أكدوش', 'Asked for a code, never confirmed')}</span><span class="bold">${n(fmtInt(a.total))}</span></div>
+      <p class="xs muted mt4">${a.retried ? L(`منهم ${n(fmtInt(a.retried))} غالبًا رجعوا ودخلوا بإيميل صح، فاللي ضاعوا فعلًا حوالي ${n(fmtInt(lost))}.`, `${n(fmtInt(a.retried))} of them likely came back with the right email, so about ${n(fmtInt(lost))} were really lost.`) : L('ولا واحد منهم باين إنه رجع دخل بإيميل تاني.', 'None of them seems to have come back with another email.')}</p>
+      <div class="ins-wide">${bars(keys.map((k) => [UN_REASONS[k][0], a.count[k]]))}</div>
+      <p class="xs muted3 mt8">${L('الأسباب دي تخمين من شكل الإيميل وبيانات Supabase، مش أكيدة. ومحدش منهم اتمسح.', "These reasons are guesses from the email and Supabase's records, not certain. None of them was deleted.")}</p>
+    </div>
+    <div class="chips mt12">${chip('all', L('الكل', 'All'), a.total)}${keys.map((k) => chip(k, UN_REASONS[k][0], a.count[k])).join('')}${a.retried ? chip('retried', L('رجعوا دخلوا', 'Came back'), a.retried) : ''}</div>
+    ${reason !== 'all' && reason !== 'retried' ? `<p class="xs muted mt8">${UN_REASONS[reason][1]}</p>` : ''}
+    <div class="mt8">${rows || `<div class="empty mt16">${L('مفيش حد بالبحث ده.', 'Nobody matches this search.')}</div>`}</div>`;
+}
+
 const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
 const pctTxt = (v) => L(`${n(v)}٪`, `${n(v)}%`);
 function bars(rows) {

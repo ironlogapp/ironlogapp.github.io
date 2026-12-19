@@ -102,6 +102,45 @@ begin
   return out;
 end $$;
 
+-- ============================================================
+-- Accounts that asked for a sign-in code and never confirmed it (Dec 19 2026). Hidden from
+-- the user list and every number above; the admin opens them with the «ما أكدوش الكود» filter.
+-- The app guesses a likely reason from these facts; nothing here is deleted.
+--   sent_at    when Supabase last sent the code (empty = it never went out)
+--   attempts   how many times a code was asked for (from Supabase's own log, if it has one)
+--   confirmed  the confirmed emails, so the app can spot the same person signing up again
+--              with the email typed right (the admin already sees these in the user list)
+-- ============================================================
+create or replace function public.admin_unconfirmed_users()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare tries jsonb := '{}'::jsonb;
+begin
+  if not public.is_admin() then raise exception 'not allowed' using errcode = '42501'; end if;
+  -- Supabase's own log of code requests, when the project keeps one.
+  if to_regclass('auth.audit_log_entries') is not null then
+    begin
+      execute $q$
+        select coalesce(jsonb_object_agg(a.uid, a.c), '{}'::jsonb) from (
+          select e.payload->>'actor_id' uid, count(*) c
+          from auth.audit_log_entries e
+          where e.payload->>'action' in ('user_confirmation_requested', 'user_recovery_requested', 'user_repeated_signup')
+            and e.payload->>'actor_id' in (select id::text from auth.users where email_confirmed_at is null)
+          group by 1) a $q$ into tries;
+    exception when others then tries := '{}'::jsonb;
+    end;
+  end if;
+  return jsonb_build_object(
+    'unconfirmed', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'email', lower(coalesce(u.email, '')), 'created_at', u.created_at,
+               'sent_at', greatest(u.confirmation_sent_at, u.recovery_sent_at),
+               'attempts', (tries->>(u.id::text))::int) order by u.created_at desc)
+      from auth.users u where u.email_confirmed_at is null), '[]'::jsonb),
+    'confirmed', coalesce((
+      select jsonb_agg(lower(u.email) order by u.created_at)
+      from auth.users u where u.email_confirmed_at is not null and u.email is not null), '[]'::jsonb));
+end $$;
+
 -- The three sends of Friday Dec 18 2026, before this log existed (counts from the GitHub logs).
 insert into public.push_log (at, kind, label, sent, failed, gone)
 select v.at, 'announce', v.label, v.sent, 0, 0
@@ -110,6 +149,7 @@ from (values ('2026-12-18T09:35:15Z'::timestamptz, 'jumuah-kahf-2026-12-18', 4),
              ('2026-12-18T11:07:24Z'::timestamptz, 'jumuah-salawat-2026-12-18', 9)) v(at, label, sent)
 where not exists (select 1 from public.push_log where at < '2026-12-18T12:00:00Z');
 
-revoke all on function public.push_log_add(jsonb), public.admin_push_stats(), public.admin_user_insights() from public, anon, authenticated;
+revoke all on function public.push_log_add(jsonb), public.admin_push_stats(), public.admin_user_insights(),
+  public.admin_unconfirmed_users() from public, anon, authenticated;
 grant execute on function public.push_log_add(jsonb) to service_role;
-grant execute on function public.admin_push_stats(), public.admin_user_insights() to authenticated;
+grant execute on function public.admin_push_stats(), public.admin_user_insights(), public.admin_unconfirmed_users() to authenticated;
