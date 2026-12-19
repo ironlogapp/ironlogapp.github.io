@@ -44,7 +44,7 @@ export const ANNOUNCEMENTS = [
     en: { title: 'New in Iron Log 🔥', body: 'After every workout you\'ll get a picture to share on your Story, and you can track your weight week by week. Open it and try.' }
   },
   {
-    id: 'podcasts-2026-12-19', at: '2026-12-19T12:38:00Z', // the «اسمع وانت بتتمرن» card went live · his exact words, approved Dec 19
+    id: 'podcasts-2026-12-19', at: '2026-12-19T12:38:00Z', sent: true, // the «اسمع وانت بتتمرن» card went live · went out by hand to 44 phones (40 men, 4 women), never again
     ar: { title: 'جديد: بودكاست وانت بتتمرن 🎧', m: 'تقدر دلوقتي تسمع على Iron Log بودكاستات زي وعي وفنجان وثمانية وغيرهم كتير وانت بتتمرن.', f: 'تقدري دلوقتي تسمعي على Iron Log بودكاستات زي وعي وفنجان وثمانية وغيرهم كتير وانتي بتتمرني.' },
     en: { title: 'New: podcasts while you train 🎧', body: 'You can now listen to podcasts like Waie, Fnjan, Thmanyah and many more on Iron Log while you train.' }
   }
