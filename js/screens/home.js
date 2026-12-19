@@ -80,7 +80,7 @@ export function weighCard(s) {
   const ph = last ? fmtNum(toDisp(last, unit)) : (unit === 'lb' ? '170' : '75');
   return `<section class="card weigh mt16"><button class="nudge-x" data-a="weighHide" aria-label="${L('إخفاء', 'Hide')}">${icon('close', 16)}</button>
     <div class="row" style="gap:12px;padding-inline-end:36px"><span class="nudge-ic">${icon('scale', 22)}</span>
-      <div class="col" style="gap:2px"><div class="bold" style="font-size:17px">${L('اتوزنت الأسبوع ده؟', 'Weighed in this week?')}</div>
+      <div class="col" style="gap:2px"><div class="bold" style="font-size:17px">${L('وزنك كام الأسبوع ده؟ ⚖', 'What\'s your weight this week? ⚖')}</div>
       <div class="small muted">${L('سجّل وزنك وشوف تغيّرك في صفحة التقدم', 'Log your weight and see how it changes on Progress')}</div></div></div>
     <div class="row gap8 mt12"><input type="number" inputmode="decimal" step="any" min="20" max="400" class="ltr grow${weigh.err ? ' invalid' : ''}" style="text-align:center;font-size:20px;font-weight:800;height:48px" placeholder="${ph}" value="${esc(weigh.v)}" data-in="weighV" data-enter="weighSave" data-keep="weigh" aria-label="${L('وزنك', 'Your weight')}"${weigh.err ? ' aria-invalid="true" aria-describedby="err-weigh"' : ''}>
       <span class="muted bold" style="min-width:30px">${unitWord(unit)}</span>
