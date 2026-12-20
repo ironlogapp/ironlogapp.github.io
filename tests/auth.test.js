@@ -35,6 +35,12 @@ test('sign-in: the guard and the code screen use it', async () => {
   const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
   const auth = readFileSync(new URL('../js/screens/auth.js', import.meta.url), 'utf8');
   assert.match(app, /freshPendingCode\(db\.getMeta\('pendingEmail'\), db\.getMeta\('pendingAt'\)\) \? '\/code' : '\/login'/);
-  assert.equal((auth.match(/setMeta\('pendingAt', Date\.now\(\)\)/g) || []).length, 2, 'set on send and on resend');
+  assert.ok((auth.match(/setMeta\('pendingAt', Date\.now\(\)\)/g) || []).length >= 2, 'set on send and on resend');
   assert.equal((auth.match(/setMeta\('pendingAt', null\)/g) || []).length, 2, 'cleared on success and on change email');
+});
+
+test('sign-in: asking again too soon for the same email goes to the code screen, not a dead end', async () => {
+  const { readFileSync } = await import('node:fs');
+  const auth = readFileSync(new URL('../js/screens/auth.js', import.meta.url), 'utf8');
+  assert.match(auth, /if \(rateLimited\(e\) && email === db\.getMeta\('pendingEmail'\)\) \{[\s\S]*?go\('\/code'\);\s*return;/);
 });

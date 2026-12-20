@@ -16,7 +16,7 @@ let tick = null;
 const errMsg = () => (typeof st.error === 'function' ? st.error() : st.error);
 function errText(e) {
   if (e.code === 'offline' || e.code === 'network') return L('محتاج نت أول مرة بس عشان تدخل.. اتأكد إن النت شغال.', 'You need internet the first time only. Check your connection.');
-  if (e.status === 429 || /rate/i.test(e.code) || /rate/i.test(e.message)) return L('طلبت الكود كتير.. استنى شوية وجرب تاني.', 'Too many code requests. Wait a bit and try again.');
+  if (rateLimited(e)) return L('طلبت الكود كتير.. استنى شوية وجرب تاني.', 'Too many code requests. Wait a bit and try again.');
   if (/otp_expired|invalid|expired/i.test(e.code + e.message) || e.status === 403) return L('الكود غلط أو خلص.. اتأكد منه أو اطلب كود جديد.', 'The code is wrong or expired. Check it or ask for a new one.');
   if (/email/i.test(e.code) && e.status === 400) return L('الإيميل ده مش مظبوط.', 'This email isn\'t valid.');
   return L('حصلت مشكلة.. جرب تاني كمان شوية.', 'Something went wrong. Try again in a bit.');
@@ -34,9 +34,22 @@ async function send() {
     db.setMeta('pendingEmail', email);
     db.setMeta('pendingAt', Date.now());
     go('/code');
-  } catch (e) { st.error = () => errText(e); }
+  } catch (e) {
+    // "Too many requests" for the email we already sent a code to: that code is still good,
+    // so take them to the code screen instead of a dead end (the page may have reloaded meanwhile).
+    if (rateLimited(e) && email === db.getMeta('pendingEmail')) {
+      st.email = email; st.code = ''; st.error = ''; st.resendAt = Date.now() + 60000;
+      if (!freshPendingCode(email, db.getMeta('pendingAt'))) db.setMeta('pendingAt', Date.now());
+      st.sending = false;
+      toast(L('الكود اللي بعتناهولك قبل كده لسه شغال.. اكتبه هنا', 'The code we already sent you still works. Type it here'));
+      go('/code');
+      return;
+    }
+    st.error = () => errText(e);
+  }
   st.sending = false; render();
 }
+const rateLimited = (e) => e && (e.status === 429 || /rate/i.test(String(e.code || '')) || /rate/i.test(String(e.message || '')));
 
 export const login = {
   enter() { st.error = ''; st.bad = false; st.email = st.email || db.getMeta('pendingEmail') || ''; },
