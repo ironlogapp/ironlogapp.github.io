@@ -254,7 +254,7 @@ function pushCard(isAdmin) {
   if (st === 'denied') return note(L(isFemUser() ? 'الإشعارات مقفولة لـ Iron Log من إعدادات الموبايل. افتحي الإعدادات وشغّليها، وبعدين ارجعي هنا.' : 'الإشعارات مقفولة لـ Iron Log من إعدادات الموبايل. افتح الإعدادات وشغّلها، وبعدين ارجع هنا.', 'Notifications are blocked for Iron Log in your phone\'s settings. Turn them on there, then come back here.'));
   if (st === 'off') {
     return `${head}<div class="card">
-      <p class="small muted2">${L((isFemUser() ? 'تذكير في أيام تمرينك، وإشعار لما تكسري رقم، وملخص' : 'تذكير في أيام تمرينك، وإشعار لما تكسر رقم، وملخص') + ' أسبوعك كل جمعة. وتقدر تقفل أي نوع منهم من هنا.', 'A reminder on your training days, a note when you break a record, and your week\'s summary every Friday. You can turn any of them off here.')}</p>
+      <p class="small muted2">${L((isFemUser() ? 'تذكير في أيام تمرينك ورسالة في أيام راحتك، وإشعار لما تكسري رقم، وملخص' : 'تذكير في أيام تمرينك ورسالة في أيام راحتك، وإشعار لما تكسر رقم، وملخص') + ' أسبوعك كل جمعة. وتقدر تقفل أي نوع منهم من هنا.', 'A reminder on your training days and a note on rest days, a note when you break a record, and your week\'s summary every Friday. You can turn any of them off here.')}</p>
       <button class="btn btn-primary btn-sm mt12" data-a="pushOn"${pushBusy ? ' disabled' : ''}>${icon('clock', 18)}${pushBusy ? L('لحظة…', 'One moment…') : L('شغّل الإشعارات', 'Turn on notifications')}</button>
     </div>`;
   }
@@ -278,7 +278,7 @@ function pushDaysSheet() {
   let hour = p.hour, err = '';
   open({
     render: () => `<div class="h3">${L('أيام وميعاد التذكير', 'Reminder days and time')}</div>
-      <p class="small muted mt4">${L('في الأيام دي هيوصلك تذكير، إلا لو اتمرنت قبله.', 'On these days you get a reminder, unless you\'ve already trained.')}</p>
+      <p class="small muted mt4">${L(isFemUser() ? 'في الأيام دي هيوصلك تذكير بالتمرين، وباقي الأيام رسالة يوم راحة، في نفس الميعاد. ولو اتمرنتي قبله مش هيوصلك حاجة.' : 'في الأيام دي هيوصلك تذكير بالتمرين، وباقي الأيام رسالة يوم راحة، في نفس الميعاد. ولو اتمرنت قبله مش هيوصلك حاجة.', 'On these days you get a workout reminder, and on the others a rest-day note, at the same time. Nothing if you\'ve already trained.')}</p>
       <div class="row wrap gap8 mt16">${WEEK_ORDER.map((d) => `<button class="chip ${days.has(d) ? 'on' : ''}" data-a="d" data-v="${d}" aria-pressed="${days.has(d)}">${esc(WEEKDAYS[d])}</button>`).join('')}</div>
       <div class="small muted mt16">${L('الميعاد', 'Time')}</div>
       <div class="row wrap gap8 mt8">${HOURS.map((h) => `<button class="chip ${hour === h ? 'on' : ''}" data-a="h" data-v="${h}" aria-pressed="${hour === h}">${esc(hourLabel(h))}</button>`).join('')}</div>

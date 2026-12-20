@@ -257,7 +257,9 @@ function editVideo(id) {
 // Which notification a log row is, in words.
 export function sendName(row, older = []) {
   const id = row.label || '';
-  const base = row.kind === 'remind' ? L('تذكير يوم التمرين', 'Workout-day reminder')
+  const base = row.kind === 'remind' && id === 'rest-day' ? L('رسالة يوم الراحة', 'Rest-day message')
+    : row.kind === 'remind' && id === 'remind-all' ? L('تذكير التمرين للكل', 'Workout reminder to everyone')
+    : row.kind === 'remind' ? L('تذكير يوم التمرين', 'Workout-day reminder')
     : row.kind === 'weekly' ? L('ملخص الأسبوع', 'Weekly summary')
     : row.kind === 'test' ? L('إشعار تجربة', 'Test notification')
     : /kahf/.test(id) ? L('سورة الكهف', 'Surat Al-Kahf')

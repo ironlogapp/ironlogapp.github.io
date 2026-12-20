@@ -13,9 +13,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'scheduled = what is due now · test = one test notification to admin accounts'
+        description: 'scheduled = what is due now · test = one test notification to admin accounts · test-remind = the workout reminder and rest-day message, admin accounts only · remind-all = one-off workout reminder to everyone, today'
         type: choice
-        options: [scheduled, test]
+        options: [scheduled, test, test-remind, remind-all]
         default: scheduled
 
 permissions:
