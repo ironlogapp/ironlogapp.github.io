@@ -32,3 +32,13 @@ test('no tappable element is bare text: every <button>/<a> with a data-a or href
   const allowed = bare.filter(([, tag, a]) => !/data-a="(w|r|step|st)"/.test(a) && !(tag === 'a' && /style="color/.test(a)));
   assert.deepEqual(allowed.map((m) => m[0]), []);
 });
+
+test('settings: profile on top, every tile opens its own page', () => {
+  const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  const st = readFileSync(new URL('../js/screens/settings.js', import.meta.url), 'utf8');
+  assert.match(app, /route\('\/settings\/:sec', settings\)/);
+  const tiles = [...st.matchAll(/tile\('(\w+)'/g)].map((m) => m[1]);
+  assert.deepEqual(tiles, ['programs', 'training', 'notify', 'sounds', 'pro', 'data']);
+  for (const k of [...tiles, 'lang', 'premium']) assert.match(st, new RegExp(`\\n\\s+${k}: \\[`), k);
+  assert.match(st, /topbar\(SUB\[sec\]\[0\], \{ back: '\/settings' \}\)/);
+});

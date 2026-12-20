@@ -38,6 +38,7 @@ route('/summary/:id', summary);
 route('/history', history);
 route('/progress', progress);
 route('/settings', settings);
+route('/settings/:sec', settings);
 route('/programs', programs);
 route('/program/:id', programDetail);
 route('/program-edit/:id', programEdit);
