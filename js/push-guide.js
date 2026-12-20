@@ -9,7 +9,15 @@ const SITE = 'ironlogapp.github.io';
 
 // b = browserOf(user agent) from push-core; standalone = opened from the Home Screen icon.
 // Returns { kind, title, steps: [string] } with the Arabic worded for him or her.
-export function guideFor(b = { name: 'chrome' }, { standalone = false, fem = false } = {}) {
+export function guideFor(b = { name: 'chrome' }, opts = {}) {
+  const g = guideBase(b, opts);
+  // The last step everywhere: try it.
+  const en = isEn(); const fem = !!opts.fem;
+  g.steps.push(en ? 'Then tap "Send a test notification". If it shows up, notifications are working ✅'
+    : fem ? 'بعدها دوسي «جرّبي إشعار»، ولو وصلك يبقى الإشعارات شغالة ✅' : 'بعدها دوس «جرّب إشعار»، ولو وصلك يبقى الإشعارات شغالة ✅');
+  return g;
+}
+function guideBase(b, { standalone = false, fem = false } = {}) {
   const en = isEn();
   const F = (m, f) => (fem ? f : m);
   const T = (ar, arF, english) => (en ? english : F(ar, arF));
@@ -99,16 +107,31 @@ export function guideFor(b = { name: 'chrome' }, { standalone = false, fem = fal
   };
 }
 
-// The sheet. reason = an optional first line (what just went wrong).
-export function guideSheet(g, reason = '') {
+// The sheet. reason = an optional first line (what just went wrong). canTest = notifications are on
+// here, so the sheet has its own «جرّب إشعار» button.
+export function guideSheet(g, reason = '', { canTest = false, fem = false } = {}) {
   const en = isEn();
   return `<div class="h3">${esc(g.title)}</div>
     ${reason ? `<p class="small mt8" style="color:var(--warn, #f5a524)">${esc(reason)}</p>` : ''}
     <ol class="nudge-steps">${g.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
-    <button class="btn btn-primary mt20" data-a="ok">${en ? 'Got it' : 'تمام'}</button>`;
+    ${canTest ? `<button class="btn btn-outline mt20" data-a="test">${en ? 'Send a test notification' : fem ? 'جرّبي إشعار' : 'جرّب إشعار'}</button>` : ''}
+    <button class="btn btn-primary ${canTest ? 'mt8' : 'mt20'}" data-a="ok">${en ? 'Got it' : 'تمام'}</button>`;
 }
 
-export function openGuide(b, opts = {}, reason = '') {
+// onTest: optional; shows the test button and runs it (it opens the «وصلك؟» check itself).
+export function openGuide(b, opts = {}, reason = '', onTest = null) {
   const g = guideFor(b, opts);
-  open({ render: () => guideSheet(g, reason), actions: { ok: () => close() } });
+  open({ render: () => guideSheet(g, reason, { canTest: !!onTest, fem: opts.fem }), actions: { ok: () => close(), test: () => { close(); onTest && onTest(); } } });
+}
+
+// After a test notification: did it show up? «ما وصلش» opens the steps.
+export function testCheckSheet(fem = false) {
+  const en = isEn();
+  return `<div class="h3">${en ? 'Test notification sent' : 'اتبعتلك إشعار تجربة'}</div>
+    <p class="small muted mt8">${en ? 'Did it show up at the top of your screen?' : fem ? 'ظهرلك فوق في الشاشة؟' : 'ظهرلك فوق في الشاشة؟'}</p>
+    <button class="btn btn-primary mt20" data-a="yes">${en ? 'Yes, it showed' : 'أيوه، وصل'}</button>
+    <button class="btn btn-outline mt8" data-a="no">${en ? 'No, nothing' : 'لا، ما وصلش'}</button>`;
+}
+export function openTestCheck(fem, onYes, onNo) {
+  open({ render: () => testCheckSheet(fem), actions: { yes: () => { close(); onYes && onYes(); }, no: () => { close(); onNo && onNo(); } } });
 }

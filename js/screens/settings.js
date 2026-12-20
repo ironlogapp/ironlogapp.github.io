@@ -11,7 +11,7 @@ import * as api from '../api.js';
 import * as sync from '../sync.js';
 import * as push from '../push.js';
 import { WEEK_ORDER, HOURS, WEEKLY_HOUR } from '../push-core.js';
-import { openGuide } from '../push-guide.js';
+import { openGuide, openTestCheck } from '../push-guide.js';
 import { logout } from '../app.js';
 import { restLabel, openPlateCalc } from './workout.js';
 import { openContact } from './help.js';
@@ -188,7 +188,7 @@ export const settings = {
       if (res === 'on' || res === 'dismissed') toast(msg.text, msg.ms);
       else openGuide(push.browser(), push.guideOpts(isFemUser()), msg.text);
     },
-    pushGuide: () => openGuide(push.browser(), push.guideOpts(isFemUser())),
+    pushGuide: () => openGuide(push.browser(), push.guideOpts(isFemUser()), '', push.state() === 'on' ? runTest : null),
     pushOff: async () => {
       const ok = await confirm({ title: L('تقفل الإشعارات؟', 'Turn off notifications?'), body: L('مش هيوصلك تذكير ولا ملخص على الموبايل ده.', 'You won\'t get reminders or summaries on this phone.'), ok: L('اقفلها', 'Turn off') });
       if (!ok) return;
@@ -204,14 +204,7 @@ export const settings = {
       if (!(await sent)) toast(L('اتحفظ على الموبايل، وهيتبعت أول ما النت يرجع', 'Saved on this phone, it will send when you\'re back online'));
     },
     pushDays: () => pushDaysSheet(),
-    pushTest: async () => {
-      // One test at a time: on iPhone every tap stacks one more notification.
-      if (testBusy) return;
-      testBusy = true; render();
-      const ok = await push.test(isFemUser());
-      toast(ok ? L('اتبعت. بص على الإشعارات بتاعتك', 'Sent. Check your notifications') : L('معرفتش أبعت إشعار. اتأكد إن الإشعارات مسموحة.', 'Couldn\'t show a notification. Check that notifications are allowed.'));
-      setTimeout(() => { testBusy = false; render(); }, 8000);
-    },
+    pushTest: () => runTest(),
     row: (el) => ({ unit: unitSheet, bw: bwSheet, rest: restSheet, bar: barSheet, plates: platesSheet }[el.dataset.k])(),
     inc: () => incSheet(),
     export: () => open({
@@ -246,6 +239,19 @@ const daysLabel = (days) => (days.length === 7 ? L('كل يوم', 'Every day') :
 let pushBusy = false;
 let testBusy = false;
 
+// «جرّب إشعار» (everyone, his ask Dec 20): shows a notification on this phone, then asks whether it
+// showed up. If it couldn't be shown, or the answer is «ما وصلش», the steps open.
+async function runTest() {
+  if (testBusy) return;   // one at a time: on iPhone every tap stacks one more notification
+  testBusy = true; render();
+  const fem = isFemUser();
+  const steps = (reason) => openGuide(push.browser(), push.guideOpts(fem), reason, push.state() === 'on' ? runTest : null);
+  const ok = await push.test(fem);
+  setTimeout(() => { testBusy = false; render(); }, 8000);
+  if (!ok) { steps(L(fem ? 'معرفتش أبعت إشعار على الموبايل ده. جرّبي الخطوات دي.' : 'معرفتش أبعت إشعار على الموبايل ده. جرّب الخطوات دي.', 'Couldn\'t show a notification on this phone. Try these steps.')); return; }
+  setTimeout(() => openTestCheck(fem, () => toast(L('تمام، الإشعارات شغالة ✅', 'Great, notifications are working ✅')), () => steps(L(fem ? 'لو الإشعار ما ظهرش، يبقى الموبايل مانعه. جرّبي الخطوات دي.' : 'لو الإشعار ما ظهرش، يبقى الموبايل مانعه. جرّب الخطوات دي.', 'If it didn\'t show, the phone is blocking it. Try these steps.'))), 2500);
+}
+
 function pushCard(isAdmin) {
   const st = push.state();
   if (st === 'unconfigured') return '';
@@ -273,7 +279,8 @@ function pushCard(isAdmin) {
   return `${head}<div class="card" style="padding:4px 14px">${rows.map(([k, l, sub], i) => `<button class="row between" style="width:100%;min-height:58px;text-align:start;${i ? 'border-top:1px solid var(--surface2)' : ''}" data-a="pushToggle" data-k="${k}" role="switch" aria-checked="${!!p[k]}">
       <span class="col" style="gap:2px"><span>${l}</span><span class="xs muted">${esc(sub)}</span></span><span class="toggle ${p[k] ? 'on' : ''}"></span></button>`).join('')}
     ${p.remind ? `<button class="row between" style="width:100%;height:48px;border-top:1px solid var(--surface2)" data-a="pushDays"><span>${L('أيام وميعاد التذكير', 'Reminder days and time')}</span>${icon('chevR', 16)}</button>` : ''}
-    ${isAdmin ? `<button class="row between" style="width:100%;height:48px;border-top:1px solid var(--surface2)${testBusy ? ';opacity:.5' : ''}" data-a="pushTest"${testBusy ? ' disabled' : ''}><span>${testBusy ? L('اتبعت ✓', 'Sent ✓') : L('جرّب إشعار', 'Send a test')}</span>${icon('chevR', 16)}</button>` : ''}
+    <button class="row between" style="width:100%;height:48px;border-top:1px solid var(--surface2)${testBusy ? ';opacity:.5' : ''}" data-a="pushTest"${testBusy ? ' disabled' : ''}><span>${testBusy ? L('اتبعت ✓', 'Sent ✓') : L(isFemUser() ? 'جرّبي إشعار' : 'جرّب إشعار', 'Send a test notification')}</span>${icon('chevR', 16)}</button>
+    <button class="row between" style="width:100%;height:48px;border-top:1px solid var(--surface2)" data-a="pushGuide"><span>${L(isFemUser() ? 'إزاي أشغّل الإشعارات؟ شوفي الخطوات' : 'إزاي أشغّل الإشعارات؟ شوف الخطوات', 'How to turn on notifications')}</span>${icon('chevR', 16)}</button>
     <button class="row between" style="width:100%;height:48px;border-top:1px solid var(--surface2);color:var(--danger)" data-a="pushOff"><span>${L('اقفل الإشعارات على الموبايل ده', 'Turn off notifications on this phone')}</span></button>
   </div>`;
 }

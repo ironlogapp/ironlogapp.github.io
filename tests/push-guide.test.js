@@ -82,3 +82,20 @@ test('guide: the right steps for each phone and browser, for men, women and in E
   assert.match(G.guideSheet(g('chrome'), 'Reason here'), /Reason here/);
   setLang('ar');
 });
+
+test('guide: the last step is always to try a test notification; the sheet can carry the test button', () => {
+  setLang('ar');
+  for (const k of Object.keys(UA)) {
+    const g = G.guideFor(C.browserOf(UA[k]));
+    assert.match(g.steps.at(-1), /دوس «جرّب إشعار»، ولو وصلك يبقى الإشعارات شغالة/, k);
+    assert.match(G.guideFor(C.browserOf(UA[k]), { fem: true }).steps.at(-1), /دوسي «جرّبي إشعار»/, k);
+  }
+  const g = G.guideFor(C.browserOf(UA.chrome));
+  assert.match(G.guideSheet(g, '', { canTest: true }), /data-a="test"[^>]*>جرّب إشعار</);
+  assert.ok(!/data-a="test"/.test(G.guideSheet(g)), 'no test button when notifications are off');
+  const t = G.testCheckSheet();
+  assert.match(t, /اتبعتلك إشعار تجربة/); assert.match(t, /data-a="yes"/); assert.match(t, /data-a="no"[^>]*>لا، ما وصلش/);
+  setLang('en');
+  assert.match(G.guideFor(C.browserOf(UA.safari)).steps.at(-1), /Send a test notification/);
+  setLang('ar');
+});
