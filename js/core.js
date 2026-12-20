@@ -489,3 +489,10 @@ export const validEmail = (e) => {
   if (s.length > 254 || /\.\./.test(s)) return false;
   return /^[A-Za-z0-9_%+\-]+(\.[A-Za-z0-9_%+\-]+)*@([A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,24}$/.test(s);
 };
+
+// Sign-in: a code asked for in the last hour is still usable, so a page that reloads while the
+// person fetches it from their mail opens on the code screen again, not on "type your email".
+export const CODE_LIFE_MS = 3600e3;
+export function freshPendingCode(email, at, now = Date.now()) {
+  return email && Number.isFinite(+at) && +at > 0 && now - +at >= 0 && now - +at < CODE_LIFE_MS ? email : null;
+}

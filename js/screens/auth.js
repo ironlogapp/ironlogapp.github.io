@@ -6,7 +6,7 @@ import { langSwitch } from '../ui.js';
 import * as api from '../api.js';
 import * as db from '../db.js';
 import { afterLogin, logout } from '../app.js';
-import { cleanEmail, validEmail, latinDigits } from '../core.js';
+import { cleanEmail, validEmail, latinDigits, freshPendingCode } from '../core.js';
 export { validEmail };
 
 const CFG = window.IRONLOG_CONFIG || {};
@@ -16,7 +16,7 @@ let tick = null;
 const errMsg = () => (typeof st.error === 'function' ? st.error() : st.error);
 function errText(e) {
   if (e.code === 'offline' || e.code === 'network') return L('محتاج نت أول مرة بس عشان تدخل.. اتأكد إن النت شغال.', 'You need internet the first time only. Check your connection.');
-  if (e.status === 429 || /rate/i.test(e.code) || /rate/i.test(e.message)) return L('طلبت الكود كتير.. استنى شوية وجرب تاني.', 'Too many code requests. Wait a bit and try again.');
+  if (rateLimited(e)) return L('طلبت الكود كتير.. استنى شوية وجرب تاني.', 'Too many code requests. Wait a bit and try again.');
   if (/otp_expired|invalid|expired/i.test(e.code + e.message) || e.status === 403) return L('الكود غلط أو خلص.. اتأكد منه أو اطلب كود جديد.', 'The code is wrong or expired. Check it or ask for a new one.');
   if (/email/i.test(e.code) && e.status === 400) return L('الإيميل ده مش مظبوط.', 'This email isn\'t valid.');
   return L('حصلت مشكلة.. جرب تاني كمان شوية.', 'Something went wrong. Try again in a bit.');
@@ -32,10 +32,24 @@ async function send() {
     const r = await api.sendCode(email);
     st.email = email; st.code = ''; st.resendAt = Date.now() + 60000; st.demoCode = r.demoCode || '';
     db.setMeta('pendingEmail', email);
+    db.setMeta('pendingAt', Date.now());
     go('/code');
-  } catch (e) { st.error = () => errText(e); }
+  } catch (e) {
+    // "Too many requests" for the email we already sent a code to: that code is still good,
+    // so take them to the code screen instead of a dead end (the page may have reloaded meanwhile).
+    if (rateLimited(e) && email === db.getMeta('pendingEmail')) {
+      st.email = email; st.code = ''; st.error = ''; st.resendAt = Date.now() + 60000;
+      if (!freshPendingCode(email, db.getMeta('pendingAt'))) db.setMeta('pendingAt', Date.now());
+      st.sending = false;
+      toast(L('الكود اللي بعتناهولك قبل كده لسه شغال.. اكتبه هنا', 'The code we already sent you still works. Type it here'));
+      go('/code');
+      return;
+    }
+    st.error = () => errText(e);
+  }
   st.sending = false; render();
 }
+const rateLimited = (e) => e && (e.status === 429 || /rate/i.test(String(e.code || '')) || /rate/i.test(String(e.message || '')));
 
 export const login = {
   enter() { st.error = ''; st.bad = false; st.email = st.email || db.getMeta('pendingEmail') || ''; },
@@ -76,6 +90,7 @@ async function verify() {
     await api.verifyCode(st.email, st.code);
     if (!db.getMeta('createdAt')) db.setMeta('createdAt', new Date().toISOString());
     db.setMeta('pendingEmail', null);
+    db.setMeta('pendingAt', null);
     await afterLogin();
   } catch (e) { st.error = () => errText(e); st.code = ''; }
   st.verifying = false; render();
@@ -85,6 +100,9 @@ export const code = {
   enter() {
     st.email = st.email || db.getMeta('pendingEmail') || '';
     if (!st.email) { go('/login', true); return; }
+    // Back after a reload: the 1-minute wait before "send it again" still counts from the last request.
+    const at = +db.getMeta('pendingAt') || 0;
+    if (freshPendingCode(st.email, at)) st.resendAt = Math.max(st.resendAt, at + 60000);
     clearInterval(tick);
     tick = setInterval(() => { const el = document.getElementById('resend'); if (el) el.innerHTML = resendHTML(); }, 1000);
   },
@@ -116,12 +134,13 @@ export const code = {
       if (v.length === 6) verify();
     },
     verify,
-    change: () => { st.code = ''; st.error = ''; go('/login'); },
+    change: () => { st.code = ''; st.error = ''; db.setMeta('pendingAt', null); go('/login'); },
     resend: async () => {
       if (Date.now() < st.resendAt) return;
       try {
         const r = await api.sendCode(st.email);
         st.resendAt = Date.now() + 60000; st.demoCode = r.demoCode || ''; st.error = '';
+        db.setMeta('pendingAt', Date.now());
         toast(L('بعتنالك كود جديد', 'We sent you a new code')); render();
       } catch (e) { st.error = () => errText(e); render(); }
     }

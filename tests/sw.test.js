@@ -31,3 +31,11 @@ test('any other address still opens the app', async () => {
   assert.equal(await open('/index.html'), 'cached:index.html');
   assert.equal(await open('/settings'), 'cached:index.html');
 });
+
+test('every app file is in the shell, so the phone always has one matching set', async () => {
+  const { readdirSync } = await import('node:fs');
+  const js = readdirSync(new URL('../js/', import.meta.url)).filter((f) => f.endsWith('.js'));
+  const screens = readdirSync(new URL('../js/screens/', import.meta.url)).filter((f) => f.endsWith('.js'));
+  for (const f of js) assert.ok(code.includes(`'js/${f}'`), `js/${f} is missing from SHELL in sw.js`);
+  for (const f of screens) assert.ok(code.includes(`'${f.replace(/\.js$/, '')}'`), `js/screens/${f} is missing from SHELL in sw.js`);
+});
