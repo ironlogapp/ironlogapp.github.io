@@ -14,9 +14,10 @@ import * as M from '../model.js';
 import * as push from '../push.js';
 import { bytesToB64u, b64uToBytes } from '../push-core.js';
 import { analyze, nextBatch, batchCode, FOLLOWUP } from '../unconfirmed.js';
+import { usersMail, usersBatch, usersMailStats, firstName } from '../usersmail.js';
 
 let keys = null;   // made on this phone, shown once, never saved anywhere
-const st = { tab: 'users', ins: null, ierr: '', pstats: null, perr: '', ploading: false, stats: null, users: null, q: '', filter: 'all', open: null, err: '', loading: false, vq: '', vg: 'male', un: null, uerr: '', ureason: 'all' };
+const st = { tab: 'users', ins: null, ierr: '', pstats: null, perr: '', ploading: false, stats: null, users: null, q: '', filter: 'all', open: null, err: '', loading: false, vq: '', vg: 'male', un: null, uerr: '', ureason: 'all', um: null, umerr: '', umq: '', umg: 'male' };
 let searchT = null;
 
 async function loadUnconfirmed() {
@@ -50,6 +51,15 @@ async function loadInsights() {
   }
   render();
 }
+async function loadUsersMail() {
+  st.umerr = '';
+  try { st.um = await api.adminUsersMail(); }
+  catch (e) {
+    st.umerr = e.code === 'offline' || e.code === 'network' ? 'offline'
+      : (e.status === 404 || /admin_users_mail|PGRST202|42883/.test(String(e.message || ''))) ? 'setup' : 'error';
+  }
+  render();
+}
 async function loadPush() {
   st.ploading = true; st.perr = ''; render();
   try { st.pstats = await api.adminPushStats(); }
@@ -69,13 +79,14 @@ function seenText(t) {
 export const admin = {
   enter() { st.open = null; keys = null; load(); loadInsights(); },
   // Pull to refresh on this page reads every number again.
-  refresh() { return Promise.allSettled([load(), loadInsights(), st.tab === 'push' ? loadPush() : null]); },
+  refresh() { return Promise.allSettled([load(), loadInsights(), st.tab === 'push' ? loadPush() : null, st.tab === 'mail' ? loadUsersMail() : null]); },
   render() {
     const meId = api.session()?.user?.id;
-    const tabs = `<div class="seg mt12"><button class="${st.tab === 'users' ? 'on' : ''}" data-a="tab" data-v="users">${L('المستخدمين', 'Users')}</button><button class="${st.tab === 'videos' ? 'on' : ''}" data-a="tab" data-v="videos">${L('فيديوهات التمارين', 'Exercise videos')}</button><button class="${st.tab === 'push' ? 'on' : ''}" data-a="tab" data-v="push">${L('الإشعارات', 'Notifications')}</button></div>`;
+    const tabs = `<div class="seg mt12"><button class="${st.tab === 'users' ? 'on' : ''}" data-a="tab" data-v="users">${L('المستخدمين', 'Users')}</button><button class="${st.tab === 'videos' ? 'on' : ''}" data-a="tab" data-v="videos">${L('فيديوهات التمارين', 'Exercise videos')}</button><button class="${st.tab === 'push' ? 'on' : ''}" data-a="tab" data-v="push">${L('الإشعارات', 'Notifications')}</button><button class="${st.tab === 'mail' ? 'on' : ''}" data-a="tab" data-v="mail">${L('الإيميلات', 'Emails')}</button></div>`;
     const head = `${topbar(L('لوحة الأدمن', 'Admin panel'), { back: '/settings' })}<span class="small muted">${L('ليك انت بس', 'Only for you')}${api.DEMO ? L(' · نسخة تجربة: بتشوف حسابك بس', ' · Demo: you see your own account only') : ''}</span>${tabs}`;
     if (st.tab === 'videos') return `<div class="screen">${head}${videosHTML()}</div>`;
     if (st.tab === 'push') return `<div class="screen">${head}${pushHTML()}</div>`;
+    if (st.tab === 'mail') return `<div class="screen">${head}${usersMailHTML(st.um, { err: st.umerr, q: st.umq, g: st.umg })}</div>`;
     const s = st.stats || {};
     const stats = [[L('كل المستخدمين', 'All users'), s.total], [L('نشطين الأسبوع ده', 'Active this week'), s.active_week], ['Pro', s.pro], [L('مقفولين', 'Blocked'), s.blocked]];
     const users = (st.users || []).map((u) => {
@@ -104,7 +115,22 @@ export const admin = {
     </div>`;
   },
   actions: {
-    tab: (el) => { st.tab = el.dataset.v; if (st.tab !== 'push') keys = null; render(); if (st.tab === 'push') loadPush(); },
+    tab: (el) => { st.tab = el.dataset.v; if (st.tab !== 'push') keys = null; render(); if (st.tab === 'push') loadPush(); if (st.tab === 'mail') loadUsersMail(); },
+    reloadMail: () => loadUsersMail(),
+    umq: (el) => { st.umq = el.value; clearTimeout(searchT); searchT = setTimeout(render, 150); },
+    umg: (el) => { st.umg = el.dataset.v === 'female' ? 'female' : 'male'; render(); },
+    markMail: async (el) => {
+      const email = el.dataset.email, what = el.dataset.w, on = el.dataset.v === '1';
+      try {
+        await api.adminMarkMail(email, what, on);
+        const u = (st.um || []).find((x) => x.email === email);
+        if (u) u[what] = on ? new Date().toISOString() : null;
+        toast(on ? L('اتعلّم، ومش هيتبعتله إيميلات', "Marked. No more emails to them") : L('اتشالت العلامة', 'Mark removed'));
+        render();
+      } catch (e) {
+        toast(/admin_mark_mail|PGRST202|42883/.test(String(e.message || '')) ? L('شغّل admin-stats.sql تاني الأول', 'Run admin-stats.sql again first') : L('معرفناش نعلّم عليه', "Couldn't mark it"));
+      }
+    },
     reloadPush: () => loadPush(),
     genKeys: async () => {
       if (push.configured()) {
@@ -241,6 +267,52 @@ export function sendWhen(t, now = new Date()) {
   return `${day} ${clock}`;
 }
 // "About the users": totals only, never one person's details.
+// ---------- the users' email «من أوائل عيلة Iron Log» ----------
+// The email exactly as it arrives (our own template; names are escaped), a white card like a mail app.
+export function mailPreviewHTML(m) {
+  const inner = m.html.slice(m.html.indexOf('<div dir="rtl"'), m.html.lastIndexOf('</div>') + 6);
+  return `<div class="mt8" style="background:#fff;color:#111;border-radius:14px;overflow:hidden">
+    <div style="padding:12px 20px 0;font-size:13px;color:#555;text-align:right" dir="rtl">${L('العنوان', 'Subject')}: <b style="color:#111">${esc(m.subject)}</b></div>${inner}</div>`;
+}
+export function usersMailHTML(users, state = {}) {
+  if (state.err === 'setup') return `<div class="card tint mt16"><div class="bold">${L('الصفحة دي محتاجة خطوة واحدة', 'This page needs one step')}</div>
+    <p class="small muted mt4">${L('شغّل ملف supabase/admin-stats.sql تاني في Supabase (SQL Editor ← New query ← الصق ← Run)، وبعدين افتح التبويب ده تاني.', 'Run supabase/admin-stats.sql again in Supabase (SQL Editor → New query → paste → Run), then open this tab again.')}</p>
+    <button class="btn btn-outline btn-sm mt12" data-a="reloadMail">${L('جرّب تاني', 'Try again')}</button></div>`;
+  if (state.err) return `<div class="empty mt16">${state.err === 'offline' ? L('محتاج نت عشان الصفحة دي تظهر.', 'This page needs internet.') : L('الصفحة مظهرتش دلوقتي.', "This page didn't load.")}<br><button class="link mt8" data-a="reloadMail">${L('جرّب تاني', 'Try again')}</button></div>`;
+  if (!users) return '<div class="center mt24"><span class="spinner"></span></div>';
+  const s = usersMailStats(users), batch = usersBatch(users), g = state.g === 'female' ? 'female' : 'male';
+  const sample = usersMail({ name: g === 'female' ? 'سارة' : 'أحمد', gender: g });
+  const tile = (l, v) => `<div class="stat"><span class="l">${l}</span><span class="n">${n(fmtInt(v))}</span></div>`;
+  const code = batch.length ? batchCode(batch.map((u) => u.email)) : '';
+  const q = String(state.q || '').trim().toLowerCase();
+  const found = q.length >= 3 ? users.filter((u) => u.email.includes(q)).slice(0, 20) : [];
+  const row = (u) => `<div class="card mt8" style="padding:12px">
+      <div class="bold ellipsis ltr" dir="ltr" style="text-align:start">${esc(u.email)}</div>
+      <div class="xs muted mt4">${firstName(u.name) ? esc(firstName(u.name)) + ' · ' : ''}${u.gender === 'female' ? L('بنت', 'Woman') : u.gender === 'male' ? L('راجل', 'Man') : L('النوع مش معروف', 'Gender unknown')}${u.mailed ? ' · ' + L('وصله الإيميل', 'Got the email') + ' ' + dateShort(u.mailed) : ''}${u.admin ? L(' · أدمن (مش بيتبعتله)', ' · admin (not emailed)') : ''}${u.blocked ? L(' · مقفول (مش بيتبعتله)', ' · blocked (not emailed)') : ''}</div>
+      <div class="row gap8 mt8">
+        <button class="link xs" data-a="markMail" data-email="${esc(u.email)}" data-w="optout" data-v="${u.optout ? '0' : '1'}">${u.optout ? L('شيل علامة «إلغاء»', 'Remove «إلغاء»') : L('رد بـ«إلغاء»', 'Replied «إلغاء»')}</button>
+        <button class="link xs" data-a="markMail" data-email="${esc(u.email)}" data-w="bounced" data-v="${u.bounced ? '0' : '1'}">${u.bounced ? L('شيل علامة «رجع»', 'Remove bounced') : L('الإيميل رجع / مليان', 'Mail came back / full')}</button>
+      </div></div>`;
+  return `<div class="grid2 mt16">${tile(L('ينفع يوصلهم', 'Can get it'), s.can)}${tile(L('وصلهم', 'Got it'), s.mailed)}${tile(L('ردوا «إلغاء»', 'Said «إلغاء»'), s.optout)}${tile(L('بالاسم', 'By name'), s.named)}</div>
+    <p class="xs muted3 mt8">${L('اللي كمّلوا بياناتهم بيوصلهم باسمهم وبصيغة راجل أو بنت، والباقيين «أهلًا» بصيغة راجل. الأدمن والحسابات المقفولة واللي ردوا «إلغاء» أو إيميلهم رجع مش بيتبعتلهم.', 'People who filled in their details get it by name, in the men\'s or women\'s wording; the rest get «أهلًا» in the men\'s wording. Admins, blocked accounts, and anyone who said «إلغاء» or bounced are never emailed.')}</p>
+    <div class="card mt12">
+      <div class="row between"><span class="bold">${L('شكل الإيميل', 'How it looks')}</span>
+        <span class="seg" style="width:auto"><button class="${g === 'male' ? 'on' : ''}" data-a="umg" data-v="male">${L('راجل', 'Man')}</button><button class="${g === 'female' ? 'on' : ''}" data-a="umg" data-v="female">${L('بنت', 'Woman')}</button></span></div>
+      ${mailPreviewHTML(sample)}
+      <p class="xs muted mt8">${L('عشان تشوفه في Gmail بجد: GitHub ← Actions ← Users email ← Run workflow ← اكتب TEST ← Run. هيوصل لإيميل البرنامج بس (نسخة راجل ونسخة بنت)، ومحدش تاني.', 'To see it in Gmail for real: GitHub → Actions → Users email → Run workflow → type TEST → Run. It goes only to the app\'s own mailbox (men\'s and women\'s versions).')}</p>
+    </div>
+    ${batch.length ? `<div class="card mt12">
+      <div class="row between"><span class="bold">${L('الدفعة الجاية', 'Next batch')}</span><span class="xs muted3">${n(fmtInt(batch.length))} ${L('من', 'of')} ${n(fmtInt(s.can - s.mailed))} ${L('لسه', 'left')}</span></div>
+      <details class="mt8"><summary class="xs muted">${L('الإيميلات اللي في الدفعة دي', 'Emails in this batch')}</summary>
+        <div class="xs mt8 ltr" dir="ltr" style="text-align:start;line-height:1.8">${batch.map((u) => esc(u.email) + (firstName(u.name) ? ` <span dir="rtl">(${esc(firstName(u.name))})</span>` : '')).join('<br>')}</div></details>
+      <div class="row between mt12"><span class="small">${L('كود الدفعة', 'Batch code')}</span><span class="bold ltr" dir="ltr" style="letter-spacing:2px">${esc(code)}</span></div>
+      <p class="xs muted mt4">${L('عشان تبعتها: GitHub ← Actions ← Users email ← Run workflow ← اكتب الكود ده ← Run. محدش هيوصله حاجة قبل كده. دفعة واحدة في اليوم، وكل واحد بيوصله مرة واحدة.', 'To send it: GitHub → Actions → Users email → Run workflow → type this code → Run. Nobody gets anything before that. One batch a day; each person once.')}</p>
+    </div>` : `<div class="empty mt12">${L('وصل لكل اللي ينفع يوصلهم.', 'Everyone who could get it did.')}</div>`}
+    <div class="sec mt16">${L('حد رد «إلغاء» أو إيميله رجع؟', 'Someone replied «إلغاء» or bounced?')}</div>
+    <div class="search">${icon('search', 18)}<input type="search" placeholder="${L('دوّر بالإيميل', 'Search by email')}" value="${esc(state.q || '')}" data-in="umq" data-keep="umq"></div>
+    ${q.length >= 3 ? (found.map(row).join('') || `<div class="empty mt12">${L('مفيش حد بالإيميل ده.', 'Nobody with this email.')}</div>`) : `<p class="xs muted3 mt8">${L('اكتب 3 حروف على الأقل من الإيميل.', 'Type at least 3 letters of the email.')}</p>`}`;
+}
+
 // ---------- accounts that never confirmed the sign-in code ----------
 const UN_REASONS = {
   bounced: [L('الإيميل رجع (مليان أو مش موجود)', 'Mail came back (full or missing)'), L('انت علّمت عليهم إن الإيميل رجع، فمش هيتبعتلهم حاجة.', "You marked these as bounced, so they won't be emailed.")],

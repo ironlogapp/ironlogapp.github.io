@@ -8,22 +8,25 @@ export const validAddress = (a) => ADDR.test(String(a || '')) && String(a).lengt
 const b64 = (s) => Buffer.from(s, 'utf8').toString('base64');
 const word = (s) => `=?UTF-8?B?${b64(s)}?=`;
 
-export function buildMessage({ from, fromName, to, subject, text, date = new Date(), id = `${Date.now()}.${Math.random().toString(36).slice(2)}` }) {
+const part = (s) => b64(String(s).replace(/\r?\n/g, '\r\n')).replace(/.{1,76}/g, '$&\r\n');
+export function buildMessage({ from, fromName, to, subject, text, html = null, date = new Date(), id = `${Date.now()}.${Math.random().toString(36).slice(2)}` }) {
   if (!validAddress(from) || !validAddress(to)) throw new Error('bad address');
-  const body = b64(String(text).replace(/\r?\n/g, '\r\n')).replace(/.{1,76}/g, '$&\r\n');
-  return [
+  const head = [
     `From: ${fromName ? word(fromName) + ' ' : ''}<${from}>`,
     `To: <${to}>`,
     `Reply-To: <${from}>`,
     `Subject: ${word(subject)}`,
     `Date: ${date.toUTCString().replace('GMT', '+0000')}`,
     `Message-ID: <${id}@${from.split('@')[1]}>`,
-    'MIME-Version: 1.0',
-    'Content-Type: text/plain; charset=UTF-8',
-    'Content-Transfer-Encoding: base64',
-    '',
-    body
-  ].join('\r\n');
+    'MIME-Version: 1.0'
+  ];
+  if (!html) return [...head, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', part(text)].join('\r\n');
+  // Plain text first (for mail apps that don't show HTML), then the HTML version.
+  const b = 'il-' + id.replace(/[^A-Za-z0-9]/g, '');
+  return [...head, `Content-Type: multipart/alternative; boundary="${b}"`, '',
+    `--${b}`, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', part(text),
+    `--${b}`, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', part(html),
+    `--${b}--`, ''].join('\r\n');
 }
 
 // open({ user, pass }) → { send(to, subject, text), close() }
@@ -62,8 +65,8 @@ export async function open({ user, pass, fromName = '', host = 'smtp.gmail.com',
   await cmd('AUTH PLAIN ' + b64(`\0${user}\0${pass}`), [235]);
 
   return {
-    async send(to, subject, text) {
-      const msg = buildMessage({ from: user, fromName, to, subject, text });
+    async send(to, subject, text, html = null) {
+      const msg = buildMessage({ from: user, fromName, to, subject, text, html });
       await cmd(`MAIL FROM:<${user}>`, [250]);
       await cmd(`RCPT TO:<${to}>`, [250, 251]);
       await cmd('DATA', [354]);

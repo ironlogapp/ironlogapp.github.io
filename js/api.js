@@ -175,6 +175,15 @@ export async function adminMarkBounced(email, bounced) {
   if (DEMO) return;
   return rpc('admin_mark_bounced', { target_email: email, bounced: !!bounced });
 }
+// The users' email (needs supabase/admin-stats.sql).
+export async function adminUsersMail() {
+  if (DEMO) return [];
+  return rpc('admin_users_mail');
+}
+export async function adminMarkMail(email, what, on) {
+  if (DEMO) return;
+  return rpc('admin_mark_mail', { target_email: email, what, on_: !!on });
+}
 export async function adminSetStatus(uid, status) {
   if (DEMO) { if (status === 'blocked') throw new ApiError('self', 400, 'self'); return; }
   return rpc('admin_set_status', { target: uid, new_status: status });

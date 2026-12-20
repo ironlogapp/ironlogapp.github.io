@@ -158,6 +158,45 @@ begin
    where lower(u.email) = lower(target_email) and u.email_confirmed_at is null;
 end $$;
 
+-- ============================================================
+-- The one-time «من أوائل عيلة Iron Log» email to people who use the app (Dec 20 2026).
+-- The admin panel shows who can get it and the next batch; the GitHub sender sends it.
+-- name/gender come from what each person typed at sign-up (only to address them by name).
+-- ============================================================
+create or replace function public.admin_users_mail()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'not allowed' using errcode = '42501'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'email', lower(u.email), 'created_at', u.created_at,
+      'name', left(coalesce(r.data->'profile'->>'name', ''), 60),
+      'gender', case when r.data->'profile'->>'gender' in ('male', 'female') then r.data->'profile'->>'gender' end,
+      'blocked', p.status = 'blocked', 'admin', p.is_admin,
+      'mailed', u.raw_app_meta_data->>'users_mail_sent_at',
+      'optout', u.raw_app_meta_data->>'mail_optout',
+      'bounced', u.raw_app_meta_data->>'followup_bounced') order by u.created_at)
+    from auth.users u
+    join profiles p on p.id = u.id
+    left join records r on r.user_id = u.id and r.kind = 'settings' and r.id = 'main' and r.deleted_at is null
+    where u.email_confirmed_at is not null and u.email is not null), '[]'::jsonb);
+end $$;
+
+-- The admin marks (or unmarks) someone who replied «إلغاء» (no more emails) or whose mail came back.
+create or replace function public.admin_mark_mail(target_email text, what text, on_ boolean)
+returns void language plpgsql security definer set search_path = public as $$
+declare k text;
+begin
+  if not public.is_admin() then raise exception 'not allowed' using errcode = '42501'; end if;
+  k := case what when 'optout' then 'mail_optout' when 'bounced' then 'followup_bounced' end;
+  if k is null then raise exception 'bad mark' using errcode = '22023'; end if;
+  update auth.users u
+     set raw_app_meta_data = case when on_
+           then coalesce(u.raw_app_meta_data, '{}'::jsonb) || jsonb_build_object(k, now())
+           else coalesce(u.raw_app_meta_data, '{}'::jsonb) - k end
+   where lower(u.email) = lower(target_email);
+end $$;
+
 -- The three sends of Friday Dec 18 2026, before this log existed (counts from the GitHub logs).
 insert into public.push_log (at, kind, label, sent, failed, gone)
 select v.at, 'announce', v.label, v.sent, 0, 0
@@ -167,7 +206,8 @@ from (values ('2026-12-18T09:35:15Z'::timestamptz, 'jumuah-kahf-2026-12-18', 4),
 where not exists (select 1 from public.push_log where at < '2026-12-18T12:00:00Z');
 
 revoke all on function public.push_log_add(jsonb), public.admin_push_stats(), public.admin_user_insights(),
-  public.admin_unconfirmed_users(), public.admin_mark_bounced(text, boolean) from public, anon, authenticated;
+  public.admin_unconfirmed_users(), public.admin_mark_bounced(text, boolean),
+  public.admin_users_mail(), public.admin_mark_mail(text, text, boolean) from public, anon, authenticated;
 grant execute on function public.push_log_add(jsonb) to service_role;
 grant execute on function public.admin_push_stats(), public.admin_user_insights(), public.admin_unconfirmed_users(),
-  public.admin_mark_bounced(text, boolean) to authenticated;
+  public.admin_mark_bounced(text, boolean), public.admin_users_mail(), public.admin_mark_mail(text, text, boolean) to authenticated;
