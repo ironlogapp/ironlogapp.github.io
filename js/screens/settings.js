@@ -180,7 +180,7 @@ export const settings = {
       const has = !!M.settings().avatar, fem = isFemUser();
       open({
         render: () => `<div class="h3">${L('صورة البروفايل', 'Profile photo')}</div>
-          <p class="small muted2 mt8">${photoNote(fem)}</p>
+          ${fem ? `<p class="small muted2 mt8">${photoNote(true)}</p>` : ''}
           <button class="option mt16" data-a="change">${icon('camera', 20)}<span class="bold">${has ? L('صورة جديدة', 'New photo') : L(fem ? 'اختاري صورة' : 'اختار صورة', 'Choose a photo')}</span></button>
           ${has ? `<button class="option mt8" data-a="remove" style="color:var(--danger)">${icon('trash', 20)}<span class="bold">${L('شيل الصورة', 'Remove photo')}</span></button>` : ''}`,
         actions: {
@@ -278,10 +278,9 @@ export const settings = {
   }
 };
 
-// Who sees the photo (his rule, Dec 20): only its owner for now; women's photos never show on the leaderboard, and they're told so.
-export const photoNote = (fem) => (fem
-  ? L('صورتك بتظهر ليكي انتي بس، ومش بتظهر في لوحة الصدارة.', 'Only you see your photo, and it never shows on the leaderboard.')
-  : L('صورتك بتظهر ليك انت بس.', 'Only you see your photo.'));
+// Who sees the photo (his rule, Dec 20): only its owner; no photo ever shows on the leaderboard.
+// Women are told so next to the photo picker; men get no note (his call).
+export const photoNote = (fem) => (fem ? L('صورتك بتظهر ليكي انتي بس، ومش بتظهر في لوحة الصدارة.', 'Only you see your photo, and it never shows on the leaderboard.') : '');
 
 // ---------------- notifications ----------------
 const isFemUser = () => M.settings().profile?.gender === 'female';
