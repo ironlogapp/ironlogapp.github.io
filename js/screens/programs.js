@@ -144,7 +144,7 @@ export const programDetail = {
     share: () => openShareSheet(M.program(params().id)),
     del: async () => {
       const ok = await confirm({ title: L('تمسح البرنامج ده؟', 'Delete this program?'), body: L('تمارينك اللي سجلتها بيه هتفضل في السجل.', 'The workouts you logged with it stay in your history.'), ok: L('امسحه', 'Delete'), danger: true });
-      if (ok) { M.deleteProgram(params().id); toast(L('اتمسح البرنامج', 'Program deleted')); go('/settings', true); }
+      if (ok) { M.deleteProgram(params().id); toast(L('اتمسح البرنامج', 'Program deleted')); go('/settings/programs', true); }
     }
   }
 };
@@ -156,7 +156,7 @@ export const programEdit = {
   enter(p) {
     const prog = M.program(p.id);
     ed.id = p.id; ed.draft = prog ? JSON.parse(JSON.stringify(prog)) : null; ed.day = 0; ed.open = -1; ed.dirty = false; ed.err = null;
-    if (!ed.draft) go('/settings', true);
+    if (!ed.draft) go('/settings/programs', true);
   },
   leave() {
     // a brand-new program that never got an exercise is dropped
