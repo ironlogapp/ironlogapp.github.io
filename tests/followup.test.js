@@ -68,24 +68,26 @@ test('sender: no secret or wrong code → nothing sent', async () => {
 
 test('sender: right code sends exactly the batch the admin saw, marks each, then waits a day', async () => {
   const list = users(); const sb = fakeSupabase(list); const m = fakeSmtp();
-  const seen = nextBatch(analyze(asData(list)).rows).map((r) => r.email);
+  const now0 = Date.now();
+  const seen = nextBatch(analyze(asData(list)).rows, undefined, now0).map((r) => r.email);
   const logs = [];
-  const r = await run({ ...base, code: batchCode(seen).toLowerCase(), fetchFn: sb.fetchFn, smtp: m.smtp, log: (x) => logs.push(x) });
+  const r = await run({ ...base, now: now0, code: batchCode(seen).toLowerCase(), fetchFn: sb.fetchFn, smtp: m.smtp, log: (x) => logs.push(x) });
   assert.equal(r.sent, 25);
   assert.deepEqual(m.sent.map((x) => x.to), seen);
   assert.equal(m.sent[0].s, FOLLOWUP.subject);
   assert.match(m.sent[0].b, /فريق Iron Log\nironlogapp\.github\.io · @ahmedgalal\.fit$/);
   assert.equal(sb.puts.length, 25);
   assert.ok(!logs.join(' ').includes('@'), 'no emails in the public log');
-  // Same day again, even with the next batch's code: refused.
-  const next = nextBatch(analyze(asData(list)).rows).map((x) => x.email);
+  // Same day again: today's 25 are used up, so the admin sees no batch and the sender refuses.
+  assert.equal(nextBatch(analyze(asData(list)).rows, undefined, now0).length, 0);
+  assert.equal((await run({ ...base, now: now0, code: 'X', fetchFn: sb.fetchFn, smtp: m.smtp })).stop, 'today');
+  // Next day: the rest go.
+  const next = nextBatch(analyze(asData(list)).rows, undefined, now0 + 86400e3).map((x) => x.email);
   assert.equal(next.length, 17);
   assert.ok(!next.some((e) => seen.includes(e)), 'nobody twice');
-  assert.equal((await run({ ...base, code: batchCode(next), fetchFn: sb.fetchFn, smtp: m.smtp })).stop, 'today');
-  // Next day: the rest go.
-  const r2 = await run({ ...base, now: NOW + 86400e3, code: batchCode(next), fetchFn: sb.fetchFn, smtp: m.smtp });
+  const r2 = await run({ ...base, now: now0 + 86400e3, code: batchCode(next), fetchFn: sb.fetchFn, smtp: m.smtp });
   assert.equal(r2.sent, 17);
-  assert.equal((await run({ ...base, now: NOW + 2 * 86400e3, code: 'X', fetchFn: sb.fetchFn, smtp: m.smtp })).stop, 'done');
+  assert.equal((await run({ ...base, now: now0 + 3 * 86400e3, code: 'X', fetchFn: sb.fetchFn, smtp: m.smtp })).stop, 'done');
   assert.equal(m.sent.length, 42);
   assert.ok(!m.sent.some((x) => x.to === 'full.box@gmail.com'), 'a bounced address is never emailed');
 });
@@ -104,8 +106,38 @@ test('sender: an SMTP error stops the batch; what went out stays marked', async 
   const list = users(); const sb = fakeSupabase(list); let n = 0;
   const smtp = async () => ({ send: async () => { if (++n === 3) throw new Error('SMTP 550: limit'); }, close: async () => {} });
   const code = batchCode(nextBatch(analyze(asData(list)).rows).map((r) => r.email));
-  const r = await run({ ...base, code, fetchFn: sb.fetchFn, smtp });
+  const r = await run({ ...base, now: Date.now(), code, fetchFn: sb.fetchFn, smtp });
   assert.equal(r.sent, 2); assert.equal(r.stop, 'error'); assert.equal(sb.puts.length, 2);
+  // Same day: the rest of today's 25 can still go, with the new code the admin sees.
+  const rest = nextBatch(analyze(asData(list)).rows, undefined, Date.now()).map((x) => x.email);
+  assert.equal(rest.length, 23);
+  const m = fakeSmtp();
+  const r2 = await run({ ...base, now: Date.now(), code: batchCode(rest), fetchFn: sb.fetchFn, smtp: m.smtp });
+  assert.equal(r2.sent, 23);
+});
+
+test('SMTP: a pause between emails longer than the wait limit does not end the connection', async () => {
+  const net = await import('node:net');
+  const server = net.createServer((s) => {
+    s.write('220 hi\r\n'); let buf = '', data = false;
+    s.on('data', (d) => { buf += d; let i;
+      while ((i = buf.indexOf('\r\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 2);
+        if (data) { if (l === '.') { data = false; s.write('250 ok\r\n'); } continue; }
+        if (l === 'DATA') { data = true; s.write('354 go\r\n'); }
+        else if (l.startsWith('EHLO')) s.write('250 hi\r\n');
+        else if (l.startsWith('AUTH')) s.write('235 ok\r\n');
+        else if (l === 'QUIT') { s.write('221 bye\r\n'); s.end(); }
+        else s.write('250 ok\r\n'); } });
+  });
+  await new Promise((r) => server.listen(0, r));
+  const { open: o } = await import('../scripts/smtp.mjs');
+  const conn = await o({ user: 'ironlog21@gmail.com', pass: 'p', connect: () => net.connect(server.address().port), timeoutMs: 50 });
+  await conn.send('a@x.com', 's', 't');
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(conn.alive, true);
+  await conn.send('b@x.com', 's', 't');
+  await conn.close();
+  server.close();
 });
 
 test('message: UTF-8 subject and body, safe addresses only', () => {

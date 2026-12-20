@@ -13,7 +13,7 @@ import * as sync from '../sync.js';
 import * as M from '../model.js';
 import * as push from '../push.js';
 import { bytesToB64u, b64uToBytes } from '../push-core.js';
-import { analyze, nextBatch, batchCode } from '../unconfirmed.js';
+import { analyze, nextBatch, batchCode, sentToday } from '../unconfirmed.js';
 import { onboardBatch, onboardStats, needsOnboard } from '../onboardmail.js';
 import { feedbackAdminHTML } from '../feedback.js';
 
@@ -292,10 +292,11 @@ export function onboardHTML(users, state = {}) {
   return `<div class="card tint mt16">
       <div class="row between"><span class="bold">${L('أكدوا وما كمّلوش بياناتهم', 'Confirmed, details not finished')}</span><span class="bold">${n(fmtInt(group.length))}</span></div>
       <p class="xs muted mt4">${L(`إيميل «فاضلك خطوة»: اتبعت ${n(fmtInt(s.mailed))} من ${n(fmtInt(s.can))}.`, `«فاضلك خطوة» email: sent ${n(fmtInt(s.mailed))} of ${n(fmtInt(s.can))}.`)}</p>
-      ${batch.length ? batchLine(batch, 'Finish details email') : ''}
+      ${batch.length ? batchLine(batch, 'Finish details email') : sentToday(users.map((u) => u.onboard_mailed), state.now) ? doneToday : ''}
     </div>
     <div class="mt8">${rows || `<div class="empty mt16">${L('مفيش حد بالبحث ده.', 'Nobody matches this search.')}</div>`}</div>`;
 }
+const doneToday = `<p class="xs muted mt8">${L('دفعة النهارده اتبعتت، والجاية بكره.', "Today's batch went out; the next one is tomorrow.")}</p>`;
 // One batch: its size, its code and where to send it, in two lines.
 function batchLine(batch, workflow) {
   return `<div class="row between mt12"><span class="small">${L(`كود الدفعة (${n(fmtInt(batch.length))}، الأقدم الأول)`, `Batch code (${batch.length}, oldest first)`)}</span><span class="bold ltr" dir="ltr" style="letter-spacing:2px">${esc(batchCode(batch.map((u) => u.email)))}</span></div>
@@ -352,7 +353,7 @@ function followupHTML(a, now) {
   const batch = nextBatch(a.rows, undefined, now);
   return `<div class="card mt12">
       <div class="row between"><span class="bold">${L('إيميل «بنطمن عليك»', 'The check-in email')}</span><span class="xs muted3">${L(`اتبعت ${n(fmtInt(a.mailed))} من ${n(fmtInt(a.mailable))}`, `Sent ${n(fmtInt(a.mailed))} of ${n(fmtInt(a.mailable))}`)}</span></div>
-      ${batch.length ? batchLine(batch, 'Follow-up email') : ''}
+      ${batch.length ? batchLine(batch, 'Follow-up email') : sentToday(a.rows.map((r) => r.mailed), now) ? doneToday : ''}
     </div>`;
 }
 
