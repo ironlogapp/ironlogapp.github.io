@@ -125,3 +125,13 @@ test('bounced: marked emails are never in the send list and show why', () => {
   const batch = text(A.unconfirmedHTML(d, { reason: 'mailable' }));
   assert.doesNotMatch(batch, /full\.box@gmail\.com/);
 });
+
+test('admin: pull to refresh reads the numbers again, and the pull sounds can be tried', async () => {
+  const { readFileSync } = await import('node:fs');
+  const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  assert.match(app, /location\.hash\.startsWith\('#\/admin'\) \? admin\.refresh\(\) : null/);
+  assert.equal(typeof A.admin.refresh, 'function');
+  const fx = await import('../js/fx.js');
+  for (const [k] of A.PULL_SOUNDS) assert.ok(fx.SFX_KINDS.includes(k), k);
+  assert.equal(A.PULL_SOUNDS.length, 6);
+});

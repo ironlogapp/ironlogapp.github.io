@@ -160,7 +160,8 @@ async function boot() {
     isSafe: () => !db.isMemoryOnly(),
     refreshData: async () => {
       if (!api.session() || api.session().demo) return;
-      await Promise.allSettled([sync.syncNow(), sync.refreshProfile(), sync.refreshVideos()]);
+      await Promise.allSettled([sync.syncNow(), sync.refreshProfile(), sync.refreshVideos(),
+        location.hash.startsWith('#/admin') ? admin.refresh() : null]);   // the admin's numbers too
       M.recomputePRs();
     }
   });
