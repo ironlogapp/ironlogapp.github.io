@@ -157,7 +157,7 @@ export function start({ refreshData, render, toast, isSafe, L, sound = () => {} 
       busy = false; hide();
       setTimeout(render, 270);    // after the page has slid back up
       if (newer) toast(isSafe() ? L('فيه تحديث جديد للتطبيق. اقفل الكيبورد أو أي نافذة مفتوحة، وبعدين اسحب الصفحة من فوق لتحت تاني عشان يتحدّث.', 'There\'s an app update. Close the keyboard or any open window, then pull the page down again to update.')
-        : L('فيه تحديث جديد للتطبيق، هيشتغل لما تقفل التطبيق خالص وتفتحه تاني.', 'There\'s an app update. It starts when you fully close the app and open it again.'));
+        : L('في تحديث جديد! اقفل التطبيق وافتحه عشان تشوفه.', 'There\'s a new update! Close the app and open it to see it.'));
       else {
         toast(navigator.onLine ? L('اتحدّث', 'Up to date') : L('مفيش نت دلوقتي', 'No internet right now'), 1600);
       }
