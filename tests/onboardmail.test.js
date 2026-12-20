@@ -70,12 +70,12 @@ function world() {
 const sm = () => { const sent = []; return { sent, smtp: async () => ({ send: async (to, s, t, h) => { sent.push({ to, s, t, h }); }, close: async () => {} }) }; };
 const base = { url: 'https://x.supabase.co', serviceKey: 'sb_secret_x', user: 'ironlog21@gmail.com', pass: 'p', sleep: async () => {}, now: NOW, log: () => {}, bounceFn: async () => [], afterWaitMs: 0 };
 
-test('group: confirmed with no saved name; 20 a day, oldest first; never admins, blocked, «إلغاء» or bounced', () => {
+test('group: confirmed with no saved name; 25 a day, oldest first; never admins, blocked, «إلغاء» or bounced', () => {
   const users = world().asAdmin();
-  assert.equal(ONBOARD_BATCH, 20);
+  assert.equal(ONBOARD_BATCH, 25);
   assert.ok(needsOnboard({ name: '' }) && !needsOnboard({ name: 'محمد' }));
   const b = onboardBatch(users);
-  assert.equal(b.length, 20);
+  assert.equal(b.length, 25);
   assert.deepEqual(b.slice(0, 2).map((u) => u.email), ['user6@gmail.com', 'user10@gmail.com']);
   for (const e of ['user0', 'user1', 'user2', 'user3', 'user4', 'user5']) assert.ok(!b.some((u) => u.email.startsWith(e + '@')), e);
   const s = onboardStats(users);
@@ -90,16 +90,16 @@ test('sender: TEST to the app inbox only; wrong code nothing; right code its bat
   const seen = onboardBatch(w.asAdmin());
   const logs = [];
   const r = await run({ ...base, code: batchCode(seen.map((u) => u.email)), fetchFn: w.fetchFn, smtp: m.smtp, log: (x) => logs.push(x) });
-  assert.equal(r.sent, 20);
+  assert.equal(r.sent, 25);
   assert.deepEqual(m.sent.slice(1).map((x) => x.to), seen.map((u) => u.email));
   assert.equal(m.sent[1].s, 'فاضلك خطوة وخطتك تبقى جاهزة 💪');
   assert.ok(w.auth.find((a) => a.id === 'u6').app_metadata.onboard_mail_sent_at);
   assert.ok(!w.auth.find((a) => a.id === 'u6').app_metadata.users_mail_sent_at, 'the other email is kept apart');
   assert.ok(!logs.join(' ').includes('@gmail'), 'no emails in the public log');
   const next = onboardBatch(w.asAdmin());
-  assert.equal(next.length, 11);
+  assert.equal(next.length, 6);
   assert.equal((await run({ ...base, code: batchCode(next.map((u) => u.email)), fetchFn: w.fetchFn, smtp: m.smtp })).stop, 'today');
-  assert.equal((await run({ ...base, now: NOW + 86400e3, code: batchCode(next.map((u) => u.email)), fetchFn: w.fetchFn, smtp: m.smtp })).sent, 11);
+  assert.equal((await run({ ...base, now: NOW + 86400e3, code: batchCode(next.map((u) => u.email)), fetchFn: w.fetchFn, smtp: m.smtp })).sent, 6);
   assert.equal(new Set(m.sent.slice(1).map((x) => x.to)).size, 31, 'nobody twice');
   assert.equal(onboardBatch(w.asAdmin()).length, 0);
 });
@@ -109,7 +109,7 @@ test('admin: a «ما كمّلوش بياناتهم» filter with the count, the
   const t = text(A.onboardHTML(users, {}));
   assert.match(t, /أكدوا وما كمّلوش بياناتهم 35/);
   assert.match(t, /اتبعت 0 من 31/);
-  assert.match(t, /كود الدفعة \( ?20 ?\) [0-9A-Z]{6}/);
+  assert.match(t, /كود الدفعة \( ?25 ?\) [0-9A-Z]{6}/);
   assert.match(t, /Finish details email/);
   assert.match(t, /user6@gmail\.com/);
   assert.doesNotMatch(t, /user1@gmail\.com/, 'finished people are not in it');

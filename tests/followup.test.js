@@ -42,11 +42,11 @@ const asData = (list) => ({
 });
 const base = { url: 'https://x.supabase.co', serviceKey: 'sb_secret_x', user: 'ironlog21@gmail.com', pass: 'abcd efgh', sleep: async () => {}, now: NOW, log: () => {}, bounceFn: async () => [], afterWaitMs: 0 };
 
-test('batch: only real-looking addresses with no sign of coming back, oldest first, 20 at most', () => {
+test('batch: only real-looking addresses with no sign of coming back, oldest first, 25 at most', () => {
   const a = analyze(asData(users()));
   const b = nextBatch(a.rows);
-  assert.equal(BATCH, 20);
-  assert.equal(b.length, 20);
+  assert.equal(BATCH, 25);
+  assert.equal(b.length, 25);
   assert.deepEqual(b.slice(0, 3).map((r) => r.email), ['lost.one@yahoo.com', 'someone@corp.com', 'person0.x@hotmail.com']);
   for (const e of ['mohamed.ali@gamil.com', 'mohamed.al@gmail.com', 'bad address@corp.com', 'full.box@gmail.com']) assert.ok(!b.some((r) => r.email === e), e);
   assert.equal(a.mailable, 42);
@@ -71,24 +71,21 @@ test('sender: right code sends exactly the batch the admin saw, marks each, then
   const seen = nextBatch(analyze(asData(list)).rows).map((r) => r.email);
   const logs = [];
   const r = await run({ ...base, code: batchCode(seen).toLowerCase(), fetchFn: sb.fetchFn, smtp: m.smtp, log: (x) => logs.push(x) });
-  assert.equal(r.sent, 20);
+  assert.equal(r.sent, 25);
   assert.deepEqual(m.sent.map((x) => x.to), seen);
   assert.equal(m.sent[0].s, FOLLOWUP.subject);
   assert.match(m.sent[0].b, /فريق Iron Log\nironlogapp\.github\.io · @ahmedgalal\.fit$/);
-  assert.equal(sb.puts.length, 20);
+  assert.equal(sb.puts.length, 25);
   assert.ok(!logs.join(' ').includes('@'), 'no emails in the public log');
   // Same day again, even with the next batch's code: refused.
   const next = nextBatch(analyze(asData(list)).rows).map((x) => x.email);
-  assert.equal(next.length, 20);
+  assert.equal(next.length, 17);
   assert.ok(!next.some((e) => seen.includes(e)), 'nobody twice');
   assert.equal((await run({ ...base, code: batchCode(next), fetchFn: sb.fetchFn, smtp: m.smtp })).stop, 'today');
   // Next day: the rest go.
   const r2 = await run({ ...base, now: NOW + 86400e3, code: batchCode(next), fetchFn: sb.fetchFn, smtp: m.smtp });
-  assert.equal(r2.sent, 20);
-  const last = nextBatch(analyze(asData(list)).rows).map((x) => x.email);
-  assert.equal(last.length, 2);
-  assert.equal((await run({ ...base, now: NOW + 2 * 86400e3, code: batchCode(last), fetchFn: sb.fetchFn, smtp: m.smtp })).sent, 2);
-  assert.equal((await run({ ...base, now: NOW + 3 * 86400e3, code: 'X', fetchFn: sb.fetchFn, smtp: m.smtp })).stop, 'done');
+  assert.equal(r2.sent, 17);
+  assert.equal((await run({ ...base, now: NOW + 2 * 86400e3, code: 'X', fetchFn: sb.fetchFn, smtp: m.smtp })).stop, 'done');
   assert.equal(m.sent.length, 42);
   assert.ok(!m.sent.some((x) => x.to === 'full.box@gmail.com'), 'a bounced address is never emailed');
 });
