@@ -16,9 +16,11 @@ import { bytesToB64u, b64uToBytes } from '../push-core.js';
 import { analyze, nextBatch, batchCode, sentToday } from '../unconfirmed.js';
 import { onboardBatch, onboardStats, needsOnboard } from '../onboardmail.js';
 import { feedbackAdminHTML } from '../feedback.js';
+import { usageHTML, segments, mailable, DEFAULT_FILTERS, FILTERS } from '../usage.js';
 
 let keys = null;   // made on this phone, shown once, never saved anywhere
-const st = { tab: 'users', ins: null, ierr: '', pstats: null, perr: '', ploading: false, stats: null, users: null, q: '', filter: 'all', open: null, err: '', loading: false, vq: '', vg: 'male', un: null, uerr: '', ureason: 'all', um: null, umerr: '', fb: null, fberr: '' };
+const st = { tab: 'users', ins: null, ierr: '', pstats: null, perr: '', ploading: false, stats: null, users: null, q: '', filter: 'all', open: null, err: '', loading: false, vq: '', vg: 'male', un: null, uerr: '', ureason: 'all', um: null, umerr: '', fb: null, fberr: '', us: null, userr: '', usloading: false, uf: { ...DEFAULT_FILTERS }, useg: null, uidle: 14, umore: false };
+let usageReq = 0;
 let searchT = null;
 
 async function loadUnconfirmed() {
@@ -71,6 +73,20 @@ async function loadOnboard() {
   }
   st.loading = false; render();
 }
+async function loadUsage() {
+  const req = ++usageReq;
+  st.usloading = true; st.userr = ''; render();
+  try {
+    const d = await api.adminUsage(st.uf);
+    if (req !== usageReq) return;   // a newer filter was picked while this one loaded
+    st.us = d;
+  } catch (e) {
+    if (req !== usageReq) return;
+    st.userr = e.code === 'offline' || e.code === 'network' ? 'offline'
+      : (e.status === 404 || /admin_usage|PGRST202|42883/.test(String(e.message || ''))) ? 'setup' : 'error';
+  }
+  st.usloading = false; render();
+}
 async function loadPush() {
   st.ploading = true; st.perr = ''; render();
   try { st.pstats = await api.adminPushStats(); }
@@ -90,13 +106,14 @@ function seenText(t) {
 export const admin = {
   enter() { st.open = null; keys = null; load(); loadInsights(); loadFeedback(); },
   // Pull to refresh on this page reads every number again.
-  refresh() { return Promise.allSettled([load(), loadInsights(), loadFeedback(), st.tab === 'push' ? loadPush() : null]); },
+  refresh() { return Promise.allSettled([load(), loadInsights(), loadFeedback(), st.tab === 'push' ? loadPush() : null, st.tab === 'usage' ? loadUsage() : null]); },
   render() {
     const meId = api.session()?.user?.id;
-    const tabs = `<div class="seg mt12"><button class="${st.tab === 'users' ? 'on' : ''}" data-a="tab" data-v="users">${L('المستخدمين', 'Users')}</button><button class="${st.tab === 'videos' ? 'on' : ''}" data-a="tab" data-v="videos">${L('فيديوهات التمارين', 'Exercise videos')}</button><button class="${st.tab === 'push' ? 'on' : ''}" data-a="tab" data-v="push">${L('الإشعارات', 'Notifications')}</button></div>`;
+    const tabs = `<div class="seg seg4 mt12"><button class="${st.tab === 'users' ? 'on' : ''}" data-a="tab" data-v="users">${L('المستخدمين', 'Users')}</button><button class="${st.tab === 'usage' ? 'on' : ''}" data-a="tab" data-v="usage">${L('الاستخدام', 'Usage')}</button><button class="${st.tab === 'videos' ? 'on' : ''}" data-a="tab" data-v="videos">${L('الفيديوهات', 'Videos')}</button><button class="${st.tab === 'push' ? 'on' : ''}" data-a="tab" data-v="push">${L('الإشعارات', 'Notifications')}</button></div>`;
     const head = `${topbar(L('لوحة الأدمن', 'Admin panel'), { back: '/settings' })}<span class="small muted">${L('ليك انت بس', 'Only for you')}${api.DEMO ? L(' · نسخة تجربة: بتشوف حسابك بس', ' · Demo: you see your own account only') : ''}</span>${tabs}`;
     if (st.tab === 'videos') return `<div class="screen">${head}${videosHTML()}</div>`;
     if (st.tab === 'push') return `<div class="screen">${head}${pushHTML()}</div>`;
+    if (st.tab === 'usage') return `<div class="screen">${head}${usageHTML(st.us, { f: st.uf, err: st.userr, loading: st.usloading, seg: st.useg, idle: st.uidle, more: st.umore })}</div>`;
     const s = st.stats || {};
     const stats = [[L('كل المستخدمين', 'All users'), s.total], [L('نشطين الأسبوع ده', 'Active this week'), s.active_week], ['Pro', s.pro], [L('مقفولين', 'Blocked'), s.blocked]];
     const users = (st.users || []).map((u) => {
@@ -126,7 +143,22 @@ export const admin = {
     </div>`;
   },
   actions: {
-    tab: (el) => { st.tab = el.dataset.v; if (st.tab !== 'push') keys = null; render(); if (st.tab === 'push') loadPush(); },
+    tab: (el) => { st.tab = el.dataset.v; if (st.tab !== 'push') keys = null; render(); if (st.tab === 'push') loadPush(); if (st.tab === 'usage') loadUsage(); },
+    uf: (el) => {
+      const k = el.dataset.k, v = el.dataset.v;
+      if (!FILTERS[k] || !FILTERS[k].some(([x]) => x === v) || st.uf[k] === v) return;
+      st.uf = { ...st.uf, [k]: v }; st.umore = false; loadUsage();
+    },
+    ureload: () => loadUsage(),
+    useg: (el) => { st.useg = st.useg === el.dataset.v ? null : el.dataset.v; st.umore = false; render(); },
+    uidle: (el) => { const d = Number(el.dataset.v); if ([7, 14, 30].includes(d)) { st.uidle = d; render(); } },
+    umore: () => { st.umore = true; render(); },
+    ucopy: async (el) => {
+      const list = mailable(segments(st.us?.rows, st.uidle)[el.dataset.v] || []);
+      if (!list.length) return;
+      try { await navigator.clipboard.writeText(list.map((p) => p.email).join(', ')); toast(L(`اتنسخ ${list.length} إيميل`, `Copied ${list.length} emails`)); }
+      catch { toast(L('المتصفح ده منسخش.. جرّب من متصفح تاني', "This browser couldn't copy. Try another browser")); }
+    },
     markMail: async (el) => {
       const email = el.dataset.email, what = el.dataset.w, on = el.dataset.v === '1';
       try {

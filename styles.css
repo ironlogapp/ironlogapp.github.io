@@ -491,3 +491,17 @@ body.ptr-snap #app > .screen > :not(.bottom-bar) { transition: transform .25s ea
 .fb-card { position: relative; }
 .fb-row { border-top: 1px solid var(--border); padding-top: 10px; }
 .fb-row:first-of-type { border-top: 0; }
+
+/* Admin «الاستخدام» tab (Dec 20 2026) */
+.us-filters { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.us-frow { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; gap: 8px; }
+.us-seg { text-align: start; cursor: pointer; }
+.us-seg .n { color: var(--accent); }
+.us-person { padding: 10px 0; border-bottom: 1px solid var(--surface2); }
+.us-person:last-child { border-bottom: 0; }
+.ins-hb.us-wide { grid-template-columns: minmax(0, 1.3fr) minmax(60px, 1fr) 44px; }
+.us-cols { display: flex; align-items: flex-end; gap: 3px; height: 110px; margin-top: 12px; padding-bottom: 18px; position: relative; }
+.us-col { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; position: relative; min-width: 0; }
+.us-col i { display: block; width: 100%; max-width: 22px; background: var(--accent); border-radius: 4px 4px 0 0; }
+.us-col span { position: absolute; bottom: -18px; font-size: 10px; color: var(--muted); white-space: nowrap; }
+.seg.seg4 button { font-size: 13px; padding: 0 2px; }

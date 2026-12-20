@@ -176,6 +176,11 @@ export async function adminUserInsights() {
   if (DEMO) return { total: 1, profiles: 0, male: 0, female: 0, age: { b: [0, 0, 0, 0, 0], avg: null }, weight: { b: [0, 0, 0, 0, 0], avg_male: null, avg_female: null }, goal: { bulk: 0, cut: 0 }, level: { beginner: 0, intermediate: 0, pro: 0 }, days: [0, 0, 0, 0, 0], equipment: { gym: 0, home: 0 } };
   return rpc('admin_user_insights');
 }
+// Usage numbers and action lists for the admin panel (needs supabase/usage.sql).
+export async function adminUsage(f = {}) {
+  if (DEMO) return { period: f.period || '30', people: 0, rows: [] };
+  return rpc('admin_usage', { period: f.period || '30', gender: f.gender || 'all', level: f.level || 'all', age: f.age || 'all' });
+}
 // Accounts that never confirmed the sign-in code (needs supabase/admin-stats.sql).
 export async function adminUnconfirmed() {
   if (DEMO) return { unconfirmed: [], confirmed: [] };
