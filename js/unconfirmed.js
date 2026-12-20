@@ -113,7 +113,7 @@ export function analyze(data) {
 // ---------- the one-time "finish signing up" email (Dec 19 2026) ----------
 // Sent only from GitHub Actions (.github/workflows/followup-mail.yml) when the admin runs it
 // with the code of the batch they looked at in the admin panel.
-export const BATCH = 20;
+export const BATCH = 25;
 // The email HTML shared by both emails: right to left, the paragraphs, then the Iron Log logo signature
 // (like a company signature) and an optional small last line. Links in the text become real links.
 export const SITE = 'https://ironlogapp.github.io';

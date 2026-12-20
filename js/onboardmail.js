@@ -1,12 +1,12 @@
 // The one-time email to people who confirmed their email but never finished filling in their details
 // («فاضلك خطوة وخطتك تبقى جاهزة 💪», Dec 20 2026, text approved by the admin). No name in it: they never
 // typed one. Sent only from GitHub Actions (.github/workflows/onboard-mail.yml) when the admin runs it with
-// the code of the batch the admin panel shows. 20 a day at most, each person once; anyone who replied
+// the code of the batch the admin panel shows. 25 a day at most, each person once; anyone who replied
 // «إلغاء» or whose mail came back is never emailed. This file only builds the text and picks the batch.
 import { batchCode, mailHTML, signatureText } from './unconfirmed.js';
 export { batchCode };
 
-export const ONBOARD_BATCH = 20;
+export const ONBOARD_BATCH = 25;
 
 // Can get an email: active, not an admin, never said «إلغاء», mail never came back, a real-looking address.
 export const canMail = (u) => !!u && !u.blocked && !u.admin && !u.optout && !u.bounced && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(String(u.email || ''));
