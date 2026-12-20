@@ -12,7 +12,7 @@ assert.equal(shouldPlay('back_forward'), false);
 // no document (or a reload): nothing to show, resolves false
 assert.equal(await play({ navType: 'reload' }), false);
 
-for (const k of ['thud', 'plate', 'refresh', 'refreshDone']) assert.ok(SFX_KINDS.includes(k), k);
+for (const k of ['thud', 'plate']) assert.ok(SFX_KINDS.includes(k), k);
 console.log('intro tests passed');
 
 // Sound before the first tap is dropped, not saved up to play late on the next tap.

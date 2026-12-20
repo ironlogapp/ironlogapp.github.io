@@ -13,7 +13,6 @@ import * as sync from '../sync.js';
 import * as M from '../model.js';
 import * as push from '../push.js';
 import { bytesToB64u, b64uToBytes } from '../push-core.js';
-import { sfx } from '../fx.js';
 import { analyze, nextBatch, batchCode, FOLLOWUP } from '../unconfirmed.js';
 
 let keys = null;   // made on this phone, shown once, never saved anywhere
@@ -97,7 +96,6 @@ export const admin = {
       ${insightsHTML(st.ins, { err: st.ierr })}
       <div class="search mt16">${icon('search', 18)}<input type="search" placeholder="${L('دوّر بالإيميل', 'Search by email')}" value="${esc(st.q)}" data-in="q" data-keep="q"></div>
       <div class="chips mt12">${[['all', L('الكل', 'All')], ['active', L('نشط', 'Active')], ['blocked', L('مقفول', 'Blocked')], ['pro', 'Pro'], ['unconfirmed', L('ما أكدوش الكود', 'Never confirmed')]].map(([k, l]) => `<button class="chip ${st.filter === k ? 'on' : ''}" style="height:36px" data-a="filter" data-v="${k}">${k === 'pro' ? en(l) : l}</button>`).join('')}</div>
-      ${pullSoundsHTML()}
       ${st.filter === 'unconfirmed' ? unconfirmedHTML(st.un, { err: st.uerr, loading: st.loading, q: st.q, reason: st.ureason }) : `
       ${st.err ? `<div class="empty mt16">${st.err}<br><button class="link mt8" data-a="reload">${L('جرّب تاني', 'Try again')}</button></div>` : ''}
       ${st.loading && !st.users ? '<div class="center mt24"><span class="spinner"></span></div>' : ''}
@@ -129,7 +127,6 @@ export const admin = {
     reload: () => load(),
     q: (el) => { st.q = el.value; clearTimeout(searchT); searchT = setTimeout(() => (st.filter === 'unconfirmed' ? render() : load()), st.filter === 'unconfirmed' ? 150 : 400); },
     ureason: (el) => { st.ureason = el.dataset.v; render(); },
-    hearPull: (el) => sfx(el.dataset.v),
     bounce: async (el) => {
       const email = el.dataset.email, on = el.dataset.v === '1';
       try {
@@ -244,21 +241,6 @@ export function sendWhen(t, now = new Date()) {
   return `${day} ${clock}`;
 }
 // "About the users": totals only, never one person's details.
-// ---------- pull-to-refresh sounds to try (admin only, until one is picked) ----------
-export const PULL_SOUNDS = [
-  ['refresh', L('الحالي «وو-با»', 'Current "wo-ba"')],
-  ['pullClick', L('نقرة خفيفة', 'Soft click')],
-  ['pullAir', L('نفَس هوا', 'Air whoosh')],
-  ['pullPlate', L('رنّة طارة حديد', 'Iron plate ring')],
-  ['pullThud', L('خبطة واطية', 'Low thud')],
-  ['pullTick', L('تكّتين', 'Two ticks')]
-];
-function pullSoundsHTML() {
-  return `<details class="card mt12"><summary class="bold">${L('جرّب أصوات السحب لتحت', 'Try pull-to-refresh sounds')}</summary>
-    <p class="xs muted mt4">${L('دوس على أي واحد تسمعه. ولو مفيش واحد عجبك، ممكن السحب يبقى من غير صوت.', "Tap one to hear it. If none fits, the pull can have no sound.")}</p>
-    <div class="push-pills mt8">${PULL_SOUNDS.map(([k, l]) => `<button class="chip" style="height:36px" data-a="hearPull" data-v="${k}">${icon('headphones', 16)}${l}</button>`).join('')}</div></details>`;
-}
-
 // ---------- accounts that never confirmed the sign-in code ----------
 const UN_REASONS = {
   bounced: [L('الإيميل رجع (مليان أو مش موجود)', 'Mail came back (full or missing)'), L('انت علّمت عليهم إن الإيميل رجع، فمش هيتبعتلهم حاجة.', "You marked these as bounced, so they won't be emailed.")],
