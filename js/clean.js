@@ -1,6 +1,7 @@
 // Cleans one stored record before it enters the app from outside this phone (a backup file or the server).
 // A record that can't be made safe is dropped (returns null), so one bad row never breaks a screen.
 import { cleanLog } from './body.js';
+import { validAvatar } from './avatar.js';
 const MUSCLES = ['chest', 'back', 'shoulders', 'legs', 'arms', 'core'];
 const EQUIP = ['barbell', 'dumbbell', 'machine', 'cable', 'bodyweight'];
 const MODES = ['total', 'per_hand', 'added_bw', 'assisted_bw', 'time'];
@@ -91,6 +92,7 @@ function settings(d) {
   out.activeProgramId = typeof d.activeProgramId === 'string' ? d.activeProgramId : null;
   if (Number.isInteger(d.planNoticeHidden) && d.planNoticeHidden > 0 && d.planNoticeHidden < 100) out.planNoticeHidden = d.planNoticeHidden;
   out.shareName = str(d.shareName, 50); out.shareHandle = str(d.shareHandle, 40);
+  const av = validAvatar(d.avatar); if (av) out.avatar = av;   // profile photo: a small JPEG data URL only
   const log = cleanLog(d.bodyLog); if (log.length) out.bodyLog = log;
   if (typeof d.bodyCardHidden === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.bodyCardHidden)) out.bodyCardHidden = d.bodyCardHidden;
   const pr = profile(d.profile); if (pr) out.profile = pr;

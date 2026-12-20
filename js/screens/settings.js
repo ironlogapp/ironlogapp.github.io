@@ -14,6 +14,7 @@ import { openGuide, openTestWait } from '../push-guide.js';
 import { logout } from '../app.js';
 import { restLabel, openPlateCalc } from './workout.js';
 import { openContact } from './help.js';
+import { avatarLetter, avatarInner, photoToDataURL } from '../avatar.js';
 
 // Spreadsheet export: weights in the user's unit, and text that Excel could run as a formula made safe.
 const safeCell = (t) => (typeof t === 'string' && /^[=+\-@\t\r]/.test(t) ? "'" + t : t);
@@ -70,7 +71,7 @@ export const settings = {
     ];
     const prof2 = s.profile;
     const shown = (prof2?.name || '').trim() || email.split('@')[0] || '';
-    const initial = (shown[0] || email[0] || '?').toUpperCase();
+    const initial = avatarLetter(prof2?.name, email);
     const pst = push.state();
     // Sub-pages: each tile on the main page opens one of these (his pick Dec 20: profile on top, tiles under it).
     const SUB = {
@@ -127,7 +128,8 @@ export const settings = {
     return `<div class="screen with-nav">
       <h1 class="h1">${L('الإعدادات', 'Settings')}</h1>
       <div class="card glow hero mt16">
-        <div class="av">${esc(initial)}</div>
+        <button class="av" data-a="avatar" aria-label="${L('صورة البروفايل', 'Profile photo')}">${avatarInner(s.avatar, esc(initial))}<span class="av-cam">${icon('camera', 14, 2.4)}</span></button>
+        <input type="file" accept="image/*" id="avatar-file" data-ch="avatarFile" hidden>
         <div class="col grow" style="gap:2px;min-width:0">
           <span class="h3 ellipsis">${esc(shown)}</span>
           <span class="small muted ellipsis ltr" dir="ltr" style="text-align:start">${esc(email)}</span>
@@ -172,6 +174,30 @@ export const settings = {
   },
   actions: {
     logout: () => logout(false),
+    // Profile photo: with none, the tap opens the picker straight away; with one, a small sheet to change or remove it.
+    avatar: () => {
+      const pick = () => document.getElementById('avatar-file')?.click();
+      if (!M.settings().avatar) { pick(); return; }
+      open({
+        render: () => `<div class="h3">${L('صورة البروفايل', 'Profile photo')}</div>
+          <button class="option mt16" data-a="change">${icon('camera', 20)}<span class="bold">${L('صورة جديدة', 'New photo')}</span></button>
+          <button class="option mt8" data-a="remove" style="color:var(--danger)">${icon('trash', 20)}<span class="bold">${L('شيل الصورة', 'Remove photo')}</span></button>`,
+        actions: {
+          change: () => { close(); pick(); },
+          remove: () => { close(); M.saveSettings({ avatar: null }); render(); toast(L('الصورة اتشالت', 'Photo removed')); }
+        }
+      });
+    },
+    avatarFile: async (el) => {
+      const f = el.files && el.files[0]; el.value = '';
+      if (!f) return;
+      try {
+        const avatar = await photoToDataURL(f);
+        M.saveSettings({ avatar }); render(); toast(L('صورتك اتحطت', 'Your photo is set'));
+      } catch (e) {
+        toast(e.message === 'too-big' ? L('الصورة كبيرة قوي، جرّب صورة تانية', 'That photo is too big, try another one') : L('الملف ده مش صورة', 'That file isn\'t a photo'));
+      }
+    },
     contact: () => openContact(),
     profile: () => go('/onboard?redo=1'),
     progUpdate: () => { const a = M.activeProgram(); if (a) go(`/program/${a.id}`); },

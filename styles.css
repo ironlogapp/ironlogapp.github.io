@@ -521,7 +521,10 @@ body.ptr-snap #app > .screen > :not(.bottom-bar) { transition: transform .25s ea
 
 /* ---------- settings: profile on top, tiles, menu rows (Dec 20) ---------- */
 .hero { display: flex; align-items: center; gap: 14px; padding: 16px; }
-.av { width: 64px; height: 64px; border-radius: 50%; background: var(--tint); border: 2px solid var(--accent); color: var(--accent); display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 900; flex-shrink: 0; }
+.av { width: 64px; height: 64px; border-radius: 50%; background: var(--tint); border: 2px solid var(--accent); color: var(--accent); display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 900; flex-shrink: 0; position: relative; padding: 0; }
+.av img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+.av-cam { position: absolute; bottom: -2px; inset-inline-end: -2px; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: var(--bg); display: flex; align-items: center; justify-content: center; border: 2px solid var(--surface); }
+.av:active { transform: scale(.96); }
 .prem { align-self: flex-start; background: var(--tint); border: 1px solid var(--tint-border); }
 .gh { font-size: 17px; font-weight: 800; color: var(--text); margin: 26px 4px 10px; }
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
