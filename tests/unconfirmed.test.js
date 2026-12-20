@@ -66,7 +66,8 @@ test('admin list: count, really lost, reasons, rows, guess note', () => {
   assert.match(t, /طلبوا كود وما أكدوش 3/);
   assert.match(t, /منهم 1 غالبًا رجعوا ودخلوا بإيميل صح، فاللي ضاعوا فعلًا حوالي 2/);
   assert.match(t, /تخمين/);
-  assert.match(t, /ينفع يوصلهم إيميل 2 .*مستبعدين: 1 إيميل مكتوب غلط، 0 إيميل ناقص، 0 رجعوا دخلوا بإيميل تاني/);
+  assert.match(t, /ينفع يوصلهم إيميل 2/);
+  assert.doesNotMatch(t, /مستبعدين/, 'no long explanations');
   assert.match(t, /mohamed\.ali@gamil\.com .* 3 مرات.*غالبًا: الإيميل مكتوب غلط · قصده @gmail\.com.*mohamed\.ali@gmail\.com/);
   assert.match(t, /lost\.one@yahoo\.com .* الكود اتبعت ومحدش كتبه/);
   assert.match(t, /nobody@corp\.com .* غالبًا: الكود ما اتبعتش/);
@@ -102,13 +103,12 @@ test('admin: the check-in email card shows the next batch and its code, nothing 
   const h = A.unconfirmedHTML(rows);
   const t = text(h);
   assert.match(t, /اتبعت 1 من 2/);
-  assert.match(t, /الدفعة الجاية 1 من 1 لسه/);
-  assert.match(t, /lost\.one@yahoo\.com/);
-  assert.match(t, /فريق Iron Log بيطمن عليك/);
-  assert.match(t, /كود الدفعة [0-9A-Z]{6}/);
-  assert.match(t, /Run workflow/);
+  assert.match(t, /كود الدفعة \( ?1 ?\) [0-9A-Z]{6}/);
+  assert.match(t, /Follow-up email ← Run workflow/);
+  assert.doesNotMatch(t, /نص الإيميل/, 'no email text in the panel');
   const all = text(A.unconfirmedHTML({ ...rows, unconfirmed: rows.unconfirmed.map((r) => ({ ...r, mailed: '2026-12-19T10:00:00Z' })) }));
-  assert.match(all, /وصل لكل اللي ينفع يوصلهم \( ?2 ?\)/);
+  assert.match(all, /اتبعت 2 من 2/);
+  assert.doesNotMatch(all, /كود الدفعة/);
 });
 
 test('bounced: marked emails are never in the send list and show why', () => {
@@ -120,7 +120,6 @@ test('bounced: marked emails are never in the send list and show why', () => {
   assert.equal(a.skip.bounced, 1);
   const t = text(A.unconfirmedHTML(d));
   assert.match(t, /full\.box@gmail\.com .*الإيميل رجع: انت علّمت عليه .*شيل علامة/);
-  assert.match(t, /1 إيميلهم رجع/);
   assert.match(t, /ok\.one@gmail\.com .*علّم إن إيميله رجع/);
   const batch = text(A.unconfirmedHTML(d, { reason: 'mailable' }));
   assert.doesNotMatch(batch, /full\.box@gmail\.com/);

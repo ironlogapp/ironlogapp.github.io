@@ -1,10 +1,8 @@
-// Iron Log — the one-time «من أوائل عيلة Iron Log» email to people who use the app (runs on GitHub
-// Actions, see .github/workflows/users-mail.yml, and ONLY when the admin presses Run workflow).
-// It sends one batch: the exact batch the admin panel shows, and only if the admin typed that batch's
-// code. Code TEST sends the men's and women's versions to the app's own mailbox and nobody else.
-// Each person once (marked in Supabase), at most one batch a day, never to anyone who replied «إلغاء»
-// or whose mail came back. The Actions log of a public repo is public: counts only, never emails.
-import { usersMail, usersBatch, usersMailStats, batchCode } from '../js/usersmail.js';
+// Iron Log — one batch of a one-time email, shared by the batch senders (onboard-mail.mjs). Each run sends
+// only the exact batch the admin panel shows, and only with that batch's code; each person once, one
+// batch a day, never to anyone who replied «إلغاء» or whose mail came back. Code TEST goes to the app's
+// own mailbox only. The Actions log of a public repo is public: counts only, never emails.
+import { batchCode } from '../js/unconfirmed.js';
 import { open, validAddress, mailExtras } from './smtp.mjs';
 import { findBounces, markBounces } from './bounces.mjs';
 
@@ -120,15 +118,4 @@ export async function sendBatch(cfg, {
   await sleep(afterWaitMs);
   await sync();
   return { sent, stop: null };
-}
-
-export const USERS_CFG = {
-  field: 'mailed', key: 'users_mail_sent_at', batch: usersBatch, stats: usersMailStats, mail: usersMail,
-  tests: [{ name: 'أحمد', gender: 'male' }, { name: 'سارة', gender: 'female' }]
-};
-export const run = (opts) => sendBatch(USERS_CFG, opts);
-
-if (import.meta.url === `file://${process.argv[1]}`) {
-  run().then((r) => { if (r.stop === 'error' || r.stop === 'code' || r.stop === 'setup') process.exitCode = 1; })
-    .catch((e) => { console.log('Failed: ' + String(e.message || e).slice(0, 160)); process.exitCode = 1; });
 }

@@ -5,7 +5,7 @@
 // and nobody else. Each person once, one batch a day, never to anyone who replied «إلغاء» or whose mail
 // came back. The Actions log of a public repo is public: counts only, never emails.
 import { ONBOARD_MAIL, onboardBatch, onboardStats } from '../js/onboardmail.js';
-import { sendBatch } from './users-mail.mjs';
+import { sendBatch } from './batch-mail.mjs';
 
 export const ONBOARD_CFG = {
   field: 'onboard_mailed', key: 'onboard_mail_sent_at', batch: onboardBatch, stats: onboardStats,

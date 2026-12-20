@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ONBOARD_MAIL, onboardBatch, onboardStats, needsOnboard, ONBOARD_BATCH, batchCode } from '../js/onboardmail.js';
 import { run } from '../scripts/onboard-mail.mjs';
-import { run as runUsers } from '../scripts/users-mail.mjs';
 
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 Object.defineProperty(globalThis, 'navigator', { value: { onLine: true, language: 'ar' }, configurable: true });
@@ -102,21 +101,32 @@ test('sender: TEST to the app inbox only; wrong code nothing; right code its bat
   assert.equal((await run({ ...base, code: batchCode(next.map((u) => u.email)), fetchFn: w.fetchFn, smtp: m.smtp })).stop, 'today');
   assert.equal((await run({ ...base, now: NOW + 86400e3, code: batchCode(next.map((u) => u.email)), fetchFn: w.fetchFn, smtp: m.smtp })).sent, 11);
   assert.equal(new Set(m.sent.slice(1).map((x) => x.to)).size, 31, 'nobody twice');
-  // The users email still works on its own and does not count this one as «already sent».
-  const u = onboardBatch(w.asAdmin());
-  assert.equal(u.length, 0);
-  assert.equal(typeof runUsers, 'function');
+  assert.equal(onboardBatch(w.asAdmin()).length, 0);
 });
 
-test('admin: the emails tab opens on this group with the email, the batch and its code', () => {
+test('admin: a «ما كمّلوش بياناتهم» filter with the count, the batch code and one how-to line', () => {
   const users = world().asAdmin();
-  const t = text(A.onboardMailHTML(users, {}));
-  assert.match(t, /أكدوا وما كمّلوش 35/);
-  assert.match(t, /ينفع يوصلهم 31/);
-  assert.match(t, /فاضلك خطوة وخطتك تبقى جاهزة/);
-  assert.match(t, /الدفعة الجاية 20 من 31 لسه/);
-  assert.match(t, /كود الدفعة [0-9A-Z]{6}/);
+  const t = text(A.onboardHTML(users, {}));
+  assert.match(t, /أكدوا وما كمّلوش بياناتهم 35/);
+  assert.match(t, /اتبعت 0 من 31/);
+  assert.match(t, /كود الدفعة \( ?20 ?\) [0-9A-Z]{6}/);
   assert.match(t, /Finish details email/);
-  const old = users.map(({ onboard_mailed, ...u }) => u);
-  assert.match(text(A.onboardMailHTML(old, {})), /admin-stats\.sql/, 'old SQL: asks to run it again');
+  assert.match(t, /user6@gmail\.com/);
+  assert.doesNotMatch(t, /user1@gmail\.com/, 'finished people are not in it');
+  assert.doesNotMatch(t, /فاضلك خطوة وخطتك/, 'no email preview in the panel');
+  assert.match(text(A.onboardHTML(null, { err: 'setup' })), /admin-stats\.sql/);
+});
+
+test('message: the logo inside, an unsubscribe header, and the test send has both emails', async () => {
+  const { mailExtras, buildMessage } = await import('../scripts/smtp.mjs');
+  const ex = mailExtras('ironlog21@gmail.com');
+  const msg = buildMessage({ from: 'ironlog21@gmail.com', to: 'a@x.com', subject: ONBOARD_MAIL.subject, text: ONBOARD_MAIL.text, html: ONBOARD_MAIL.html, ...ex });
+  assert.match(msg, /^List-Unsubscribe: <mailto:ironlog21@gmail\.com\?subject=unsubscribe>$/m);
+  assert.match(msg, /^Content-ID: <ironlog-logo>$/m);
+  const { run: testRun } = await import('../scripts/mail-test.mjs');
+  const sent = [];
+  const smtp = async () => ({ send: async (to, s) => sent.push({ to, s }), close: async () => {} });
+  const r = await testRun({ user: 'ironlog21@gmail.com', pass: 'p', to: 't@gmail.com', smtp, log: () => {} });
+  assert.equal(r.sent, 2);
+  assert.deepEqual(sent.map((x) => x.s), ['فريق Iron Log بيطمن عليك 👋', 'فاضلك خطوة وخطتك تبقى جاهزة 💪']);
 });

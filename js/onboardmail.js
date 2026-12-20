@@ -4,10 +4,12 @@
 // the code of the batch the admin panel shows. 20 a day at most, each person once; anyone who replied
 // «إلغاء» or whose mail came back is never emailed. This file only builds the text and picks the batch.
 import { batchCode, mailHTML, signatureText } from './unconfirmed.js';
-import { canMail } from './usersmail.js';
 export { batchCode };
 
 export const ONBOARD_BATCH = 20;
+
+// Can get an email: active, not an admin, never said «إلغاء», mail never came back, a real-looking address.
+export const canMail = (u) => !!u && !u.blocked && !u.admin && !u.optout && !u.bounced && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(String(u.email || ''));
 
 const LINES = [
   'أهلًا، إزيك؟',

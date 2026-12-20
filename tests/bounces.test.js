@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
 import { readBounce, findBounces, markBounces } from '../scripts/bounces.mjs';
-import { run as usersRun } from '../scripts/users-mail.mjs';
+import { run as usersRun } from '../scripts/onboard-mail.mjs';
 
 const gmailFull = `Delivered-To: ironlog21@gmail.com\r\nFrom: Mail Delivery Subsystem <mailer-daemon@googlemail.com>\r\nX-Failed-Recipients: Full.Box@gmail.com\r\nSubject: Delivery Status Notification (Failure)\r\n\r\n--x\r\nContent-Type: message/delivery-status\r\n\r\nFinal-Recipient: rfc822; full.box@gmail.com\r\nAction: failed\r\nStatus: 4.2.2\r\nDiagnostic-Code: smtp; 452-4.2.2 The recipient's inbox is out of storage space.\r\n`;
 const notFound = `From: Mail Delivery Subsystem <mailer-daemon@googlemail.com>\r\nX-Failed-Recipients: nobody@gamil.com\r\n\r\nFinal-Recipient: rfc822; nobody@gamil.com\r\nStatus: 5.1.1\r\nThe email account that you tried to reach does not exist.\r\n`;
