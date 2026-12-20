@@ -59,8 +59,8 @@ h1, h2, h3, p { margin: 0; }
 .btn:disabled { opacity: .4; pointer-events: none; }
 .btn-primary { background: var(--accent); color: var(--bg); }
 .btn-outline { border: 1.5px solid var(--border2); color: var(--text); }
-/* Every tap target must look tappable: the quiet ("ghost") button keeps a soft outline instead of being bare text. */
-.btn-ghost { color: var(--muted2); height: 44px; font-weight: 700; font-size: 15px; border: 1.5px solid var(--border); border-radius: 12px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+/* Every tap target must look tappable: the quiet ("ghost") button has a grey outline instead of being bare text. */
+.btn-ghost { color: var(--text); height: 44px; font-weight: 700; font-size: 15px; background: transparent; border: 1.5px solid var(--border2); border-radius: 12px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .btn.btn-ghost { display: flex; }
 .btn-soft { background: var(--surface2); color: var(--text); }
 .btn-danger { background: transparent; border: 1.5px solid #5A2A26; color: var(--danger); }
@@ -68,13 +68,13 @@ h1, h2, h3, p { margin: 0; }
 .btn-xs { height: 36px; font-size: 14px; border-radius: 10px; width: auto; padding: 0 12px; font-weight: 700; }
 .icon-btn { width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; color: var(--text); background: var(--surface); border: 1px solid var(--border); flex-shrink: 0; }
 .icon-btn.plain { background: none; border: 0; }
-/* A small action ("Change workout", "All", "Try again"…) is a pill button, never plain coloured text. */
-.link { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 0 14px; border-radius: 999px;
-  background: var(--tint); border: 1.5px solid var(--tint-border); color: var(--accent); font-weight: 700; font-size: 14px; line-height: 1.2; text-align: center; transition: transform .12s, background .15s; }
-.link:active { transform: scale(.96); background: var(--tint-border); }
+/* A small action ("Change workout", "All", "Try again"…) is a yellow-outlined button (his pick, Dec 20), never plain coloured text. */
+.link { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 0 14px; border-radius: 12px;
+  background: transparent; border: 1.5px solid var(--accent); color: var(--accent); font-weight: 700; font-size: 14px; line-height: 1.2; text-align: center; transition: transform .12s, background .15s; }
+.link:active { transform: scale(.96); background: var(--tint); }
 .link:disabled { opacity: .4; pointer-events: none; }
 .link.small { font-size: 13px; min-height: 36px; padding: 0 12px; }
-.link.xs { font-size: 12px; min-height: 32px; padding: 0 12px; }
+.link.xs { font-size: 12px; min-height: 32px; padding: 0 12px; border-radius: 10px; }
 p .link { margin-top: 6px; }
 .pill { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; background: var(--surface2); color: var(--muted2); font-size: 13px; font-weight: 700; white-space: nowrap; }
 .pill.accent { background: var(--tint); color: var(--accent); border: 1px solid var(--tint-border); }
@@ -265,8 +265,7 @@ body.resting .screen { padding-bottom: calc(150px + var(--safe-b)); }
 .rise { animation: rise .24s ease-out both; }
 @keyframes rise { from { transform: translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
 /* help screen */
-.help-link { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; margin-top: 10px; padding: 8px 14px; font-size: 14px; font-weight: 700; color: var(--muted2); background: var(--surface); border: 1.5px solid var(--border); border-radius: 12px; text-align: center; transition: transform .12s; }
-.help-link:active { transform: scale(.98); }
+.help-link { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; margin-top: 6px; font-size: 14px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }   /* kept as an underlined link: his call, Dec 20 */
 .help-tips { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; counter-reset: tip; }
 .help-tips li { counter-increment: tip; position: relative; padding-inline-start: 48px; line-height: 1.7; }
 .help-tips li::before { content: counter(tip); position: absolute; inset-inline-start: 14px; top: 16px; width: 24px; height: 24px; border-radius: 50%; background: var(--tint); color: var(--accent); font-weight: 800; font-size: 13px; display: grid; place-items: center; }
@@ -441,7 +440,7 @@ body.ptr-snap #app > .screen > :not(.bottom-bar) { transition: transform .25s ea
 .streak-line svg { color: var(--accent); flex-shrink: 0; }
 .streak-line.warn { color: var(--tint-text); }
 .weigh { position: relative; overflow: hidden; border-radius: 20px; }
-.weigh-later { position: absolute; top: 12px; inset-inline-end: 12px; font-size: 13px; font-weight: 700; color: var(--muted2); min-height: 34px; padding: 0 12px; border-radius: 999px; background: var(--surface2); border: 1.5px solid var(--border); }
+.weigh-later { position: absolute; top: 12px; inset-inline-end: 12px; font-size: 13px; font-weight: 700; color: var(--text); min-height: 34px; padding: 0 12px; border-radius: 10px; background: transparent; border: 1.5px solid var(--border2); }
 .weigh-later:active { background: var(--surface2); }
 .weigh-val { display: flex; align-items: baseline; justify-content: center; gap: 6px; direction: ltr; margin-top: 10px; }
 .weigh-val .n { font-size: 54px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
