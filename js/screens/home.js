@@ -59,15 +59,14 @@ export function nudgeCard(kind, fem = false, busy = false) {
       <button class="btn btn-outline btn-sm mt12" style="width:100%" data-a="nudgeHide">${L(F('تمام، فهمت', 'تمام، فهمت'), 'Got it')}</button>
     </section>`;
   }
-  const chip = (t) => `<span class="nudge-chip">${t}</span>`;
-  const on = L(F('شغّل الإشعارات', 'شغّلي الإشعارات'), 'Turn on notifications');
-  return `<section class="card tint nudge mt16">${shut}
-    ${head(on, L(F('عشان متفوّتش يوم تمرين', 'عشان متفوّتيش يوم تمرين'), 'So you never miss a training day'))}
-    <div class="row mt12" style="flex-wrap:wrap;gap:6px">${chip(L('تذكير يوم التمرين', 'Training-day reminder'))}${chip(L('رقم قياسي جديد 🏆', 'New record 🏆'))}${chip(L('ملخص الأسبوع', 'Weekly summary'))}</div>
-    <button class="btn btn-primary mt12" style="height:52px;font-size:16px" data-a="nudgeOn"${busy ? ' disabled' : ''}>${busy ? (typeof busy === 'string' ? esc(busy) : L('لحظة…', 'One moment…')) : on}</button>
-    ${push.risky() ? `<div class="xs mt8" style="text-align:center;color:var(--warn, #f5a524)">${L(F('على المتصفح ده الإشعارات ساعات ما بتشتغلش، الأضمن Chrome', 'على المتصفح ده الإشعارات ساعات ما بتشتغلش، الأضمن Chrome'), 'Notifications may not work in this browser. Chrome works best.')}</div>` : ''}
-    <button class="btn btn-ghost btn-sm mt8" style="width:100%" data-a="pushGuide">${L(F('مش عارف تشغّلها؟ شوف الخطوات', 'مش عارفة تشغّليها؟ شوفي الخطوات'), 'Not sure how? See the steps')}</button>
-    <div class="xs muted3 mt8" style="text-align:center">${L(F('تقدر تقفلها في أي وقت من الإعدادات', 'تقدري تقفليها في أي وقت من الإعدادات'), 'You can turn them off any time in Settings')}</div>
+  // One compact row and nothing else: bell, one line, a small button and ✕. The steps live in Settings.
+  return `<section class="card tint nudge nudge-mini mt16">
+    <div class="row" style="gap:10px;align-items:center">
+      <span class="nudge-ic">${icon('bell', 18)}</span>
+      <div class="bold" style="flex:1;min-width:0;font-size:14px;line-height:1.45;color:var(--text)">${L(F('شغّل الإشعارات عشان يوصلك كل جديد', 'شغّلي الإشعارات عشان يوصلك كل جديد'), 'Turn on notifications to get every update')}</div>
+      <button class="btn btn-primary btn-sm nudge-go" data-a="nudgeOn"${busy ? ' disabled' : ''}>${busy ? L('لحظة…', 'Wait…') : L(F('شغّل', 'شغّلي'), 'Turn on')}</button>
+      ${shut}
+    </div>
   </section>`;
 }
 
