@@ -161,9 +161,9 @@ begin
 end $$;
 
 -- ============================================================
--- The one-time «من أوائل عيلة Iron Log» email to people who use the app (Dec 20 2026).
--- The admin panel shows who can get it and the next batch; the GitHub sender sends it.
--- name/gender come from what each person typed at sign-up (only to address them by name).
+-- Confirmed users for the «فاضلك خطوة» email (Dec 20 2026): the admin's «ما كمّلوش بياناتهم» filter
+-- shows who never finished their details and the next batch; the GitHub sender sends it.
+-- name is only used to tell who finished (the name is a required step).
 -- ============================================================
 create or replace function public.admin_users_mail()
 returns jsonb language plpgsql stable security definer set search_path = public as $$
@@ -176,6 +176,7 @@ begin
       'gender', case when r.data->'profile'->>'gender' in ('male', 'female') then r.data->'profile'->>'gender' end,
       'blocked', p.status = 'blocked', 'admin', p.is_admin,
       'mailed', u.raw_app_meta_data->>'users_mail_sent_at',
+      'onboard_mailed', u.raw_app_meta_data->>'onboard_mail_sent_at',
       'optout', u.raw_app_meta_data->>'mail_optout',
       'bounced', u.raw_app_meta_data->>'followup_bounced',
       'bounce_reason', u.raw_app_meta_data->>'bounce_reason') order by u.created_at)

@@ -1,4 +1,4 @@
-# Sends the three Iron Log emails (users men's + women's versions, unconfirmed follow-up) to ONE
+# Sends the two Iron Log batch emails (unconfirmed check-in, «فاضلك خطوة») to ONE
 # address, so the admin can see them in a real inbox before any batch. Never runs by itself.
 # Nothing is marked and nobody else gets anything. The address never goes in the log.
 name: Email test (one address)
@@ -7,13 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       to:
-        description: 'The one address that gets the 3 test emails'
+        description: 'The one address that gets the 2 test emails'
         required: true
         type: string
       ref:
         description: 'Branch with the email text'
         required: true
-        default: next-asks
+        default: main
         type: string
 
 permissions:
