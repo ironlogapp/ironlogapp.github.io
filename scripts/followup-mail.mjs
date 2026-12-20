@@ -51,7 +51,7 @@ export async function run({
   };
   const a = analyze({ unconfirmed: un, confirmed });
   const ids = new Map(un.map((u) => [u.email, u.id]));
-  const batch = nextBatch(a.rows);
+  const batch = nextBatch(a.rows, undefined, now);
   const expected = batchCode(batch.map((r) => r.email));
   log(`Could get the email: ${a.mailable}. Already got it: ${a.mailed}. This batch: ${batch.length}.`);
 

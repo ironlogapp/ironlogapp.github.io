@@ -281,7 +281,7 @@ export function sendWhen(t, now = new Date()) {
 export function onboardHTML(users, state = {}) {
   if (state.err) return unconfirmedHTML(null, { err: state.err });
   if (!users) return state.loading ? '<div class="center mt24"><span class="spinner"></span></div>' : '';
-  const group = users.filter(needsOnboard), s = onboardStats(users), batch = onboardBatch(users);
+  const group = users.filter(needsOnboard), s = onboardStats(users), batch = onboardBatch(users, undefined, state.now);
   if (!group.length) return `<div class="empty mt16">${L('كل اللي أكدوا كمّلوا بياناتهم.', 'Everyone who confirmed finished their details.')}</div>`;
   const q = String(state.q || '').trim().toLowerCase();
   const rows = group.filter((u) => !q || u.email.includes(q)).map((u) => `<div class="card mt8" style="padding:12px">
@@ -298,7 +298,7 @@ export function onboardHTML(users, state = {}) {
 }
 // One batch: its size, its code and where to send it, in two lines.
 function batchLine(batch, workflow) {
-  return `<div class="row between mt12"><span class="small">${L(`كود الدفعة (${n(fmtInt(batch.length))})`, `Batch code (${batch.length})`)}</span><span class="bold ltr" dir="ltr" style="letter-spacing:2px">${esc(batchCode(batch.map((u) => u.email)))}</span></div>
+  return `<div class="row between mt12"><span class="small">${L(`كود الدفعة (${n(fmtInt(batch.length))}، الأقدم الأول)`, `Batch code (${batch.length}, oldest first)`)}</span><span class="bold ltr" dir="ltr" style="letter-spacing:2px">${esc(batchCode(batch.map((u) => u.email)))}</span></div>
       <p class="xs muted mt4">${L(`تبعتها من GitHub ← Actions ← ${workflow} ← Run workflow ← الكود ده.`, `Send it: GitHub → Actions → ${workflow} → Run workflow → this code.`)}</p>`;
 }
 
@@ -340,16 +340,16 @@ export function unconfirmedHTML(data, state = {}) {
       <div class="row between mt12"><span class="bold">${L('ينفع يوصلهم إيميل', 'Could get an email')}</span><span class="bold">${n(fmtInt(a.mailable))}</span></div>
       <p class="xs muted3 mt8">${L('الأسباب دي تخمين من شكل الإيميل وبيانات Supabase، مش أكيدة. ومحدش منهم اتمسح.', "These reasons are guesses from the email and Supabase's records, not certain. None of them was deleted.")}</p>
     </div>
-    ${reason === 'all' || reason === 'mailable' ? followupHTML(a) : ''}
+    ${reason === 'all' || reason === 'mailable' ? followupHTML(a, state.now) : ''}
     <div class="chips mt12">${chip('all', L('الكل', 'All'), a.total)}${keys.map((k) => chip(k, UN_REASONS[k][0], a.count[k])).join('')}${a.retried ? chip('retried', L('رجعوا دخلوا', 'Came back'), a.retried) : ''}${a.mailable ? chip('mailable', L('ينفع نبعتلهم', 'Could email'), a.mailable) : ''}</div>
     ${UN_REASONS[reason] ? `<p class="xs muted mt8">${UN_REASONS[reason][1]}</p>` : ''}
     <div class="mt8">${rows || `<div class="empty mt16">${L('مفيش حد بالبحث ده.', 'Nobody matches this search.')}</div>`}</div>`;
 }
 
 // The one-time check-in email: how many got it and the next batch's code, nothing more.
-function followupHTML(a) {
+function followupHTML(a, now) {
   if (!a.mailable) return '';
-  const batch = nextBatch(a.rows);
+  const batch = nextBatch(a.rows, undefined, now);
   return `<div class="card mt12">
       <div class="row between"><span class="bold">${L('إيميل «بنطمن عليك»', 'The check-in email')}</span><span class="xs muted3">${L(`اتبعت ${n(fmtInt(a.mailed))} من ${n(fmtInt(a.mailable))}`, `Sent ${n(fmtInt(a.mailed))} of ${n(fmtInt(a.mailable))}`)}</span></div>
       ${batch.length ? batchLine(batch, 'Follow-up email') : ''}

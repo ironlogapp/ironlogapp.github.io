@@ -79,7 +79,7 @@ export async function sendBatch(cfg, {
     catch (e) { log(`Could not read bounces: ${String(e.message || e).slice(0, 120)}`); return 0; }
   };
   const st = cfg.stats(users);
-  const batch = cfg.batch(users);
+  const batch = cfg.batch(users, undefined, now);
   const expected = batchCode(batch.map((u) => u.email));
   log(`Could get the email: ${st.can}. Already got it: ${st.mailed}. Said «إلغاء»: ${st.optout}. This batch: ${batch.length}.`);
   if (!batch.length) { log('Everyone who could get it already did. Nothing sent.'); return { sent: 0, stop: 'done' }; }
