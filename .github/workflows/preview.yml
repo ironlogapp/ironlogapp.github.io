@@ -83,7 +83,7 @@ jobs:
             grep -q 'Content-Security-Policy' "$2/index.html"
           }
           # 1) The live app, same files and same cache name as its last real deploy.
-          LIVE_SHA=$(git -C live log -1 --format=%H -- . ':(exclude).github')
+          LIVE_SHA=$(git -C live log -1 --first-parent --format=%H -- . ':(exclude).github')
           build "$PWD/live" "$PWD/_site" "$VAPID_PUBLIC_KEY" "ironlog-${LIVE_SHA::12}" "$BASE_URL"
           touch _site/.nojekyll
           # 2) The test copy.
