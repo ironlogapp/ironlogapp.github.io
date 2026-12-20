@@ -2,7 +2,7 @@
 // It asks Supabase who has notifications on, works out in each person's own time zone what is due,
 // sends it, and remembers it so nobody gets the same one twice.
 // The Actions log of a public repo is public, so this prints counts only: no emails, ids or addresses.
-import { decide, decideRemindAll, buildMessage, dueAnnouncement, nextDayName } from '../js/push-core.js';
+import { decide, decideRemindAll, buildMessage, dueAnnouncement, nextDayName, annFits } from '../js/push-core.js';
 import { vapidKeys, sendPush } from './webpush.mjs';
 
 const env = (k) => (process.env[k] || '').trim();
@@ -33,7 +33,7 @@ export async function run({
   if (mode === 'announce' && !ann) log('Announce mode: no message is due now. Nothing to send.');
   for (const s of subs) {
     if (mode === 'announce') {
-      if (ann) jobs.push({ s, kind: 'announce', data: { id: ann.id }, day: null });
+      if (ann && annFits(ann, s, now)) jobs.push({ s, kind: 'announce', data: { id: ann.id }, day: null });
       continue;
     }
     if (mode === 'test') {

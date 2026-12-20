@@ -52,8 +52,29 @@ export const ANNOUNCEMENTS = [
     id: 'back-to-work-2026-12-19', at: '2026-12-19T18:35:00Z', sent: true, // Saturday night · went out by hand to 62 phones (57 men, 5 women), never again
     ar: { title: 'السبت خلص؟ 🤍', m: 'متزعلش إنك راجع لشغلك أو دراستك، دي نعمة غيرك بيتمناها', f: 'متزعليش إنك راجعة لشغلك أو دراستك، دي نعمة غيرك بيتمناها' },
     en: { title: 'Saturday\'s over? 🤍', body: 'Don\'t be sad about going back to work or study. It\'s a blessing many others wish for.' }
+  },
+  {
+    // Only people whose today (their own date) is a training day and who haven't trained yet (his rule).
+    id: 'trainday-nudge-2026-12-20', at: '2026-12-20T19:22:00Z', sent: false, only: 'trainday-not-trained', // sent by hand on his yes
+    ar: { title: 'خلّصت تمرينتك ولا لسه يا بطل؟ 💪', titleF: 'خلّصتي تمرينتك ولا لسه يا بطلة؟ 💪', m: 'تمرينة سيئة أحسن من إنك ما تتمرنش خالص. لسه فيه وقت 🔥', f: 'تمرينة سيئة أحسن من إنك ما تتمرنيش خالص. لسه فيه وقت 🔥' },
+    en: { title: 'Done with your workout yet, champ? 💪', body: 'A bad workout beats no workout at all. There\'s still time 🔥' }
   }
 ];
+
+// Who an announcement goes to. Most go to everyone; some only to part of them (ann.only).
+export function annFits(ann, sub, now = Date.now()) {
+  if (!ann || !ann.only) return true;
+  if (ann.only === 'trainday-not-trained') {
+    const p = cleanPrefs(sub.prefs || {});
+    if (!p.remind) return false;   // turned training reminders off
+    const L = localParts(now, p.tz);
+    if (!p.days.includes(L.weekday)) return false;
+    const dayOf = (iso) => { const t = Date.parse(iso); return Number.isFinite(t) ? localParts(t, p.tz).day : null; };
+    const recent = Array.isArray(sub.recent) ? sub.recent : [];
+    return !recent.some((w) => dayOf(w.started_at) === L.day || (w.finished_at && dayOf(w.finished_at) === L.day));
+  }
+  return false;
+}
 export const ANNOUNCE_WINDOW_H = 3;
 export function dueAnnouncement(now = Date.now(), list = ANNOUNCEMENTS) {
   return list
@@ -283,7 +304,7 @@ export function buildMessage(kind, data = {}, { lang = 'ar', fem = false } = {})
     const a = ANNOUNCEMENTS.find((x) => x.id === data.id);
     if (!a) return null;
     if (en) return { title: a.en.title, body: a.en.body, url: '#/home' };
-    return { title: a.ar.title, body: g(a.ar.m, a.ar.f), url: '#/home' };
+    return { title: g(a.ar.title, a.ar.titleF || a.ar.title), body: g(a.ar.m, a.ar.f), url: '#/home' };
   }
   if (kind === 'test') {
     // iPhone already writes "from Iron Log" under the title, so the title says what happened instead.
