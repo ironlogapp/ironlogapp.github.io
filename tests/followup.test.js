@@ -74,7 +74,7 @@ test('sender: right code sends exactly the batch the admin saw, marks each, then
   assert.equal(r.sent, 30);
   assert.deepEqual(m.sent.map((x) => x.to), seen);
   assert.equal(m.sent[0].s, FOLLOWUP.subject);
-  assert.match(m.sent[0].b, /فريق Iron Log$/);
+  assert.match(m.sent[0].b, /فريق Iron Log\nironlogapp\.github\.io · @ahmedgalal\.fit$/);
   assert.equal(sb.puts.length, 30);
   assert.ok(!logs.join(' ').includes('@'), 'no emails in the public log');
   // Same day again, even with the next batch's code: refused.

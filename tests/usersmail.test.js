@@ -155,3 +155,18 @@ test('admin: the emails tab shows the email, the next batch, its code and the «
   assert.match(s, /user3@gmail\.com .*شيل علامة «إلغاء»/);
   assert.match(text(A.usersMailHTML(null, { err: 'setup' })), /admin-stats\.sql/);
 });
+
+test('test send: three emails to the one address given, nothing else', async () => {
+  const { run: testRun } = await import('../scripts/mail-test.mjs');
+  const sent = [];
+  const smtp = async () => ({ send: async (to, s, t, h) => sent.push({ to, s, h }), close: async () => {} });
+  assert.equal((await testRun({ user: 'ironlog21@gmail.com', pass: 'p', to: 'not an email', smtp, log: () => {} })).stop, 'address');
+  assert.equal((await testRun({ user: 'ironlog21@gmail.com', pass: '', to: 't@gmail.com', smtp, log: () => {} })).stop, 'setup');
+  const logs = [];
+  const r = await testRun({ user: 'ironlog21@gmail.com', pass: 'p', to: 't@gmail.com', smtp, log: (x) => logs.push(x) });
+  assert.equal(r.sent, 3);
+  assert.deepEqual([...new Set(sent.map((x) => x.to))], ['t@gmail.com']);
+  assert.match(sent[2].s, /بيطمن عليك/);
+  for (const x of sent) assert.match(x.h, /icon-192\.png/, 'logo signature on all three');
+  assert.ok(!logs.join(' ').includes('t@gmail.com'));
+});

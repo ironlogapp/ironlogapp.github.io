@@ -114,15 +114,42 @@ export function analyze(data) {
 // Sent only from GitHub Actions (.github/workflows/followup-mail.yml) when the admin runs it
 // with the code of the batch they looked at in the admin panel.
 export const BATCH = 30;
+// The email HTML shared by both emails: right to left, the paragraphs, then the Iron Log logo signature
+// (like a company signature) and an optional small last line. Links in the text become real links.
+export const SITE = 'https://ironlogapp.github.io';
+export const LOGO = SITE + '/icons/icon-192.png';
+export const HANDLE = '@ahmedgalal.fit';
+const hesc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const linkify = (s) => hesc(s).replace(/https:\/\/ironlogapp\.github\.io/g, `<a href="${SITE}" style="color:#1a73e8">ironlogapp.github.io</a>`)
+  .replace(/ironlog21@gmail\.com/g, '<a href="mailto:ironlog21@gmail.com" style="color:#1a73e8">ironlog21@gmail.com</a>');
+export function mailHTML(lines, footer = '') {
+  const p = (s, extra = '') => `<p style="margin:0 0 14px;${extra}">${linkify(s)}</p>`;
+  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>
+<body style="margin:0;padding:0;background:#ffffff">
+<div dir="rtl" style="max-width:560px;padding:20px;font-family:Tahoma,Arial,sans-serif;font-size:16px;line-height:1.75;color:#111111;text-align:right">
+${lines.map((l) => p(l)).join('\n')}
+<table role="presentation" dir="rtl" cellpadding="0" cellspacing="0" style="margin:22px 0 18px;border-collapse:collapse"><tr>
+<td style="padding:0 0 0 12px;vertical-align:middle"><a href="${SITE}"><img src="${LOGO}" width="48" height="48" alt="Iron Log" style="display:block;border:0;border-radius:12px"></a></td>
+<td style="vertical-align:middle;border-right:2px solid #E6F23A;padding-right:12px">
+<div style="font-weight:bold;font-size:16px;color:#111111">فريق Iron Log</div>
+<div style="font-size:13px;color:#555555" dir="ltr"><a href="${SITE}" style="color:#555555;text-decoration:none">ironlogapp.github.io</a> · ${hesc(HANDLE)}</div>
+</td></tr></table>
+${footer ? p(footer, 'font-size:13px;color:#777777') : ''}
+</div></body></html>`;
+}
+export const signatureText = () => ['فريق Iron Log', `${SITE.replace('https://', '')} · ${HANDLE}`];
+
+const FOLLOWUP_LINES = [
+  'أهلًا، إزيك؟',
+  'تسجيلك على Iron Log وقف عند كود التأكيد، وفاضلك خطوة واحدة. لو الكود ما وصلش، دوّر عليه في الـ Spam، أو اطلب كود جديد من هنا: https://ironlogapp.github.io',
+  'التسجيل بياخد دقيقة، وبعدها تقدر تسجّل تمارينك وتتابع أوزانك.',
+  'ولو واجهتك أي مشكلة، ابعتلنا على ironlog21@gmail.com أو رد على الإيميل ده، وهنحلها معاك.'
+];
 export const FOLLOWUP = {
   subject: 'فريق Iron Log بيطمن عليك 👋',
-  body: [
-    'أهلًا، إزيك؟',
-    'تسجيلك على Iron Log وقف عند كود التأكيد، وفاضلك خطوة واحدة. لو الكود ما وصلش، دوّر عليه في الـ Spam، أو اطلب كود جديد من هنا: https://ironlogapp.github.io',
-    'التسجيل بياخد دقيقة، وبعدها تقدر تسجّل تمارينك وتتابع أوزانك.',
-    'ولو واجهتك أي مشكلة، ابعتلنا على ironlog21@gmail.com أو رد على الإيميل ده، وهنحلها معاك.',
-    'فريق Iron Log'
-  ].join('\n')
+  lines: FOLLOWUP_LINES,
+  body: [...FOLLOWUP_LINES, '', ...signatureText()].join('\n'),
+  html: mailHTML(FOLLOWUP_LINES)
 };
 
 // The next people to email: could get it and haven't yet, oldest sign-up first.

@@ -62,7 +62,7 @@ export async function run({
     conn = await smtp({ user, pass, fromName: 'Iron Log' });
     for (const r of batch.slice(0, BATCH)) {
       if (!validAddress(r.email)) { skipped++; continue; }
-      await conn.send(r.email, FOLLOWUP.subject, FOLLOWUP.body);
+      await conn.send(r.email, FOLLOWUP.subject, FOLLOWUP.body, FOLLOWUP.html);
       sent++;
       // Mark right away so a second run can never email the same person again.
       await call(`users/${ids.get(r.email)}`, { method: 'PUT', body: JSON.stringify({ app_metadata: { followup_sent_at: new Date().toISOString() } }) });
