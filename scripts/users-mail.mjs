@@ -6,6 +6,7 @@
 // or whose mail came back. The Actions log of a public repo is public: counts only, never emails.
 import { usersMail, usersBatch, usersMailStats, batchCode } from '../js/usersmail.js';
 import { open, validAddress } from './smtp.mjs';
+import { findBounces, markBounces } from './bounces.mjs';
 
 const env = (k) => (process.env[k] || '').trim();
 const DAY_GAP_MS = 20 * 3600e3;
@@ -41,7 +42,8 @@ export async function loadUsers({ base, headers, fetchFn }) {
       id: u.id, email: String(u.email).toLowerCase(), created_at: u.created_at,
       name: i.name || '', gender: i.gender === 'female' ? 'female' : i.gender === 'male' ? 'male' : null,
       blocked: p.status === 'blocked', admin: !!p.is_admin,
-      mailed: u.app_metadata?.users_mail_sent_at || null, optout: u.app_metadata?.mail_optout || null, bounced: u.app_metadata?.followup_bounced || null
+      mailed: u.app_metadata?.users_mail_sent_at || null, optout: u.app_metadata?.mail_optout || null, bounced: u.app_metadata?.followup_bounced || null,
+      bounce_reason: u.app_metadata?.bounce_reason || null
     };
   });
 }
@@ -50,7 +52,7 @@ export async function run({
   url = env('SUPABASE_URL'), serviceKey = env('SUPABASE_SERVICE_KEY'),
   user = env('GMAIL_USER'), pass = env('GMAIL_APP_PASSWORD').replace(/\s+/g, ''), code = env('BATCH_CODE'),
   fetchFn = fetch, smtp = open, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), gapMs = 20000,
-  now = Date.now(), log = console.log
+  bounceFn = findBounces, afterWaitMs = 180000, now = Date.now(), log = console.log
 } = {}) {
   if (!url || !serviceKey) { log('Supabase is not set up (SUPABASE_URL or SUPABASE_SERVICE_KEY missing). Nothing sent.'); return { sent: 0, stop: 'setup' }; }
   if (!user || !pass) { log('GMAIL_APP_PASSWORD is not in GitHub Secrets yet. Nothing sent.'); return { sent: 0, stop: 'setup' }; }
@@ -71,6 +73,15 @@ export async function run({
   }
 
   const users = await loadUsers({ base, headers, fetchFn });
+  // Mail that came back since the last batch: marked first, so it is never sent again.
+  const sync = async () => {
+    try { const n = await markBounces({ bounces: await bounceFn({ user, pass }), users, self: user, base, headers, fetchFn }); if (n) log(`Bounces found and marked: ${n}.`); return n; }
+    catch (e) { log(`Could not read bounces: ${String(e.message || e).slice(0, 120)}`); return 0; }
+  };
+  if (await sync()) {
+    log('New bounces were marked, so this batch changed. Open the admin panel again and use the new code. Nothing sent.');
+    return { sent: 0, stop: 'bounces' };
+  }
   const st = usersMailStats(users);
   const batch = usersBatch(users);
   const expected = batchCode(batch.map((u) => u.email));
@@ -103,6 +114,9 @@ export async function run({
   }
   await conn.close();
   log(`Done: ${sent} sent. Left after this batch: ${st.can - st.mailed - sent}.`);
+  // Most bounces come back within minutes: look again so tomorrow's batch skips them.
+  await sleep(afterWaitMs);
+  await sync();
   return { sent, stop: null };
 }
 

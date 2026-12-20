@@ -113,15 +113,15 @@ test('admin: the check-in email card shows the next batch and its code, nothing 
 
 test('bounced: marked emails are never in the send list and show why', () => {
   const now = '2026-12-19T10:00:00Z';
-  const d = { unconfirmed: [{ email: 'full.box@gmail.com', sent_at: now, created_at: now, bounced: now }, { email: 'ok.one@gmail.com', sent_at: now, created_at: now }], confirmed: [] };
+  const d = { unconfirmed: [{ email: 'full.box@gmail.com', sent_at: now, created_at: now, bounced: now, bounce_reason: 'manual' }, { email: 'ok.one@gmail.com', sent_at: now, created_at: now }], confirmed: [] };
   const a = analyze(d);
   assert.equal(a.rows[0].key, 'bounced');
   assert.equal(a.mailable, 1);
   assert.equal(a.skip.bounced, 1);
   const t = text(A.unconfirmedHTML(d));
-  assert.match(t, /full\.box@gmail\.com .*غالبًا: الإيميل رجع \(مليان أو مش موجود\) .*شيل علامة/);
+  assert.match(t, /full\.box@gmail\.com .*الإيميل رجع: انت علّمت عليه .*شيل علامة/);
   assert.match(t, /1 إيميلهم رجع/);
-  assert.match(t, /ok\.one@gmail\.com .*الإيميل رجع \/ مليان/);
+  assert.match(t, /ok\.one@gmail\.com .*علّم إن إيميله رجع/);
   const batch = text(A.unconfirmedHTML(d, { reason: 'mailable' }));
   assert.doesNotMatch(batch, /full\.box@gmail\.com/);
 });
@@ -133,4 +133,10 @@ test('admin: pull to refresh reads the numbers again, with no sound', async () =
   assert.equal(typeof A.admin.refresh, 'function');
   const up = readFileSync(new URL('../js/update.js', import.meta.url), 'utf8');
   assert.doesNotMatch(up, /sound\('refresh/, 'pull to refresh has no sound (his choice, Dec 20)');
+});
+
+test('bounced: the reason the inbox gave shows', () => {
+  const now = '2026-12-19T10:00:00Z';
+  const t = text(A.unconfirmedHTML({ unconfirmed: [{ email: 'a.b@gmail.com', sent_at: now, created_at: now, bounced: now, bounce_reason: 'full' }], confirmed: [] }));
+  assert.match(t, /الإيميل رجع: صندوقه مليان/);
 });

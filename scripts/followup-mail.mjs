@@ -5,6 +5,7 @@
 // The Actions log of a public repo is public, so this prints counts only, never emails.
 import { analyze, nextBatch, batchCode, BATCH, FOLLOWUP } from '../js/unconfirmed.js';
 import { open, validAddress } from './smtp.mjs';
+import { findBounces, markBounces } from './bounces.mjs';
 
 const env = (k) => (process.env[k] || '').trim();
 const DAY_GAP_MS = 20 * 3600e3;
@@ -13,7 +14,7 @@ export async function run({
   url = env('SUPABASE_URL'), serviceKey = env('SUPABASE_SERVICE_KEY'),
   user = env('GMAIL_USER'), pass = env('GMAIL_APP_PASSWORD').replace(/\s+/g, ''), code = env('BATCH_CODE'),
   fetchFn = fetch, smtp = open, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), gapMs = 30000,
-  now = Date.now(), log = console.log
+  bounceFn = findBounces, afterWaitMs = 180000, now = Date.now(), log = console.log
 } = {}) {
   if (!url || !serviceKey) { log('Supabase is not set up (SUPABASE_URL or SUPABASE_SERVICE_KEY missing). Nothing sent.'); return { sent: 0, stop: 'setup' }; }
   if (!user || !pass) { log('GMAIL_APP_PASSWORD is not in GitHub Secrets yet. Nothing sent.'); return { sent: 0, stop: 'setup' }; }
@@ -21,6 +22,7 @@ export async function run({
   const base = url.replace(/\/+$/, '');
   const headers = { apikey: serviceKey, 'Content-Type': 'application/json' };
   if (serviceKey.startsWith('eyJ')) headers.Authorization = `Bearer ${serviceKey}`;
+  const hdrs = headers;
   const call = async (path, opts = {}) => {
     const res = await fetchFn(`${base}/auth/v1/admin/${path}`, { ...opts, headers });
     const text = await res.text();
@@ -40,9 +42,17 @@ export async function run({
   const un = all.filter((u) => !u.email_confirmed_at && u.email).map((u) => ({
     id: u.id, email: String(u.email).toLowerCase(), created_at: u.created_at,
     sent_at: latest(u.confirmation_sent_at, u.recovery_sent_at), mailed: u.app_metadata?.followup_sent_at || null,
-    bounced: u.app_metadata?.followup_bounced || null
+    bounced: u.app_metadata?.followup_bounced || null, bounce_reason: u.app_metadata?.bounce_reason || null
   }));
   const confirmed = all.filter((u) => u.email_confirmed_at && u.email).map((u) => String(u.email).toLowerCase());
+  const sync = async () => {
+    try { const n = await markBounces({ bounces: await bounceFn({ user, pass }), users: un, self: user, base, headers: hdrs, fetchFn }); if (n) log(`Bounces found and marked: ${n}.`); return n; }
+    catch (e) { log(`Could not read bounces: ${String(e.message || e).slice(0, 120)}`); return 0; }
+  };
+  if (await sync()) {
+    log('New bounces were marked, so this batch changed. Open the admin panel again and use the new code. Nothing sent.');
+    return { sent: 0, stop: 'bounces' };
+  }
   const a = analyze({ unconfirmed: un, confirmed });
   const ids = new Map(un.map((u) => [u.email, u.id]));
   const batch = nextBatch(a.rows);
@@ -75,6 +85,8 @@ export async function run({
   }
   await conn.close();
   log(`Done: ${sent} sent${skipped ? `, ${skipped} skipped (address not valid)` : ''}. Left after this batch: ${a.mailable - a.mailed - sent - skipped}.`);
+  await sleep(afterWaitMs);
+  await sync();
   return { sent, skipped, stop: null };
 }
 

@@ -109,7 +109,8 @@ end $$;
 --   sent_at    when Supabase last sent the code (empty = it never went out)
 --   attempts   how many times a code was asked for (from Supabase's own log, if it has one)
 --   mailed     when the one-time "finish signing up" email went out (set by the GitHub sender)
---   bounced    the admin marked it: mail came back (full mailbox, no such address). Never emailed.
+--   bounced    mail came back (full mailbox, no such address): found by the GitHub sender in the app's
+--              inbox (bounce_reason: full / not_found / other) or marked by the admin. Never emailed.
 --   confirmed  the confirmed emails, so the app can spot the same person signing up again
 --              with the email typed right (the admin already sees these in the user list)
 -- ============================================================
@@ -138,7 +139,8 @@ begin
                'sent_at', greatest(u.confirmation_sent_at, u.recovery_sent_at),
                'attempts', (tries->>(u.id::text))::int,
                'mailed', u.raw_app_meta_data->>'followup_sent_at',
-               'bounced', u.raw_app_meta_data->>'followup_bounced') order by u.created_at desc)
+               'bounced', u.raw_app_meta_data->>'followup_bounced',
+               'bounce_reason', u.raw_app_meta_data->>'bounce_reason') order by u.created_at desc)
       from auth.users u where u.email_confirmed_at is null), '[]'::jsonb),
     'confirmed', coalesce((
       select jsonb_agg(lower(u.email) order by u.created_at)
@@ -153,8 +155,8 @@ begin
   if not public.is_admin() then raise exception 'not allowed' using errcode = '42501'; end if;
   update auth.users u
      set raw_app_meta_data = case when bounced
-           then coalesce(u.raw_app_meta_data, '{}'::jsonb) || jsonb_build_object('followup_bounced', now())
-           else coalesce(u.raw_app_meta_data, '{}'::jsonb) - 'followup_bounced' end
+           then coalesce(u.raw_app_meta_data, '{}'::jsonb) || jsonb_build_object('followup_bounced', now(), 'bounce_reason', 'manual')
+           else coalesce(u.raw_app_meta_data, '{}'::jsonb) - 'followup_bounced' - 'bounce_reason' end
    where lower(u.email) = lower(target_email) and u.email_confirmed_at is null;
 end $$;
 
@@ -175,7 +177,8 @@ begin
       'blocked', p.status = 'blocked', 'admin', p.is_admin,
       'mailed', u.raw_app_meta_data->>'users_mail_sent_at',
       'optout', u.raw_app_meta_data->>'mail_optout',
-      'bounced', u.raw_app_meta_data->>'followup_bounced') order by u.created_at)
+      'bounced', u.raw_app_meta_data->>'followup_bounced',
+      'bounce_reason', u.raw_app_meta_data->>'bounce_reason') order by u.created_at)
     from auth.users u
     join profiles p on p.id = u.id
     left join records r on r.user_id = u.id and r.kind = 'settings' and r.id = 'main' and r.deleted_at is null
@@ -193,7 +196,8 @@ begin
   update auth.users u
      set raw_app_meta_data = case when on_
            then coalesce(u.raw_app_meta_data, '{}'::jsonb) || jsonb_build_object(k, now())
-           else coalesce(u.raw_app_meta_data, '{}'::jsonb) - k end
+                || case when k = 'followup_bounced' then jsonb_build_object('bounce_reason', 'manual') else '{}'::jsonb end
+           else coalesce(u.raw_app_meta_data, '{}'::jsonb) - k - case when k = 'followup_bounced' then 'bounce_reason' else '' end end
    where lower(u.email) = lower(target_email);
 end $$;
 

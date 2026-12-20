@@ -288,10 +288,10 @@ export function usersMailHTML(users, state = {}) {
   const found = q.length >= 3 ? users.filter((u) => u.email.includes(q)).slice(0, 20) : [];
   const row = (u) => `<div class="card mt8" style="padding:12px">
       <div class="bold ellipsis ltr" dir="ltr" style="text-align:start">${esc(u.email)}</div>
-      <div class="xs muted mt4">${firstName(u.name) ? esc(firstName(u.name)) + ' · ' : ''}${u.gender === 'female' ? L('بنت', 'Woman') : u.gender === 'male' ? L('راجل', 'Man') : L('النوع مش معروف', 'Gender unknown')}${u.mailed ? ' · ' + L('وصله الإيميل', 'Got the email') + ' ' + dateShort(u.mailed) : ''}${u.admin ? L(' · أدمن (مش بيتبعتله)', ' · admin (not emailed)') : ''}${u.blocked ? L(' · مقفول (مش بيتبعتله)', ' · blocked (not emailed)') : ''}</div>
+      <div class="xs muted mt4">${firstName(u.name) ? esc(firstName(u.name)) + ' · ' : ''}${u.gender === 'female' ? L('بنت', 'Woman') : u.gender === 'male' ? L('راجل', 'Man') : L('النوع مش معروف', 'Gender unknown')}${u.mailed ? ' · ' + L('وصله الإيميل', 'Got the email') + ' ' + dateShort(u.mailed) : ''}${u.bounced ? ' · ' + L('الإيميل رجع', 'Bounced') + ': ' + bounceWhy(u.bounce_reason) : ''}${u.admin ? L(' · أدمن (مش بيتبعتله)', ' · admin (not emailed)') : ''}${u.blocked ? L(' · مقفول (مش بيتبعتله)', ' · blocked (not emailed)') : ''}</div>
       <div class="row gap8 mt8">
         <button class="link xs" data-a="markMail" data-email="${esc(u.email)}" data-w="optout" data-v="${u.optout ? '0' : '1'}">${u.optout ? L('شيل علامة «إلغاء»', 'Remove «إلغاء»') : L('رد بـ«إلغاء»', 'Replied «إلغاء»')}</button>
-        <button class="link xs" data-a="markMail" data-email="${esc(u.email)}" data-w="bounced" data-v="${u.bounced ? '0' : '1'}">${u.bounced ? L('شيل علامة «رجع»', 'Remove bounced') : L('الإيميل رجع / مليان', 'Mail came back / full')}</button>
+        <button class="link xs" data-a="markMail" data-email="${esc(u.email)}" data-w="bounced" data-v="${u.bounced ? '0' : '1'}">${u.bounced ? L('شيل علامة «رجع»', 'Remove bounced') : L('علّم إن إيميله رجع', 'Mark: mail came back')}</button>
       </div></div>`;
   return `<div class="grid2 mt16">${tile(L('ينفع يوصلهم', 'Can get it'), s.can)}${tile(L('وصلهم', 'Got it'), s.mailed)}${tile(L('ردوا «إلغاء»', 'Said «إلغاء»'), s.optout)}${tile(L('بالاسم', 'By name'), s.named)}</div>
     <p class="xs muted3 mt8">${L('اللي كمّلوا بياناتهم بيوصلهم باسمهم وبصيغة راجل أو بنت، والباقيين «أهلًا» بصيغة راجل. الأدمن والحسابات المقفولة واللي ردوا «إلغاء» أو إيميلهم رجع مش بيتبعتلهم.', 'People who filled in their details get it by name, in the men\'s or women\'s wording; the rest get «أهلًا» in the men\'s wording. Admins, blocked accounts, and anyone who said «إلغاء» or bounced are never emailed.')}</p>
@@ -308,14 +308,17 @@ export function usersMailHTML(users, state = {}) {
       <div class="row between mt12"><span class="small">${L('كود الدفعة', 'Batch code')}</span><span class="bold ltr" dir="ltr" style="letter-spacing:2px">${esc(code)}</span></div>
       <p class="xs muted mt4">${L('عشان تبعتها: GitHub ← Actions ← Users email ← Run workflow ← اكتب الكود ده ← Run. محدش هيوصله حاجة قبل كده. دفعة واحدة في اليوم، وكل واحد بيوصله مرة واحدة.', 'To send it: GitHub → Actions → Users email → Run workflow → type this code → Run. Nobody gets anything before that. One batch a day; each person once.')}</p>
     </div>` : `<div class="empty mt12">${L('وصل لكل اللي ينفع يوصلهم.', 'Everyone who could get it did.')}</div>`}
-    <div class="sec mt16">${L('حد رد «إلغاء» أو إيميله رجع؟', 'Someone replied «إلغاء» or bounced?')}</div>
+    <p class="xs muted mt12">${L('الإيميلات اللي بترجع (صندوق مليان أو إيميل مش موجود) زرار الإرسال بيلاقيها لوحده في صندوق إيميل البرنامج، قبل وبعد كل دفعة، ويشيلها من الإرسال.', "Mail that comes back (full mailbox, no such address) is found by the sender itself in the app's inbox, before and after every batch, and left out.")}</p>
+    <div class="sec mt16">${L('حد رد «إلغاء»؟', 'Someone replied «إلغاء»?')}</div>
     <div class="search">${icon('search', 18)}<input type="search" placeholder="${L('دوّر بالإيميل', 'Search by email')}" value="${esc(state.q || '')}" data-in="umq" data-keep="umq"></div>
     ${q.length >= 3 ? (found.map(row).join('') || `<div class="empty mt12">${L('مفيش حد بالإيميل ده.', 'Nobody with this email.')}</div>`) : `<p class="xs muted3 mt8">${L('اكتب 3 حروف على الأقل من الإيميل.', 'Type at least 3 letters of the email.')}</p>`}`;
 }
 
 // ---------- accounts that never confirmed the sign-in code ----------
+const BOUNCE_WHY = { full: L('صندوقه مليان', 'Mailbox full'), not_found: L('الإيميل مش موجود', 'No such address'), manual: L('انت علّمت عليه', 'You marked it'), other: L('رجع لسبب تاني', 'Came back for another reason') };
+const bounceWhy = (r) => BOUNCE_WHY[r] || BOUNCE_WHY.other;
 const UN_REASONS = {
-  bounced: [L('الإيميل رجع (مليان أو مش موجود)', 'Mail came back (full or missing)'), L('انت علّمت عليهم إن الإيميل رجع، فمش هيتبعتلهم حاجة.', "You marked these as bounced, so they won't be emailed.")],
+  bounced: [L('الإيميل رجع', 'Mail came back'), L('الإيميل رجع لصندوق إيميل البرنامج (مليان أو مش موجود)، فمش هيتبعتلهم حاجة تاني. زرار الإرسال بيدوّر على الرسايل دي لوحده قبل وبعد كل دفعة.', "Mail came back to the app's inbox (full or no such address), so they won't be emailed again. The sender looks for these by itself before and after every batch.")],
   typo: [L('الإيميل مكتوب غلط', 'Email typed wrong'), L('الدومين بعد @ فيه غلطة، فالكود راح لمكان مش موجود.', 'The part after @ has a slip, so the code went nowhere.')],
   broken: [L('الإيميل ناقص أو شكله غلط', 'Email incomplete or malformed'), L('الإيميل نفسه مش مكتمل، فمستحيل الكود يوصل.', "The address itself isn't complete, so the code can't arrive.")],
   not_sent: [L('الكود ما اتبعتش', 'Code never sent'), L('Supabase ما سجّلش إنه بعت الكود، غالبًا مشكلة في إرسال الإيميل وقتها.', "Supabase has no record of sending it; likely an email-sending problem at the time.")],
@@ -337,10 +340,10 @@ export function unconfirmedHTML(data, state = {}) {
   const rows = shown.map((r) => `<div class="card mt8" style="padding:12px">
       <div class="bold ellipsis ltr" dir="ltr" style="text-align:start">${esc(r.email)}</div>
       <div class="xs muted mt4">${L('طلب الكود', 'Asked')} ${dateShort(r.created_at)}${r.attempts > 1 ? ' · ' + L(`${n(r.attempts)} مرات`, `${n(r.attempts)} times`) : ''}</div>
-      <div class="small mt8"><span class="bold">${L('غالبًا', 'Likely')}: ${UN_REASONS[r.key][0]}</span>${r.fix ? ` · ${L('قصده', 'meant')} ${en('@' + r.fix)}` : ''}</div>
+      <div class="small mt8"><span class="bold">${r.key === 'bounced' ? UN_REASONS.bounced[0] + ': ' + bounceWhy(r.bounce_reason) : L('غالبًا', 'Likely') + ': ' + UN_REASONS[r.key][0]}</span>${r.fix ? ` · ${L('قصده', 'meant')} ${en('@' + r.fix)}` : ''}</div>
       ${r.retry ? `<div class="xs mt4" style="color:var(--accent)">${L('غالبًا نفس الشخص ودخل بعدها بـ', 'Likely the same person, later signed in as')} ${en(r.retry)}</div>` : ''}
       ${r.mailed ? `<div class="xs muted mt4">${L('وصله إيميل «بنطمن عليك»', 'Got the check-in email')} ${dateShort(r.mailed)}</div>` : ''}
-      <button class="link xs mt8" data-a="bounce" data-email="${esc(r.email)}" data-v="${r.bounced ? '0' : '1'}">${r.bounced ? L('شيل علامة «الإيميل رجع»', 'Remove the bounced mark') : L('الإيميل رجع / مليان', 'Mail came back / full')}</button>
+      <button class="link xs mt8" data-a="bounce" data-email="${esc(r.email)}" data-v="${r.bounced ? '0' : '1'}">${r.bounced ? L('شيل علامة «الإيميل رجع»', 'Remove the bounced mark') : L('علّم إن إيميله رجع', 'Mark: mail came back')}</button>
     </div>`).join('');
   return `<div class="card tint mt16">
       <div class="row between"><span class="bold">${L('طلبوا كود وما أكدوش', 'Asked for a code, never confirmed')}</span><span class="bold">${n(fmtInt(a.total))}</span></div>

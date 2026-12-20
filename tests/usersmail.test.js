@@ -98,7 +98,7 @@ function world() {
   return { fetchFn, puts, asAdmin, auth };
 }
 const sm = () => { const sent = []; return { sent, smtp: async () => ({ send: async (to, s, t, h) => { sent.push({ to, s, t, h }); }, close: async () => {} }) }; };
-const base = { url: 'https://x.supabase.co', serviceKey: 'sb_secret_x', user: 'ironlog21@gmail.com', pass: 'p', sleep: async () => {}, now: NOW, log: () => {} };
+const base = { url: 'https://x.supabase.co', serviceKey: 'sb_secret_x', user: 'ironlog21@gmail.com', pass: 'p', sleep: async () => {}, now: NOW, log: () => {}, bounceFn: async () => [], afterWaitMs: 0 };
 
 test('batch: 100 a day, oldest first; never admins, blocked, «إلغاء», bounced or unconfirmed', () => {
   const w = world();
