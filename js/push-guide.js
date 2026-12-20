@@ -124,14 +124,43 @@ export function openGuide(b, opts = {}, reason = '', onTest = null) {
   open({ render: () => guideSheet(g, reason, { canTest: !!onTest, fem: opts.fem }), actions: { ok: () => close(), test: () => { close(); onTest && onTest(); } } });
 }
 
-// After a test notification: did it show up? «ما وصلش» opens the steps.
-export function testCheckSheet(fem = false) {
+// After «جرّب إشعار»: a small countdown while the test is on its way. It closes by itself with «وصل ✅»
+// when the notification arrives (the app hears it from sw.js), or opens the steps when time runs out.
+// «وصلني» is there too, in case the phone held the app in the background and the app didn't hear it.
+export const TEST_WAIT_S = 90;
+const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+export function testWaitSheet(st, fem = false) {
   const en = isEn();
+  if (st.phase === 'arrived') {
+    return `<div class="h3">${en ? 'It arrived ✅' : 'وصل ✅'}</div>
+      <p class="small muted mt8">${en ? 'Notifications work on this phone. Your reminders will arrive the same way.' : 'الإشعارات شغالة على الموبايل ده، والتذكير هيوصلك بنفس الطريقة.'}</p>
+      <button class="btn btn-primary mt20" data-a="ok">${en ? 'Great' : 'تمام'}</button>`;
+  }
+  const pct = Math.max(0, Math.min(100, Math.round((st.left / st.total) * 100)));
   return `<div class="h3">${en ? 'Test notification on its way' : 'إشعار التجربة في الطريق'}</div>
-    <p class="small muted mt8">${en ? 'It comes the same way as your reminders, usually within a minute or two, even if you close the app. Did it arrive?' : fem ? 'هيوصلك بنفس طريقة التذكير، عادة خلال دقيقة أو اتنين، حتى لو قفلتي البرنامج. وصلك؟' : 'هيوصلك بنفس طريقة التذكير، عادة خلال دقيقة أو اتنين، حتى لو قفلت البرنامج. وصلك؟'}</p>
-    <button class="btn btn-primary mt20" data-a="yes">${en ? 'Yes, it showed' : 'أيوه، وصل'}</button>
-    <button class="btn btn-outline mt8" data-a="no">${en ? 'No, nothing' : 'لا، ما وصلش'}</button>`;
+    <p class="small muted mt8">${en ? 'It comes the same way as your reminders. Stay here, it should arrive before the timer ends.' : fem ? 'جاي بنفس طريقة التذكير. خليكي هنا، المفروض يوصل قبل ما العداد يخلص.' : 'جاي بنفس طريقة التذكير. خليك هنا، المفروض يوصل قبل ما العداد يخلص.'}</p>
+    <div class="bold mt16" style="font-size:28px;text-align:center" aria-live="polite">${mmss(st.left)}</div>
+    <div class="mt8" style="height:6px;border-radius:3px;background:var(--surface2);overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--accent, #c8e66b)"></div></div>
+    <button class="btn btn-outline mt20" data-a="got">${en ? 'It arrived' : fem ? 'وصلني' : 'وصلني'}</button>`;
 }
-export function openTestCheck(fem, onYes, onNo) {
-  open({ render: () => testCheckSheet(fem), actions: { yes: () => { close(); onYes && onYes(); }, no: () => { close(); onNo && onNo(); } } });
+// onArrivedHook(cb) -> stop: push.onArrived. onTimeout: open the steps. rerender: kit.rerenderOverlays.
+export function openTestWait({ fem = false, seconds = TEST_WAIT_S, listen, onTimeout, rerender, now = () => Date.now() }) {
+  const st = { phase: 'wait', total: seconds, left: seconds };
+  const end = now() + seconds * 1000;
+  let timer = null; let stop = () => {};
+  const finish = () => { clearInterval(timer); stop(); };
+  const arrived = () => { if (st.phase !== 'wait') return; st.phase = 'arrived'; finish(); rerender(); };
+  open({
+    render: () => testWaitSheet(st, fem),
+    actions: { ok: () => close(), got: () => arrived() },
+    onClose: () => finish()
+  });
+  stop = listen ? listen((tag) => { if (tag === 'test') arrived(); }) : () => {};
+  timer = setInterval(() => {
+    if (st.phase !== 'wait') return;
+    st.left = Math.max(0, Math.ceil((end - now()) / 1000));
+    if (st.left > 0) { rerender(); return; }
+    st.phase = 'timeout'; finish(); close(); onTimeout && onTimeout();
+  }, 1000);
+  return st;
 }

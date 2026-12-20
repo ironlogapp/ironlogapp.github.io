@@ -11,7 +11,7 @@ import * as api from '../api.js';
 import * as sync from '../sync.js';
 import * as push from '../push.js';
 import { WEEK_ORDER, HOURS, WEEKLY_HOUR } from '../push-core.js';
-import { openGuide, openTestCheck } from '../push-guide.js';
+import { openGuide, openTestWait } from '../push-guide.js';
 import { logout } from '../app.js';
 import { restLabel, openPlateCalc } from './workout.js';
 import { openContact } from './help.js';
@@ -249,7 +249,8 @@ async function runTest() {
   const r = await push.requestTest();
   setTimeout(() => { testBusy = false; render(); }, 8000);
   if (r === 'ok') {
-    openTestCheck(fem, () => toast(L('تمام، الإشعارات شغالة ✅', 'Great, notifications are working ✅')), () => steps(L(fem ? 'لو الإشعار ما وصلش بعد دقيقتين، يبقى في حاجة مانعاه. جرّبي الخطوات دي.' : 'لو الإشعار ما وصلش بعد دقيقتين، يبقى في حاجة مانعاه. جرّب الخطوات دي.', 'If it hasn\'t arrived after two minutes, something is blocking it. Try these steps.')));
+    openTestWait({ fem, listen: push.onArrived, rerender: rerenderOverlays,
+      onTimeout: () => steps(L(fem ? 'الإشعار ما وصلش في الوقت ده، يبقى في حاجة مانعاه. جرّبي الخطوات دي.' : 'الإشعار ما وصلش في الوقت ده، يبقى في حاجة مانعاه. جرّب الخطوات دي.', 'The test didn\'t arrive in time, so something is blocking it. Try these steps.')) });
   } else if (r === 'too-many') {
     toast(L(fem ? 'جرّبتي كذا مرة الساعة دي. استني شوية وجرّبي تاني.' : 'جرّبت كذا مرة الساعة دي. استنى شوية وجرّب تاني.', 'You\'ve tried a few times this hour. Wait a bit and try again.'), 5000);
   } else if (r === 'no-phone') {

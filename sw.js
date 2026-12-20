@@ -51,7 +51,11 @@ self.addEventListener('push', (e) => {
       dir: 'auto',
       data: { url: safeUrl(d.url) }
     }),
-    badgeCount().then((n) => setBadge(n + 1))
+    badgeCount().then((n) => setBadge(n + 1)),
+    // Tell the open app (if any): «جرّب إشعار» waits for this to say «وصل ✅» by itself.
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      .then((wins) => wins.forEach((w) => { try { w.postMessage({ type: 'ironlog-push', tag: typeof d.tag === 'string' ? d.tag.slice(0, 20) : '' }); } catch { /* window gone */ } }))
+      .catch(() => {})
   ]));
 });
 

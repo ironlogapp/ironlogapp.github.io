@@ -229,6 +229,14 @@ export function notifyPR(count, exName, fem = false) {
 }
 export const test = (fem = false) => show('test', {}, fem);
 
+// Calls cb(tag) when a notification arrives while the app is open (sw.js posts it). Returns a stop function.
+export function onArrived(cb) {
+  if (!('serviceWorker' in navigator) || !navigator.serviceWorker.addEventListener) return () => {};
+  const h = (e) => { if (e && e.data && e.data.type === 'ironlog-push') cb(e.data.tag || ''); };
+  navigator.serviceWorker.addEventListener('message', h);
+  return () => { try { navigator.serviceWorker.removeEventListener('message', h); } catch { /* ok */ } };
+}
+
 // «جرّب إشعار»: asks the server for a real test notification to this account's phones. It goes the
 // same way as the reminders (Google or Apple), so if it arrives, the reminders arrive too.
 // Returns 'ok' | 'too-many' | 'no-phone' | 'not-ready' | 'offline' | 'error'.

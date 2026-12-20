@@ -93,9 +93,29 @@ test('guide: the last step is always to try a test notification; the sheet can c
   const g = G.guideFor(C.browserOf(UA.chrome));
   assert.match(G.guideSheet(g, '', { canTest: true }), /data-a="test"[^>]*>جرّب إشعار</);
   assert.ok(!/data-a="test"/.test(G.guideSheet(g)), 'no test button when notifications are off');
-  const t = G.testCheckSheet();
-  assert.match(t, /إشعار التجربة في الطريق/); assert.match(t, /بنفس طريقة التذكير/); assert.match(t, /data-a="yes"/); assert.match(t, /data-a="no"[^>]*>لا، ما وصلش/);
+  const w = G.testWaitSheet({ phase: 'wait', total: 90, left: 75 });
+  assert.match(w, /إشعار التجربة في الطريق/); assert.match(w, /1:15/); assert.match(w, /data-a="got"[^>]*>وصلني/); assert.match(w, /خليك هنا/);
+  assert.match(G.testWaitSheet({ phase: 'wait', total: 90, left: 9 }, true), /0:09/);
+  assert.match(G.testWaitSheet({ phase: 'wait', total: 90, left: 9 }, true), /خليكي هنا/);
+  assert.match(G.testWaitSheet({ phase: 'arrived' }), /وصل ✅/);
   setLang('en');
   assert.match(G.guideFor(C.browserOf(UA.safari)).steps.at(-1), /Send a test notification/);
   setLang('ar');
+});
+
+test('test countdown: closes with «وصل ✅» when the notification arrives, opens the steps when time runs out', async () => {
+  setLang('ar');
+  const fakeEl = () => ({ innerHTML: '', style: {}, classList: { add() {}, remove() {}, toggle() {} }, querySelector: () => null, querySelectorAll: () => [], setAttribute() {}, addEventListener() {}, focus() {} });
+  const host = fakeEl();
+  document.getElementById = () => host; document.querySelector = () => null; document.querySelectorAll = () => []; document.body = { ...fakeEl(), appendChild() {} };
+  let cb = null, stopped = 0, renders = 0;
+  const listen = (f) => { cb = f; return () => { stopped++; }; };
+  const st = G.openTestWait({ seconds: 90, listen, rerender: () => { renders++; }, onTimeout: () => { throw new Error('no timeout expected'); } });
+  assert.equal(st.phase, 'wait');
+  cb('remind'); assert.equal(st.phase, 'wait', 'another notification is not the test');
+  cb('test'); assert.equal(st.phase, 'arrived'); assert.equal(stopped, 1);
+  let timedOut = false;
+  const st2 = G.openTestWait({ seconds: 1, listen: () => () => {}, rerender: () => {}, onTimeout: () => { timedOut = true; } });
+  await new Promise((r) => setTimeout(r, 2300));
+  assert.equal(st2.phase, 'timeout'); assert.equal(timedOut, true);
 });
