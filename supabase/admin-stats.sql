@@ -201,6 +201,41 @@ begin
    where lower(u.email) = lower(target_email);
 end $$;
 
+-- ============================================================
+-- «رأيك يهمنا» (Dec 20 2026): one answer per person from the card on the home screen.
+-- Only the person can send theirs; only the admin can read them.
+-- ============================================================
+create table if not exists public.feedback (
+  user_id    uuid primary key references auth.users (id) on delete cascade,
+  gender     text check (gender is null or gender in ('male', 'female')),
+  text       text not null check (char_length(text) between 2 and 2000),
+  created_at timestamptz not null default now()
+);
+alter table public.feedback enable row level security;
+revoke all on public.feedback from anon, authenticated;
+
+create or replace function public.feedback_send(txt text, g text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'not signed in' using errcode = '28000'; end if;
+  if not public.is_active() then raise exception 'blocked' using errcode = '42501'; end if;
+  if txt is null or char_length(btrim(txt)) not between 2 and 2000 then raise exception 'bad text' using errcode = '22023'; end if;
+  insert into feedback (user_id, gender, text, created_at)
+  values (auth.uid(), case when g in ('male', 'female') then g end, btrim(txt), now())
+  on conflict (user_id) do update set gender = excluded.gender, text = excluded.text, created_at = now();
+end $$;
+
+create or replace function public.admin_feedback()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'not allowed' using errcode = '42501'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('email', lower(u.email), 'name', left(coalesce(r.data->'profile'->>'name', ''), 60),
+             'gender', f.gender, 'text', f.text, 'created_at', f.created_at) order by f.created_at desc)
+    from feedback f join auth.users u on u.id = f.user_id
+    left join records r on r.user_id = f.user_id and r.kind = 'settings' and r.id = 'main' and r.deleted_at is null), '[]'::jsonb);
+end $$;
+
 -- The three sends of Friday Dec 18 2026, before this log existed (counts from the GitHub logs).
 insert into public.push_log (at, kind, label, sent, failed, gone)
 select v.at, 'announce', v.label, v.sent, 0, 0
@@ -211,7 +246,8 @@ where not exists (select 1 from public.push_log where at < '2026-12-18T12:00:00Z
 
 revoke all on function public.push_log_add(jsonb), public.admin_push_stats(), public.admin_user_insights(),
   public.admin_unconfirmed_users(), public.admin_mark_bounced(text, boolean),
-  public.admin_users_mail(), public.admin_mark_mail(text, text, boolean) from public, anon, authenticated;
+  public.admin_users_mail(), public.admin_mark_mail(text, text, boolean), public.feedback_send(text, text), public.admin_feedback() from public, anon, authenticated;
 grant execute on function public.push_log_add(jsonb) to service_role;
 grant execute on function public.admin_push_stats(), public.admin_user_insights(), public.admin_unconfirmed_users(),
-  public.admin_mark_bounced(text, boolean), public.admin_users_mail(), public.admin_mark_mail(text, text, boolean) to authenticated;
+  public.admin_mark_bounced(text, boolean), public.admin_users_mail(), public.admin_mark_mail(text, text, boolean),
+  public.feedback_send(text, text), public.admin_feedback() to authenticated;

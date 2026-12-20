@@ -486,3 +486,7 @@ body.ptr-snap #app > .screen > :not(.bottom-bar) { transition: transform .25s ea
 @keyframes introWobL { 25% { transform: rotate(-5deg); } 55% { transform: rotate(3deg); } 80% { transform: rotate(-1deg); } }
 @keyframes introWobR { 25% { transform: rotate(5deg); } 55% { transform: rotate(-3deg); } 80% { transform: rotate(1deg); } }
 @keyframes introRing { 0% { opacity: .9; transform: scale(.7); box-shadow: 0 0 18px rgba(230, 242, 58, .7); } 100% { opacity: 0; transform: scale(2.4, 2); box-shadow: 0 0 0 rgba(230, 242, 58, 0); } }
+
+/* «رأيك يهمنا» */
+.fb-row { border-top: 1px solid var(--border); padding-top: 10px; }
+.fb-row:first-of-type { border-top: 0; }

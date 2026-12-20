@@ -15,9 +15,10 @@ import * as push from '../push.js';
 import { bytesToB64u, b64uToBytes } from '../push-core.js';
 import { analyze, nextBatch, batchCode, FOLLOWUP } from '../unconfirmed.js';
 import { usersMail, usersBatch, usersMailStats, firstName } from '../usersmail.js';
+import { feedbackAdminHTML } from '../feedback.js';
 
 let keys = null;   // made on this phone, shown once, never saved anywhere
-const st = { tab: 'users', ins: null, ierr: '', pstats: null, perr: '', ploading: false, stats: null, users: null, q: '', filter: 'all', open: null, err: '', loading: false, vq: '', vg: 'male', un: null, uerr: '', ureason: 'all', um: null, umerr: '', umq: '', umg: 'male' };
+const st = { tab: 'users', ins: null, ierr: '', pstats: null, perr: '', ploading: false, stats: null, users: null, q: '', filter: 'all', open: null, err: '', loading: false, vq: '', vg: 'male', un: null, uerr: '', ureason: 'all', um: null, umerr: '', umq: '', umg: 'male', fb: null, fberr: '' };
 let searchT = null;
 
 async function loadUnconfirmed() {
@@ -51,6 +52,12 @@ async function loadInsights() {
   }
   render();
 }
+async function loadFeedback() {
+  st.fberr = '';
+  try { st.fb = await api.adminFeedback(); }
+  catch (e) { st.fberr = (e.status === 404 || /admin_feedback|PGRST202|42883/.test(String(e.message || ''))) ? 'setup' : 'error'; }
+  render();
+}
 async function loadUsersMail() {
   st.umerr = '';
   try { st.um = await api.adminUsersMail(); }
@@ -77,9 +84,9 @@ function seenText(t) {
 }
 
 export const admin = {
-  enter() { st.open = null; keys = null; load(); loadInsights(); },
+  enter() { st.open = null; keys = null; load(); loadInsights(); loadFeedback(); },
   // Pull to refresh on this page reads every number again.
-  refresh() { return Promise.allSettled([load(), loadInsights(), st.tab === 'push' ? loadPush() : null, st.tab === 'mail' ? loadUsersMail() : null]); },
+  refresh() { return Promise.allSettled([load(), loadInsights(), loadFeedback(), st.tab === 'push' ? loadPush() : null, st.tab === 'mail' ? loadUsersMail() : null]); },
   render() {
     const meId = api.session()?.user?.id;
     const tabs = `<div class="seg mt12"><button class="${st.tab === 'users' ? 'on' : ''}" data-a="tab" data-v="users">${L('المستخدمين', 'Users')}</button><button class="${st.tab === 'videos' ? 'on' : ''}" data-a="tab" data-v="videos">${L('فيديوهات التمارين', 'Exercise videos')}</button><button class="${st.tab === 'push' ? 'on' : ''}" data-a="tab" data-v="push">${L('الإشعارات', 'Notifications')}</button><button class="${st.tab === 'mail' ? 'on' : ''}" data-a="tab" data-v="mail">${L('الإيميلات', 'Emails')}</button></div>`;
@@ -105,6 +112,7 @@ export const admin = {
     return `<div class="screen">${head}
       <div class="grid2 mt16">${stats.map(([l, v]) => `<div class="stat"><span class="l">${l.replace('Pro', en('Pro'))}</span><span class="n">${v == null ? '—' : n(fmtInt(v))}</span></div>`).join('')}</div>
       ${insightsHTML(st.ins, { err: st.ierr })}
+      ${feedbackAdminHTML(st.fb, { err: st.fberr })}
       <div class="search mt16">${icon('search', 18)}<input type="search" placeholder="${L('دوّر بالإيميل', 'Search by email')}" value="${esc(st.q)}" data-in="q" data-keep="q"></div>
       <div class="chips mt12">${[['all', L('الكل', 'All')], ['active', L('نشط', 'Active')], ['blocked', L('مقفول', 'Blocked')], ['pro', 'Pro'], ['unconfirmed', L('ما أكدوش الكود', 'Never confirmed')]].map(([k, l]) => `<button class="chip ${st.filter === k ? 'on' : ''}" style="height:36px" data-a="filter" data-v="${k}">${k === 'pro' ? en(l) : l}</button>`).join('')}</div>
       ${st.filter === 'unconfirmed' ? unconfirmedHTML(st.un, { err: st.uerr, loading: st.loading, q: st.q, reason: st.ureason }) : `
