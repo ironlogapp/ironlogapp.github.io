@@ -34,7 +34,7 @@ test('sign-in: the guard and the code screen use it', async () => {
   const { readFileSync } = await import('node:fs');
   const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
   const auth = readFileSync(new URL('../js/screens/auth.js', import.meta.url), 'utf8');
-  assert.match(app, /freshPendingCode\(db\.getMeta\('pendingEmail'\), db\.getMeta\('pendingAt'\)\) \? '\/code' : '\/login'/);
+  assert.match(app, /if \(freshPendingCode\(db\.getMeta\('pendingEmail'\), db\.getMeta\('pendingAt'\)\)\) return '\/code';/);
   assert.ok((auth.match(/setMeta\('pendingAt', Date\.now\(\)\)/g) || []).length >= 2, 'set on send and on resend');
   assert.equal((auth.match(/setMeta\('pendingAt', null\)/g) || []).length, 2, 'cleared on success and on change email');
 });
@@ -43,4 +43,22 @@ test('sign-in: asking again too soon for the same email goes to the code screen,
   const { readFileSync } = await import('node:fs');
   const auth = readFileSync(new URL('../js/screens/auth.js', import.meta.url), 'utf8');
   assert.match(auth, /if \(rateLimited\(e\) && email === db\.getMeta\('pendingEmail'\)\) \{[\s\S]*?go\('\/code'\);\s*return;/);
+});
+
+test('sign-in guard: with a fresh code, every signed-out address (login included) opens the code screen', async () => {
+  const meta = new Map();
+  globalThis.localStorage = globalThis.localStorage || { getItem: () => null, setItem() {}, removeItem() {} };
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  const body = src.slice(src.indexOf('if (!s) {'), src.indexOf("if (base === '/login' || base === '/code') return '/home';"));
+  const guard = new Function('s', 'base', 'db', 'freshPendingCode', body + 'return "SIGNED_IN";');
+  const { freshPendingCode } = await import('../js/core.js');
+  const db = { getMeta: (k) => meta.get(k) ?? null };
+  meta.set('pendingEmail', 'a@gmail.com'); meta.set('pendingAt', Date.now() - 5 * 60e3);
+  for (const b of ['/', '/home', '/login', '/settings']) assert.equal(guard(null, b, db, freshPendingCode), '/code', b);
+  assert.equal(guard(null, '/code', db, freshPendingCode), null);
+  meta.set('pendingAt', null);
+  assert.equal(guard(null, '/login', db, freshPendingCode), null);
+  assert.equal(guard(null, '/home', db, freshPendingCode), '/login');
+  assert.equal(guard({}, '/home', db, freshPendingCode), 'SIGNED_IN');
 });

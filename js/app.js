@@ -57,9 +57,11 @@ setGuard((p) => {
   if (base.startsWith('/p/')) return null;                       // a shared plan is public
   const s = api.session();
   if (!s) {
-    if (base === '/login' || base === '/code') return null;
-    // Asked for a code less than an hour ago (the page may have reloaded while they checked their mail).
-    return freshPendingCode(db.getMeta('pendingEmail'), db.getMeta('pendingAt')) ? '/code' : '/login';
+    if (base === '/code') return null;
+    // Asked for a code less than an hour ago: always the code screen, also when the page reopens on
+    // "#/login" (Safari can bring the old address back). "Change email" clears this, so it still works.
+    if (freshPendingCode(db.getMeta('pendingEmail'), db.getMeta('pendingAt'))) return '/code';
+    return base === '/login' ? null : '/login';
   }
   if (base === '/login' || base === '/code') return '/home';
   const prof = db.getMeta('profile');
