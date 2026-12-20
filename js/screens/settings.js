@@ -148,7 +148,7 @@ export const settings = {
         </div>
         <button class="btn btn-soft btn-sm mt8" data-a="contact">${icon('mail', 18)}${L('تواصل مع المدرب', 'Contact the coach')}</button>
       </div>
-      <p class="xs muted3 center mt16"><a href="privacy.html" class="muted2 footer-link" style="text-decoration:underline">${L('سياسة الخصوصية', 'Privacy policy')}</a> · ${L('مفيش إعلانات', 'No ads')}</p>
+      <p class="xs muted3 center mt16"><a href="privacy.html" class="link xs">${L('سياسة الخصوصية', 'Privacy policy')}</a> · ${L('مفيش إعلانات', 'No ads')}</p>
     </div>${nav('/settings')}`;
   },
   actions: {
