@@ -2,7 +2,7 @@
 // so the address is not in the code. Prints only yes/no, counts and dates: no email, id or address.
 import { createHash } from 'node:crypto';
 import { cleanPrefs, localParts } from '../js/push-core.js';
-const H = 'c71dd570d47754af38971ec60a2f93d7cc6a52db12e7eba823cebc8feef7f0b7';
+const H = 'c5ef07be677193627092260d48c2275ee448124076c7723318949e45c0d51a04';
 const env = (k) => (process.env[k] || '').trim();
 const base = env('SUPABASE_URL').replace(/\/+$/, ''); const key = env('SUPABASE_SERVICE_KEY');
 const headers = { apikey: key, 'Content-Type': 'application/json' };
