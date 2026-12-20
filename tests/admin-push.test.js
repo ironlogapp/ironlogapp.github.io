@@ -30,7 +30,7 @@ test('latest sends: names, repeat marked, counts', () => {
   assert.match(t, /الصلاة على النبي ﷺ .* وصلت 9 فشلت 0 اتشالت 0/);
   assert.match(t, /سورة الكهف \(مرة تانية\)/);
   assert.equal((t.match(/مرة تانية/g) || []).length, 1);
-  assert.match(t, /تذكير يوم التمرين .* وصلت 5 فشلت 1 اتشالت 1/);
+  assert.match(t, /تذكير التمرين .* وصلت 5 فشلت 1 اتشالت 1/);
 });
 
 test('not set up yet, offline, empty, nobody', () => {
@@ -86,16 +86,16 @@ test('after-workout screen: the turn-on version, for men, women and in English',
   const { setLang } = await import('../js/i18n.js');
   setLang('ar');
   const m = text(askSheet('enable', false));
-  for (const s of ['اعرف أول ما تكسر رقم جديد', 'شغّل الإشعارات، وIron Log يفكّرك وانت مش فاتح البرنامج', 'رقم قياسي جديد', 'أول ما تكسر رقمك في أي تمرين', 'تذكير يوم تمرينك', 'في الساعة اللي تختارها، أيام تمرينك بس', 'ملخص الأسبوع', 'كل جمعة: اتمرنت كام مرة ورفعت كام', 'شغّل الإشعارات', 'مش دلوقتي']) assert.ok(m.includes(s), s);
+  for (const s of ['اعرف أول ما تكسر رقم جديد', 'شغّل الإشعارات، وIron Log يفكّرك وانت مش فاتح البرنامج', 'رقم قياسي جديد', 'أول ما تكسر رقمك في أي تمرين', 'تذكير التمرين', 'كل يوم في الساعة اللي تختارها، إلا لو اتمرنت قبلها', 'ملخص الأسبوع', 'كل جمعة: اتمرنت كام مرة ورفعت كام', 'شغّل الإشعارات', 'مش دلوقتي']) assert.ok(m.includes(s), s);
   assert.match(askSheet('enable', false), /data-a="askOn"/);
   assert.match(askSheet('enable', false), /data-a="askLater"/);
   const f = text(askSheet('enable', true));
-  for (const s of ['اعرفي أول ما تكسري رقم جديد', 'شغّلي الإشعارات، وIron Log يفكّرك وانتي مش فاتحة البرنامج', 'أول ما تكسري رقمك', 'اللي تختاريها', 'اتمرنتي كام مرة ورفعتي كام']) assert.ok(f.includes(s), s);
+  for (const s of ['اعرفي أول ما تكسري رقم جديد', 'شغّلي الإشعارات، وIron Log يفكّرك وانتي مش فاتحة البرنامج', 'أول ما تكسري رقمك', 'اللي تختاريها', 'إلا لو اتمرنتي قبلها', 'اتمرنتي كام مرة ورفعتي كام']) assert.ok(f.includes(s), s);
   assert.ok(!/ شغّل الإشعارات /.test(f), 'no masculine button for women');
   assert.match(askSheet('enable', false, true), /disabled/);
   setLang('en');
   const e = text(askSheet('enable', false));
-  for (const s of ['Know the moment you break a new record', 'Turn on notifications', 'Not now', 'Weekly summary']) assert.ok(e.includes(s), s);
+  for (const s of ['Know the moment you break a new record', 'Turn on notifications', 'Not now', 'Weekly summary', 'Every day at the hour you pick']) assert.ok(e.includes(s), s);
   setLang('ar');
   assert.equal(askSheet('on', false), '');
 });

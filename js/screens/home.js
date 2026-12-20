@@ -54,7 +54,7 @@ export function nudgeCard(kind, fem = false, busy = false) {
   const on = L(F('شغّل الإشعارات', 'شغّلي الإشعارات'), 'Turn on notifications');
   return `<section class="card tint nudge mt16">${shut}
     ${head(on, L(F('عشان متفوّتش يوم تمرين', 'عشان متفوّتيش يوم تمرين'), 'So you never miss a training day'))}
-    <div class="row mt12" style="flex-wrap:wrap;gap:6px">${chip(L('تذكير يوم التمرين', 'Training-day reminder'))}${chip(L('رقم قياسي جديد 🏆', 'New record 🏆'))}${chip(L('ملخص الأسبوع', 'Weekly summary'))}</div>
+    <div class="row mt12" style="flex-wrap:wrap;gap:6px">${chip(L('تذكير التمرين كل يوم', 'Daily workout reminder'))}${chip(L('رقم قياسي جديد 🏆', 'New record 🏆'))}${chip(L('ملخص الأسبوع', 'Weekly summary'))}</div>
     <button class="btn btn-primary mt12" style="height:52px;font-size:16px" data-a="nudgeOn"${busy ? ' disabled' : ''}>${busy ? L('لحظة…', 'One moment…') : on}</button>
     <div class="xs muted3 mt8" style="text-align:center">${L(F('تقدر تقفلها في أي وقت من الإعدادات', 'تقدري تقفليها في أي وقت من الإعدادات'), 'You can turn them off any time in Settings')}</div>
   </section>`;

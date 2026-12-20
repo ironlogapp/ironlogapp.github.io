@@ -1,5 +1,5 @@
 // Settings: account & sync, my programs, training settings, toggles, data export/restore, admin link, coach card.
-import { icon, esc, n, en, toast, ago, unitWord, toDisp, fromDisp, download, cPrograms, WEEKDAYS } from '../ui.js';
+import { icon, esc, n, en, toast, ago, unitWord, toDisp, fromDisp, download, cPrograms } from '../ui.js';
 import { nav, render, open, close, rerenderOverlays, confirm, go } from '../kit.js';
 import { L, isEn, lang } from '../i18n.js';
 import { langSwitch } from '../ui.js';
@@ -10,7 +10,7 @@ import * as db from '../db.js';
 import * as api from '../api.js';
 import * as sync from '../sync.js';
 import * as push from '../push.js';
-import { WEEK_ORDER, HOURS, WEEKLY_HOUR } from '../push-core.js';
+import { HOURS, WEEKLY_HOUR } from '../push-core.js';
 import { logout } from '../app.js';
 import { restLabel, openPlateCalc } from './workout.js';
 import { openContact } from './help.js';
@@ -196,7 +196,6 @@ export const settings = {
       const k = el.dataset.k;
       const p = push.prefs();
       const patch = { [k]: !p[k] };
-      if (k === 'remind' && patch.remind && !p.days.length) patch.days = WEEK_ORDER.slice(0, 3);
       const sent = push.update(patch, isFemUser());
       render();
       if (!(await sent)) toast(L('اتحفظ على الموبايل، وهيتبعت أول ما النت يرجع', 'Saved on this phone, it will send when you\'re back online'));
@@ -240,7 +239,6 @@ export const settings = {
 // ---------------- notifications ----------------
 const isFemUser = () => M.settings().profile?.gender === 'female';
 const hourLabel = (h) => (isEn() ? `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}` : `${h % 12 || 12} ${h < 12 ? 'الصبح' : h < 17 ? 'الضهر' : h < 19 ? 'العصر' : 'بالليل'}`);
-const daysLabel = (days) => (days.length === 7 ? L('كل يوم', 'Every day') : WEEK_ORDER.filter((d) => days.includes(d)).map((d) => WEEKDAYS[d]).join(isEn() ? ', ' : '، '));
 let pushBusy = false;
 let testBusy = false;
 
@@ -254,19 +252,19 @@ function pushCard(isAdmin) {
   if (st === 'denied') return note(L(isFemUser() ? 'الإشعارات مقفولة لـ Iron Log من إعدادات الموبايل. افتحي الإعدادات وشغّليها، وبعدين ارجعي هنا.' : 'الإشعارات مقفولة لـ Iron Log من إعدادات الموبايل. افتح الإعدادات وشغّلها، وبعدين ارجع هنا.', 'Notifications are blocked for Iron Log in your phone\'s settings. Turn them on there, then come back here.'));
   if (st === 'off') {
     return `${head}<div class="card">
-      <p class="small muted2">${L((isFemUser() ? 'تذكير في أيام تمرينك، وإشعار لما تكسري رقم، وملخص' : 'تذكير في أيام تمرينك، وإشعار لما تكسر رقم، وملخص') + ' أسبوعك كل جمعة. وتقدر تقفل أي نوع منهم من هنا.', 'A reminder on your training days, a note when you break a record, and your week\'s summary every Friday. You can turn any of them off here.')}</p>
+      <p class="small muted2">${L((isFemUser() ? 'تذكير بالتمرين كل يوم، وإشعار لما تكسري رقم، وملخص' : 'تذكير بالتمرين كل يوم، وإشعار لما تكسر رقم، وملخص') + ' أسبوعك كل جمعة. وتقدر تقفل أي نوع منهم من هنا.', 'A daily workout reminder, a note when you break a record, and your week\'s summary every Friday. You can turn any of them off here.')}</p>
       <button class="btn btn-primary btn-sm mt12" data-a="pushOn"${pushBusy ? ' disabled' : ''}>${icon('clock', 18)}${pushBusy ? L('لحظة…', 'One moment…') : L('شغّل الإشعارات', 'Turn on notifications')}</button>
     </div>`;
   }
   const p = push.prefs();
   const rows = [
-    ['remind', L('تذكير يوم التمرين', 'Training-day reminder'), p.days.length ? `${daysLabel(p.days)} · ${hourLabel(p.hour)}` : L('اختار أيامك', 'Pick your days')],
+    ['remind', L('تذكير التمرين', 'Workout reminder'), `${L('كل يوم', 'Every day')} · ${hourLabel(p.hour)}`],
     ['pr', L(isFemUser() ? 'لما تكسري رقم قياسي' : 'لما تكسر رقم قياسي', 'When you break a record'), L('بعد ما تخلّص التمرين', 'After you finish the workout')],
     ['weekly', L('ملخص الأسبوع', 'Weekly summary'), L(`كل جمعة ${hourLabel(WEEKLY_HOUR)}`, `Every Friday at ${hourLabel(WEEKLY_HOUR)}`)]
   ];
   return `${head}<div class="card" style="padding:4px 14px">${rows.map(([k, l, sub], i) => `<button class="row between" style="width:100%;min-height:58px;text-align:start;${i ? 'border-top:1px solid var(--surface2)' : ''}" data-a="pushToggle" data-k="${k}" role="switch" aria-checked="${!!p[k]}">
       <span class="col" style="gap:2px"><span>${l}</span><span class="xs muted">${esc(sub)}</span></span><span class="toggle ${p[k] ? 'on' : ''}"></span></button>`).join('')}
-    ${p.remind ? `<button class="row between" style="width:100%;height:48px;border-top:1px solid var(--surface2)" data-a="pushDays"><span>${L('أيام وميعاد التذكير', 'Reminder days and time')}</span>${icon('chevR', 16)}</button>` : ''}
+    ${p.remind ? `<button class="row between" style="width:100%;height:48px;border-top:1px solid var(--surface2)" data-a="pushDays"><span>${L('ميعاد التذكير', 'Reminder time')}</span>${icon('chevR', 16)}</button>` : ''}
     ${isAdmin ? `<button class="row between" style="width:100%;height:48px;border-top:1px solid var(--surface2)${testBusy ? ';opacity:.5' : ''}" data-a="pushTest"${testBusy ? ' disabled' : ''}><span>${testBusy ? L('اتبعت ✓', 'Sent ✓') : L('جرّب إشعار', 'Send a test')}</span>${icon('chevR', 16)}</button>` : ''}
     <button class="row between" style="width:100%;height:48px;border-top:1px solid var(--surface2);color:var(--danger)" data-a="pushOff"><span>${L('اقفل الإشعارات على الموبايل ده', 'Turn off notifications on this phone')}</span></button>
   </div>`;
@@ -274,23 +272,18 @@ function pushCard(isAdmin) {
 
 function pushDaysSheet() {
   const p = push.prefs();
-  const days = new Set(p.days);
-  let hour = p.hour, err = '';
+  let hour = p.hour;
   open({
-    render: () => `<div class="h3">${L('أيام وميعاد التذكير', 'Reminder days and time')}</div>
-      <p class="small muted mt4">${L('في الأيام دي هيوصلك تذكير، إلا لو اتمرنت قبله.', 'On these days you get a reminder, unless you\'ve already trained.')}</p>
-      <div class="row wrap gap8 mt16">${WEEK_ORDER.map((d) => `<button class="chip ${days.has(d) ? 'on' : ''}" data-a="d" data-v="${d}" aria-pressed="${days.has(d)}">${esc(WEEKDAYS[d])}</button>`).join('')}</div>
+    render: () => `<div class="h3">${L('ميعاد التذكير', 'Reminder time')}</div>
+      <p class="small muted mt4">${L(isFemUser() ? 'هيوصلك تذكير كل يوم في الميعاد ده، إلا لو اتمرنتي قبله.' : 'هيوصلك تذكير كل يوم في الميعاد ده، إلا لو اتمرنت قبله.', 'You get a reminder every day at this time, unless you\'ve already trained.')}</p>
       <div class="small muted mt16">${L('الميعاد', 'Time')}</div>
       <div class="row wrap gap8 mt8">${HOURS.map((h) => `<button class="chip ${hour === h ? 'on' : ''}" data-a="h" data-v="${h}" aria-pressed="${hour === h}">${esc(hourLabel(h))}</button>`).join('')}</div>
-      ${err ? `<p class="field-err" role="alert">${esc(err)}</p>` : ''}
       <button class="btn btn-primary mt20" data-a="ok">${L('احفظ', 'Save')}</button>`,
     actions: {
-      d: (el) => { const v = Number(el.dataset.v); if (days.has(v)) days.delete(v); else days.add(v); err = ''; rerenderOverlays(); },
       h: (el) => { hour = Number(el.dataset.v); rerenderOverlays(); },
       ok: async () => {
-        if (!days.size) { err = L('اختار يوم واحد على الأقل.', 'Pick at least one day.'); rerenderOverlays(); return; }
         close();
-        const ok = await push.update({ days: [...days], hour }, isFemUser());
+        const ok = await push.update({ hour }, isFemUser());
         render();
         toast(ok ? L('اتحفظ', 'Saved') : L('اتحفظ على الموبايل، وهيتبعت أول ما النت يرجع', 'Saved on this phone, it will send when you\'re back online'));
       }

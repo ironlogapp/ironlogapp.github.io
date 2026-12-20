@@ -164,7 +164,8 @@ export function decide(sub, now = Date.now()) {
   const dayOf = (iso) => { const t = Date.parse(iso); return Number.isFinite(t) ? localParts(t, p.tz).day : null; };
   const out = [];
 
-  if (p.remind && p.days.includes(L.weekday) && L.hour >= p.hour && L.hour < p.hour + SEND_WINDOW_H && sub.last_remind !== L.day) {
+  // Every day for everyone who has the reminder on (his rule, Dec 20): days are no longer a filter.
+  if (p.remind && L.hour >= p.hour && L.hour < p.hour + SEND_WINDOW_H && sub.last_remind !== L.day) {
     // Already trained (or training) today: no reminder.
     const today = recent.some((w) => dayOf(w.started_at) === L.day || (w.finished_at && dayOf(w.finished_at) === L.day));
     if (!today) out.push({ kind: 'remind', data: { dayName: nextDayName(sub.program, recent) }, day: L.day });
@@ -211,9 +212,9 @@ export function buildMessage(kind, data = {}, { lang = 'ar', fem = false } = {})
   const g = (m, f) => (fem ? f : m);
   if (kind === 'remind') {
     const day = data.dayName || '';
-    if (en) return { title: 'Training day today 💪', body: day ? `${day} is waiting for you. Open Iron Log and start.` : 'Your workout is waiting for you. Open Iron Log and start.', url: '#/home' };
+    if (en) return { title: 'Workout time 💪', body: day ? `${day} is waiting for you. Open Iron Log and start.` : 'Your workout is waiting for you. Open Iron Log and start.', url: '#/home' };
     return {
-      title: 'النهارده يوم تمرين 💪',
+      title: 'وقت التمرين 💪',
       body: day ? `تمرين ${day} ${g('مستنيك', 'مستنيكي')}. ${g('افتح', 'افتحي')} Iron Log ${g('وابدأ', 'وابدئي')}.` : `تمرينك ${g('مستنيك', 'مستنيكي')}. ${g('افتح', 'افتحي')} Iron Log ${g('وابدأ', 'وابدئي')}.`,
       url: '#/home'
     };
@@ -256,8 +257,8 @@ export function buildMessage(kind, data = {}, { lang = 'ar', fem = false } = {})
   }
   if (kind === 'test') {
     // iPhone already writes "from Iron Log" under the title, so the title says what happened instead.
-    if (en) return { title: 'Notifications are on ✅', body: 'Your training-day reminders and weekly summary will show up here.', url: '#/settings' };
-    return { title: 'الإشعارات شغالة ✅', body: `كده هيوصلك تذكير أيام تمرينك وملخص أسبوعك. ${g('انت', 'انتي')} ${g('جاهز', 'جاهزة')}.`, url: '#/settings' };
+    if (en) return { title: 'Notifications are on ✅', body: 'Your daily workout reminder and weekly summary will show up here.', url: '#/settings' };
+    return { title: 'الإشعارات شغالة ✅', body: `كده هيوصلك تذكير التمرين كل يوم وملخص أسبوعك. ${g('انت', 'انتي')} ${g('جاهز', 'جاهزة')}.`, url: '#/settings' };
   }
   return null;
 }

@@ -93,14 +93,15 @@ const RIY = (iso) => Date.parse(iso + '+03:00');
 const prog = { id: 'p1', days: [{ id: 'a', name: 'Upper' }, { id: 'b', name: 'Lower' }] };
 const base = (o = {}) => ({ prefs: { remind: true, days: [4], hour: 17, weekly: true, tz: 'Asia/Riyadh' }, last_remind: null, last_weekly: null, recent: [], last_finished_at: null, program: prog, ...o });
 
-test('decide: reminder on the chosen day and hour, in the user\'s own time zone', () => {
+test('decide: reminder every day at the chosen hour, in the user\'s own time zone', () => {
   assert.deepEqual(P.decide(base(), RIY('2026-12-17T16:59')), []);
   const r = P.decide(base(), RIY('2026-12-17T17:07'));
   assert.equal(r.length, 1);
   assert.deepEqual(r[0], { kind: 'remind', data: { dayName: 'Upper' }, day: '2026-12-17' });
   assert.equal(P.decide(base(), RIY('2026-12-17T19:59')).length, 1);     // late run still sends
   assert.equal(P.decide(base(), RIY('2026-12-17T20:00')).length, 0);     // window closed
-  assert.equal(P.decide(base(), RIY('2026-12-16T17:07')).length, 0);     // not a chosen day
+  assert.equal(P.decide(base(), RIY('2026-12-16T17:07')).length, 1);     // every day now, chosen days or not
+  assert.equal(P.decide(base({ prefs: { remind: true, days: [], hour: 17 } }), RIY('2026-12-19T17:07')).length, 1);   // even with no days picked
   assert.equal(P.decide(base({ last_remind: '2026-12-17' }), RIY('2026-12-17T18:07')).length, 0);   // already sent
   assert.equal(P.decide(base({ prefs: { remind: false, days: [4], hour: 17 } }), RIY('2026-12-17T17:07')).length, 0);
   // Cairo is UTC+2: 17:07 Riyadh = 16:07 Cairo, too early; 18:07 Riyadh = 17:07 Cairo.
@@ -227,7 +228,7 @@ test('sender: sends what is due, marks it, drops gone phones, logs counts only',
   const b = newSub('https://web.push.apple.com/bbbbbbbbbbbb');
   const c = newSub('https://fcm.googleapis.com/fcm/send/cccccccccccc');
   const mk = (s, o) => ({ endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth, user_id: 'u-secret', is_admin: false, ...base(o) });
-  const subs = [mk(a), mk(b, { prefs: { days: [4], hour: 17, lang: 'en', fem: true } }), mk(c, { prefs: { days: [1] } })];
+  const subs = [mk(a), mk(b, { prefs: { days: [4], hour: 17, lang: 'en', fem: true } }), mk(c, { prefs: { days: [1], remind: false } })];
   const w = fakeWorld(subs, (u) => (u.includes('bbbb') ? 410 : 201));
   const logs = [];
   const res = await run({ url: 'https://x.supabase.co/', serviceKey: 'sb_secret_abc', pub: v.pub, priv: v.priv, subject: 'https://ironlogapp.github.io', now: RIY('2026-12-17T17:07'), fetchFn: w.fetchFn, log: (m) => logs.push(m) });
@@ -237,7 +238,7 @@ test('sender: sends what is due, marks it, drops gone phones, logs counts only',
   assert.match(sent.opt.headers.Authorization, /^vapid t=/);
   assert.equal(sent.opt.headers['Content-Encoding'], 'aes128gcm');
   const payload = JSON.parse(decrypt(sent.opt.body, a.priv, a.auth));
-  assert.equal(payload.title, 'النهارده يوم تمرين 💪'); assert.equal(payload.tag, 'remind');
+  assert.equal(payload.title, 'وقت التمرين 💪'); assert.equal(payload.tag, 'remind');
   assert.deepEqual(w.calls.map((x) => x.fn).sort(), ['push_drop', 'push_log_add', 'push_mark', 'push_targets']);
   const saved = w.calls.find((x) => x.fn === 'push_log_add').args;
   assert.deepEqual(saved, { items: [{ kind: 'remind', label: null, sent: 1, failed: 0, gone: 1, men: 1, women: 0 }] });
@@ -350,4 +351,23 @@ test('after a workout: asks after the first one, once more 3 workouts later, the
   m = P.askShown(m, 4);
   for (const k of [5, 7, 10, 100]) assert.equal(P.askKind('off', m, k), null, String(k));
   assert.equal(P.askKind('ios-install', m, 100), null);
+});
+
+test('sender: test-remind sends the workout reminder to admin accounts only, unmarked', async () => {
+  const v = newVapid();
+  const a = newSub('https://fcm.googleapis.com/fcm/send/adminadminadm');
+  const b = newSub('https://fcm.googleapis.com/fcm/send/useruseruseru');
+  const subs = [
+    { endpoint: a.endpoint, p256dh: a.p256dh, auth: a.auth, user_id: 'x', ...base(), is_admin: true },
+    { endpoint: b.endpoint, p256dh: b.p256dh, auth: b.auth, user_id: 'y', ...base(), is_admin: false }
+  ];
+  const w = fakeWorld(subs, () => 201);
+  const res = await run({ url: 'https://x.supabase.co/', serviceKey: 'sb_secret_abc', pub: v.pub, priv: v.priv, subject: 'https://ironlogapp.github.io', mode: 'test-remind', now: RIY('2026-12-20T10:00'), fetchFn: w.fetchFn, log: () => {} });
+  assert.equal(res.sent, 1);
+  assert.equal(w.pushes.length, 1);
+  assert.equal(w.pushes[0].url, a.endpoint);
+  const payload = JSON.parse(decrypt(w.pushes[0].opt.body, a.priv, a.auth));
+  assert.equal(payload.title, 'وقت التمرين 💪');
+  assert.match(payload.body, /تمرين Upper مستنيك/);
+  assert.ok(!w.calls.some((x) => x.fn === 'push_mark'), 'a test is never marked as the day\'s reminder');
 });

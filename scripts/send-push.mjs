@@ -2,7 +2,7 @@
 // It asks Supabase who has notifications on, works out in each person's own time zone what is due,
 // sends it, and remembers it so nobody gets the same one twice.
 // The Actions log of a public repo is public, so this prints counts only: no emails, ids or addresses.
-import { decide, buildMessage, dueAnnouncement } from '../js/push-core.js';
+import { decide, buildMessage, dueAnnouncement, nextDayName } from '../js/push-core.js';
 import { vapidKeys, sendPush } from './webpush.mjs';
 
 const env = (k) => (process.env[k] || '').trim();
@@ -38,6 +38,11 @@ export async function run({
     }
     if (mode === 'test') {
       if (s.is_admin) jobs.push({ s, kind: 'test', data: {}, day: null });
+      continue;
+    }
+    if (mode === 'test-remind') {
+      // The daily workout reminder exactly as users get it, to admin accounts only. Not marked as sent.
+      if (s.is_admin) jobs.push({ s, kind: 'remind', data: { dayName: nextDayName(s.program, s.recent) }, day: null });
       continue;
     }
     for (const d of decide(s, now)) jobs.push({ s, ...d });
@@ -82,7 +87,7 @@ export async function run({
   }
   for (const t of items) log(`${t.label || t.kind}: sent ${t.sent} · men ${t.men} · women ${t.women}`);
   log(`Subscriptions: ${count.subscriptions} · due now: ${count.due} · sent: ${count.sent} · removed (phone unsubscribed): ${count.gone} · failed: ${count.failed}${count.failed ? ` ${JSON.stringify(statuses)}` : ''}`);
-  if (mode === 'test' && !jobs.length) log('Test mode: no admin account has notifications on yet. Turn them on in the app first (Settings > Notifications).');
+  if ((mode === 'test' || mode === 'test-remind') && !jobs.length) log('Test mode: no admin account has notifications on yet. Turn them on in the app first (Settings > Notifications).');
   return count;
 }
 

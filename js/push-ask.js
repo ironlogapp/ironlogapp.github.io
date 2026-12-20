@@ -33,7 +33,7 @@ export function askSheet(kind, fem = false, busy = false) {
     <h2 class="h2 ask-title">${L(F('اعرف أول ما تكسر رقم جديد', 'اعرفي أول ما تكسري رقم جديد'), 'Know the moment you break a new record')}</h2>
     <p class="ask-sub">${L(F('شغّل الإشعارات، وIron Log يفكّرك وانت مش فاتح البرنامج', 'شغّلي الإشعارات، وIron Log يفكّرك وانتي مش فاتحة البرنامج'), 'Turn on notifications and Iron Log reminds you even when the app is closed')}</p>
     ${ben('🏆', L('رقم قياسي جديد', 'New record'), L(F('أول ما تكسر رقمك في أي تمرين', 'أول ما تكسري رقمك في أي تمرين'), 'The moment you beat your best on any exercise'))}
-    ${ben('⏰', L('تذكير يوم تمرينك', 'Training-day reminder'), L(F('في الساعة اللي تختارها، أيام تمرينك بس', 'في الساعة اللي تختاريها، أيام تمرينك بس'), 'At the hour you pick, on your training days only'))}
+    ${ben('⏰', L('تذكير التمرين', 'Workout reminder'), L(F('كل يوم في الساعة اللي تختارها، إلا لو اتمرنت قبلها', 'كل يوم في الساعة اللي تختاريها، إلا لو اتمرنتي قبلها'), 'Every day at the hour you pick, unless you\'ve already trained'))}
     ${ben('📊', L('ملخص الأسبوع', 'Weekly summary'), L(F('كل جمعة: اتمرنت كام مرة ورفعت كام', 'كل جمعة: اتمرنتي كام مرة ورفعتي كام'), 'Every Friday: how often you trained and how much you lifted'))}
     <button class="btn btn-primary ask-go" data-a="askOn"${busy ? ' disabled' : ''}>${busy ? L('لحظة…', 'One moment…') : on}</button>
     ${later}
