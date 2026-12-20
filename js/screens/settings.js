@@ -177,14 +177,15 @@ export const settings = {
     // Profile photo: with none, the tap opens the picker straight away; with one, a small sheet to change or remove it.
     avatar: () => {
       const pick = () => document.getElementById('avatar-file')?.click();
-      if (!M.settings().avatar) { pick(); return; }
+      const has = !!M.settings().avatar, fem = isFemUser();
       open({
         render: () => `<div class="h3">${L('صورة البروفايل', 'Profile photo')}</div>
-          <button class="option mt16" data-a="change">${icon('camera', 20)}<span class="bold">${L('صورة جديدة', 'New photo')}</span></button>
-          <button class="option mt8" data-a="remove" style="color:var(--danger)">${icon('trash', 20)}<span class="bold">${L('شيل الصورة', 'Remove photo')}</span></button>`,
+          <p class="small muted2 mt8">${photoNote(fem)}</p>
+          <button class="option mt16" data-a="change">${icon('camera', 20)}<span class="bold">${has ? L('صورة جديدة', 'New photo') : L(fem ? 'اختاري صورة' : 'اختار صورة', 'Choose a photo')}</span></button>
+          ${has ? `<button class="option mt8" data-a="remove" style="color:var(--danger)">${icon('trash', 20)}<span class="bold">${L('شيل الصورة', 'Remove photo')}</span></button>` : ''}`,
         actions: {
           change: () => { close(); pick(); },
-          remove: () => { close(); M.saveSettings({ avatar: null }); render(); toast(L('الصورة اتشالت', 'Photo removed')); }
+          remove: () => { close(); M.saveSettings({ avatar: null, avatarSm: null }); render(); toast(L('الصورة اتشالت', 'Photo removed')); }
         }
       });
     },
@@ -192,8 +193,8 @@ export const settings = {
       const f = el.files && el.files[0]; el.value = '';
       if (!f) return;
       try {
-        const avatar = await photoToDataURL(f);
-        M.saveSettings({ avatar }); render(); toast(L('صورتك اتحطت', 'Your photo is set'));
+        const { avatar, avatarSm } = await photoToDataURL(f);
+        M.saveSettings({ avatar, avatarSm }); render(); toast(L('صورتك اتحطت', 'Your photo is set'));
       } catch (e) {
         toast(e.message === 'too-big' ? L('الصورة كبيرة قوي، جرّب صورة تانية', 'That photo is too big, try another one') : L('الملف ده مش صورة', 'That file isn\'t a photo'));
       }
@@ -276,6 +277,11 @@ export const settings = {
     }
   }
 };
+
+// Who sees the photo (his rule, Dec 20): only its owner for now; women's photos never show on the leaderboard, and they're told so.
+export const photoNote = (fem) => (fem
+  ? L('صورتك بتظهر ليكي انتي بس، ومش بتظهر في لوحة الصدارة.', 'Only you see your photo, and it never shows on the leaderboard.')
+  : L('صورتك بتظهر ليك انت بس.', 'Only you see your photo.'));
 
 // ---------------- notifications ----------------
 const isFemUser = () => M.settings().profile?.gender === 'female';

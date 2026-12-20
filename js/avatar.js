@@ -4,8 +4,10 @@
 // to their other devices and nobody else can read it.
 
 export const AVATAR_MAX = 60000;                       // characters of the data URL (~44 KB of picture)
+export const AVATAR_SM_MAX = 9000;                     // the small copy the leaderboard shows (men only)
 const OK = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/;
-export const validAvatar = (x) => (typeof x === 'string' && x.length <= AVATAR_MAX && OK.test(x) ? x : null);
+export const validAvatar = (x, max = AVATAR_MAX) => (typeof x === 'string' && x.length <= max && OK.test(x) ? x : null);
+export const validAvatarSm = (x) => validAvatar(x, AVATAR_SM_MAX);
 
 // First letter of the name, in English. Arabic letters become the Latin letter Egyptians usually write.
 const AR = {
@@ -24,8 +26,8 @@ export function avatarLetter(name = '', email = '') {
   return '?';
 }
 
-// A picked file -> a centred square JPEG, small enough to sync.
-export async function photoToDataURL(file, size = 256) {
+// A picked file -> { avatar, avatarSm }: centred square JPEGs (256 px, and 72 px for the leaderboard), small enough to sync.
+export async function photoToDataURL(file) {
   if (!file || !/^image\//.test(file.type || '') ) throw new Error('not-image');
   if (file.size > 25 * 1024 * 1024) throw new Error('too-big');
   const url = URL.createObjectURL(file);
@@ -33,15 +35,15 @@ export async function photoToDataURL(file, size = 256) {
     const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('not-image')); i.src = url; });
     const s = Math.min(img.naturalWidth, img.naturalHeight);
     if (!s) throw new Error('not-image');
-    const c = document.createElement('canvas'); c.width = c.height = size;
-    const g = c.getContext('2d');
-    g.fillStyle = '#161618'; g.fillRect(0, 0, size, size);
-    g.drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, size, size);
-    for (const q of [0.82, 0.7, 0.55, 0.4]) {
-      const d = c.toDataURL('image/jpeg', q);
-      if (validAvatar(d)) return d;
-    }
-    throw new Error('too-big');
+    const draw = (size, max) => {
+      const c = document.createElement('canvas'); c.width = c.height = size;
+      const g = c.getContext('2d');
+      g.fillStyle = '#161618'; g.fillRect(0, 0, size, size);
+      g.drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, size, size);
+      for (const q of [0.82, 0.7, 0.55, 0.4, 0.3]) { const d = c.toDataURL('image/jpeg', q); if (validAvatar(d, max)) return d; }
+      throw new Error('too-big');
+    };
+    return { avatar: draw(256, AVATAR_MAX), avatarSm: draw(72, AVATAR_SM_MAX) };
   } finally { URL.revokeObjectURL(url); }
 }
 

@@ -32,3 +32,10 @@ test('settings from the server keep a good photo and drop a bad one', () => {
   assert.equal(cleanRecord('settings', { id: 'main', unit: 'kg', avatar: ok }).avatar, ok);
   assert.equal(cleanRecord('settings', { id: 'main', unit: 'kg', avatar: 'data:text/html,hi' }).avatar, undefined);
 });
+
+test('settings keep the tiny copy only next to a real photo', () => {
+  const big = 'data:image/jpeg;base64,' + 'C'.repeat(300), sm = 'data:image/jpeg;base64,' + 'D'.repeat(50);
+  assert.equal(cleanRecord('settings', { id: 'main', unit: 'kg', avatar: big, avatarSm: sm }).avatarSm, sm);
+  assert.equal(cleanRecord('settings', { id: 'main', unit: 'kg', avatarSm: sm }).avatarSm, undefined);
+  assert.equal(cleanRecord('settings', { id: 'main', unit: 'kg', avatar: big, avatarSm: 'data:image/jpeg;base64,' + 'E'.repeat(9000) }).avatarSm, undefined);
+});
