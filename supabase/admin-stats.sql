@@ -176,6 +176,7 @@ begin
       'gender', case when r.data->'profile'->>'gender' in ('male', 'female') then r.data->'profile'->>'gender' end,
       'blocked', p.status = 'blocked', 'admin', p.is_admin,
       'mailed', u.raw_app_meta_data->>'users_mail_sent_at',
+      'onboard_mailed', u.raw_app_meta_data->>'onboard_mail_sent_at',
       'optout', u.raw_app_meta_data->>'mail_optout',
       'bounced', u.raw_app_meta_data->>'followup_bounced',
       'bounce_reason', u.raw_app_meta_data->>'bounce_reason') order by u.created_at)

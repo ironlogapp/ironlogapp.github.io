@@ -15,10 +15,11 @@ import * as push from '../push.js';
 import { bytesToB64u, b64uToBytes } from '../push-core.js';
 import { analyze, nextBatch, batchCode, FOLLOWUP } from '../unconfirmed.js';
 import { usersMail, usersBatch, usersMailStats, firstName } from '../usersmail.js';
+import { ONBOARD_MAIL, onboardBatch, onboardStats } from '../onboardmail.js';
 import { feedbackAdminHTML } from '../feedback.js';
 
 let keys = null;   // made on this phone, shown once, never saved anywhere
-const st = { tab: 'users', ins: null, ierr: '', pstats: null, perr: '', ploading: false, stats: null, users: null, q: '', filter: 'all', open: null, err: '', loading: false, vq: '', vg: 'male', un: null, uerr: '', ureason: 'all', um: null, umerr: '', umq: '', umg: 'male', fb: null, fberr: '' };
+const st = { tab: 'users', ins: null, ierr: '', pstats: null, perr: '', ploading: false, stats: null, users: null, q: '', filter: 'all', open: null, err: '', loading: false, vq: '', vg: 'male', un: null, uerr: '', ureason: 'all', um: null, umerr: '', umq: '', umg: 'male', mk: 'onboard', fb: null, fberr: '' };
 let searchT = null;
 
 async function loadUnconfirmed() {
@@ -93,7 +94,11 @@ export const admin = {
     const head = `${topbar(L('لوحة الأدمن', 'Admin panel'), { back: '/settings' })}<span class="small muted">${L('ليك انت بس', 'Only for you')}${api.DEMO ? L(' · نسخة تجربة: بتشوف حسابك بس', ' · Demo: you see your own account only') : ''}</span>${tabs}`;
     if (st.tab === 'videos') return `<div class="screen">${head}${videosHTML()}</div>`;
     if (st.tab === 'push') return `<div class="screen">${head}${pushHTML()}</div>`;
-    if (st.tab === 'mail') return `<div class="screen">${head}${usersMailHTML(st.um, { err: st.umerr, q: st.umq, g: st.umg })}</div>`;
+    if (st.tab === 'mail') {
+      const kinds = `<div class="seg mt12"><button class="${st.mk === 'onboard' ? 'on' : ''}" data-a="mk" data-v="onboard">${L('ما كمّلوش بياناتهم', 'Details not finished')}</button><button class="${st.mk === 'users' ? 'on' : ''}" data-a="mk" data-v="users">${L('كل المستخدمين (متأجل)', 'All users (on hold)')}</button></div>`;
+      const body = st.mk === 'users' ? usersMailHTML(st.um, { err: st.umerr, q: st.umq, g: st.umg }) : onboardMailHTML(st.um, { err: st.umerr, q: st.umq });
+      return `<div class="screen">${head}${kinds}${body}</div>`;
+    }
     const s = st.stats || {};
     const stats = [[L('كل المستخدمين', 'All users'), s.total], [L('نشطين الأسبوع ده', 'Active this week'), s.active_week], ['Pro', s.pro], [L('مقفولين', 'Blocked'), s.blocked]];
     const users = (st.users || []).map((u) => {
@@ -127,6 +132,7 @@ export const admin = {
     reloadMail: () => loadUsersMail(),
     umq: (el) => { st.umq = el.value; clearTimeout(searchT); searchT = setTimeout(render, 150); },
     umg: (el) => { st.umg = el.dataset.v === 'female' ? 'female' : 'male'; render(); },
+    mk: (el) => { st.mk = el.dataset.v === 'users' ? 'users' : 'onboard'; render(); },
     markMail: async (el) => {
       const email = el.dataset.email, what = el.dataset.w, on = el.dataset.v === '1';
       try {
@@ -317,6 +323,41 @@ export function usersMailHTML(users, state = {}) {
       <p class="xs muted mt4">${L('عشان تبعتها: GitHub ← Actions ← Users email ← Run workflow ← اكتب الكود ده ← Run. محدش هيوصله حاجة قبل كده. دفعة واحدة في اليوم، وكل واحد بيوصله مرة واحدة.', 'To send it: GitHub → Actions → Users email → Run workflow → type this code → Run. Nobody gets anything before that. One batch a day; each person once.')}</p>
     </div>` : `<div class="empty mt12">${L('وصل لكل اللي ينفع يوصلهم.', 'Everyone who could get it did.')}</div>`}
     <p class="xs muted mt12">${L('الإيميلات اللي بترجع (صندوق مليان أو إيميل مش موجود) زرار الإرسال بيلاقيها لوحده في صندوق إيميل البرنامج، قبل وبعد كل دفعة، ويشيلها من الإرسال.', "Mail that comes back (full mailbox, no such address) is found by the sender itself in the app's inbox, before and after every batch, and left out.")}</p>
+    <div class="sec mt16">${L('حد رد «إلغاء»؟', 'Someone replied «إلغاء»?')}</div>
+    <div class="search">${icon('search', 18)}<input type="search" placeholder="${L('دوّر بالإيميل', 'Search by email')}" value="${esc(state.q || '')}" data-in="umq" data-keep="umq"></div>
+    ${q.length >= 3 ? (found.map(row).join('') || `<div class="empty mt12">${L('مفيش حد بالإيميل ده.', 'Nobody with this email.')}</div>`) : `<p class="xs muted3 mt8">${L('اكتب 3 حروف على الأقل من الإيميل.', 'Type at least 3 letters of the email.')}</p>`}`;
+}
+
+// The «فاضلك خطوة» email to people who confirmed their email but never finished their details.
+export function onboardMailHTML(users, state = {}) {
+  const needsSql = Array.isArray(users) && users.length && !('onboard_mailed' in users[0]);
+  if (state.err || !users || needsSql) return usersMailHTML(needsSql ? null : users, { ...state, err: needsSql ? 'setup' : state.err });
+  const s = onboardStats(users), batch = onboardBatch(users);
+  const tile = (l, v) => `<div class="stat"><span class="l">${l}</span><span class="n">${n(fmtInt(v))}</span></div>`;
+  const code = batch.length ? batchCode(batch.map((u) => u.email)) : '';
+  const q = String(state.q || '').trim().toLowerCase();
+  const found = q.length >= 3 ? users.filter((u) => u.email.includes(q)).slice(0, 20) : [];
+  const row = (u) => `<div class="card mt8" style="padding:12px">
+      <div class="bold ellipsis ltr" dir="ltr" style="text-align:start">${esc(u.email)}</div>
+      <div class="xs muted mt4">${String(u.name || '').trim() ? L('كمّل بياناته (مش في المجموعة دي)', 'Finished details (not in this group)') : L('ما كمّلش بياناته', 'Details not finished')}${u.onboard_mailed ? ' · ' + L('وصله الإيميل', 'Got the email') + ' ' + dateShort(u.onboard_mailed) : ''}${u.bounced ? ' · ' + L('الإيميل رجع', 'Bounced') + ': ' + bounceWhy(u.bounce_reason) : ''}${u.admin ? L(' · أدمن (مش بيتبعتله)', ' · admin (not emailed)') : ''}${u.blocked ? L(' · مقفول (مش بيتبعتله)', ' · blocked (not emailed)') : ''}</div>
+      <div class="row gap8 mt8">
+        <button class="link xs" data-a="markMail" data-email="${esc(u.email)}" data-w="optout" data-v="${u.optout ? '0' : '1'}">${u.optout ? L('شيل علامة «إلغاء»', 'Remove «إلغاء»') : L('رد بـ«إلغاء»', 'Replied «إلغاء»')}</button>
+        <button class="link xs" data-a="markMail" data-email="${esc(u.email)}" data-w="bounced" data-v="${u.bounced ? '0' : '1'}">${u.bounced ? L('شيل علامة «رجع»', 'Remove bounced') : L('علّم إن إيميله رجع', 'Mark: mail came back')}</button>
+      </div></div>`;
+  return `<div class="grid2 mt16">${tile(L('أكدوا وما كمّلوش', 'Confirmed, not finished'), s.group)}${tile(L('ينفع يوصلهم', 'Can get it'), s.can)}${tile(L('وصلهم', 'Got it'), s.mailed)}${tile(L('ردوا «إلغاء»', 'Said «إلغاء»'), s.optout)}</div>
+    <p class="xs muted3 mt8">${L('دول اللي أكدوا الكود ومفيش اسم محفوظ ليهم، يعني ما خلّصوش أسئلة البداية. الأدمن والحسابات المقفولة واللي ردوا «إلغاء» أو إيميلهم رجع مش بيتبعتلهم.', "People who confirmed the code but have no saved name, so they never finished the first questions. Admins, blocked accounts, and anyone who said «إلغاء» or bounced are never emailed.")}</p>
+    <div class="card mt12"><span class="bold">${L('شكل الإيميل', 'How it looks')}</span>
+      ${mailPreviewHTML(ONBOARD_MAIL)}
+      <p class="xs muted mt8">${L('عشان تشوفه في Gmail بجد: GitHub ← Actions ← Finish details email ← Run workflow ← اكتب TEST ← Run. هيوصل لإيميل البرنامج بس، ومحدش تاني.', "To see it in Gmail for real: GitHub → Actions → Finish details email → Run workflow → type TEST → Run. It goes only to the app's own mailbox.")}</p>
+    </div>
+    ${batch.length ? `<div class="card mt12">
+      <div class="row between"><span class="bold">${L('الدفعة الجاية', 'Next batch')}</span><span class="xs muted3">${n(fmtInt(batch.length))} ${L('من', 'of')} ${n(fmtInt(s.can - s.mailed))} ${L('لسه', 'left')}</span></div>
+      <details class="mt8"><summary class="xs muted">${L('الإيميلات اللي في الدفعة دي', 'Emails in this batch')}</summary>
+        <div class="xs mt8 ltr" dir="ltr" style="text-align:start;line-height:1.8">${batch.map((u) => esc(u.email)).join('<br>')}</div></details>
+      <div class="row between mt12"><span class="small">${L('كود الدفعة', 'Batch code')}</span><span class="bold ltr" dir="ltr" style="letter-spacing:2px">${esc(code)}</span></div>
+      <p class="xs muted mt4">${L('عشان تبعتها: GitHub ← Actions ← Finish details email ← Run workflow ← اكتب الكود ده ← Run. محدش هيوصله حاجة قبل كده. 20 في اليوم بالكتير، وكل واحد بيوصله مرة واحدة.', 'To send it: GitHub → Actions → Finish details email → Run workflow → type this code → Run. Nobody gets anything before that. 20 a day at most; each person once.')}</p>
+    </div>` : `<div class="empty mt12">${L('وصل لكل اللي ينفع يوصلهم.', 'Everyone who could get it did.')}</div>`}
+    <p class="xs muted mt12">${L('الإيميلات اللي بترجع زرار الإرسال بيلاقيها لوحده في صندوق إيميل البرنامج، قبل وبعد كل دفعة، ويشيلها من الإرسال.', "Mail that comes back is found by the sender itself in the app's inbox, before and after every batch, and left out.")}</p>
     <div class="sec mt16">${L('حد رد «إلغاء»؟', 'Someone replied «إلغاء»?')}</div>
     <div class="search">${icon('search', 18)}<input type="search" placeholder="${L('دوّر بالإيميل', 'Search by email')}" value="${esc(state.q || '')}" data-in="umq" data-keep="umq"></div>
     ${q.length >= 3 ? (found.map(row).join('') || `<div class="empty mt12">${L('مفيش حد بالإيميل ده.', 'Nobody with this email.')}</div>`) : `<p class="xs muted3 mt8">${L('اكتب 3 حروف على الأقل من الإيميل.', 'Type at least 3 letters of the email.')}</p>`}`;

@@ -42,13 +42,15 @@ export async function loadUsers({ base, headers, fetchFn }) {
       id: u.id, email: String(u.email).toLowerCase(), created_at: u.created_at,
       name: i.name || '', gender: i.gender === 'female' ? 'female' : i.gender === 'male' ? 'male' : null,
       blocked: p.status === 'blocked', admin: !!p.is_admin,
-      mailed: u.app_metadata?.users_mail_sent_at || null, optout: u.app_metadata?.mail_optout || null, bounced: u.app_metadata?.followup_bounced || null,
+      mailed: u.app_metadata?.users_mail_sent_at || null, onboard_mailed: u.app_metadata?.onboard_mail_sent_at || null, optout: u.app_metadata?.mail_optout || null, bounced: u.app_metadata?.followup_bounced || null,
       bounce_reason: u.app_metadata?.bounce_reason || null
     };
   });
 }
 
-export async function run({
+// One batch of a one-time email, shared by the senders. cfg says which email, which people and where
+// "already got it" is kept: { name, field, key, batch(users), stats(users), mail(user), tests: [user,…] }.
+export async function sendBatch(cfg, {
   url = env('SUPABASE_URL'), serviceKey = env('SUPABASE_SERVICE_KEY'),
   user = env('GMAIL_USER'), pass = env('GMAIL_APP_PASSWORD').replace(/\s+/g, ''), code = env('BATCH_CODE'),
   fetchFn = fetch, smtp = open, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), gapMs = 20000,
@@ -60,16 +62,16 @@ export async function run({
   const headers = { apikey: serviceKey, 'Content-Type': 'application/json' };
   if (serviceKey.startsWith('eyJ')) headers.Authorization = `Bearer ${serviceKey}`;
 
-  // A look at the real email in the app's own inbox: men's and women's versions, nobody else.
+  // A look at the real email in the app's own inbox, nobody else.
   if (code.toUpperCase() === 'TEST') {
     const conn = await smtp({ user, pass, fromName: 'Iron Log' });
-    for (const s of [{ name: 'أحمد', gender: 'male' }, { name: 'سارة', gender: 'female' }]) {
-      const m = usersMail(s);
+    for (const s of cfg.tests) {
+      const m = cfg.mail(s);
       await conn.send(user, m.subject, m.text, m.html, mailExtras(user));
     }
     await conn.close();
-    log('Test: 2 emails sent to the app\'s own mailbox. Nobody else got anything.');
-    return { sent: 2, stop: 'test' };
+    log(`Test: ${cfg.tests.length} email(s) sent to the app's own mailbox. Nobody else got anything.`);
+    return { sent: cfg.tests.length, stop: 'test' };
   }
 
   const users = await loadUsers({ base, headers, fetchFn });
@@ -82,8 +84,8 @@ export async function run({
     log('New bounces were marked, so this batch changed. Open the admin panel again and use the new code. Nothing sent.');
     return { sent: 0, stop: 'bounces' };
   }
-  const st = usersMailStats(users);
-  const batch = usersBatch(users);
+  const st = cfg.stats(users);
+  const batch = cfg.batch(users);
   const expected = batchCode(batch.map((u) => u.email));
   log(`Could get the email: ${st.can}. Already got it: ${st.mailed}. Said «إلغاء»: ${st.optout}. This batch: ${batch.length}.`);
   if (!batch.length) { log('Everyone who could get it already did. Nothing sent.'); return { sent: 0, stop: 'done' }; }
@@ -91,7 +93,7 @@ export async function run({
     log('The batch code does not match the batch the admin panel shows now (the list may have changed). Open the admin panel again and use the code shown there. Nothing sent.');
     return { sent: 0, stop: 'code' };
   }
-  const recent = users.filter((u) => u.mailed && now - Date.parse(u.mailed) < DAY_GAP_MS).length;
+  const recent = users.filter((u) => u[cfg.field] && now - Date.parse(u[cfg.field]) < DAY_GAP_MS).length;
   if (recent) { log(`A batch already went out in the last 20 hours (${recent} emails). One batch a day keeps Gmail happy. Nothing sent.`); return { sent: 0, stop: 'today' }; }
 
   let sent = 0, conn = null;
@@ -99,11 +101,11 @@ export async function run({
     conn = await smtp({ user, pass, fromName: 'Iron Log' });
     for (const u of batch) {
       if (!validAddress(u.email)) continue;
-      const m = usersMail(u);
+      const m = cfg.mail(u);
       await conn.send(u.email, m.subject, m.text, m.html, mailExtras(user));
       sent++;
       // Mark right away so a second run can never email the same person again.
-      const res = await fetchFn(`${base}/auth/v1/admin/users/${u.id}`, { method: 'PUT', headers, body: JSON.stringify({ app_metadata: { users_mail_sent_at: new Date().toISOString() } }) });
+      const res = await fetchFn(`${base}/auth/v1/admin/users/${u.id}`, { method: 'PUT', headers, body: JSON.stringify({ app_metadata: { [cfg.key]: new Date().toISOString() } }) });
       if (!res.ok) throw new Error(`could not mark as sent: HTTP ${res.status}`);
       if (sent < batch.length) await sleep(gapMs);
     }
@@ -119,6 +121,12 @@ export async function run({
   await sync();
   return { sent, stop: null };
 }
+
+export const USERS_CFG = {
+  field: 'mailed', key: 'users_mail_sent_at', batch: usersBatch, stats: usersMailStats, mail: usersMail,
+  tests: [{ name: 'أحمد', gender: 'male' }, { name: 'سارة', gender: 'female' }]
+};
+export const run = (opts) => sendBatch(USERS_CFG, opts);
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   run().then((r) => { if (r.stop === 'error' || r.stop === 'code' || r.stop === 'setup') process.exitCode = 1; })

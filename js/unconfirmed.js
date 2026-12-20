@@ -113,14 +113,14 @@ export function analyze(data) {
 // ---------- the one-time "finish signing up" email (Dec 19 2026) ----------
 // Sent only from GitHub Actions (.github/workflows/followup-mail.yml) when the admin runs it
 // with the code of the batch they looked at in the admin panel.
-export const BATCH = 30;
+export const BATCH = 20;
 // The email HTML shared by both emails: right to left, the paragraphs, then the Iron Log logo signature
 // (like a company signature) and an optional small last line. Links in the text become real links.
 export const SITE = 'https://ironlogapp.github.io';
 export const LOGO = SITE + '/icons/icon-192.png';
 export const HANDLE = '@ahmedgalal.fit';
 const hesc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const linkify = (s) => hesc(s).replace(/https:\/\/ironlogapp\.github\.io/g, `<a href="${SITE}" style="color:#1a73e8">ironlogapp.github.io</a>`)
+const linkify = (s) => hesc(s).replace(/(?:https:\/\/)?ironlogapp\.github\.io/g, `<a href="${SITE}" style="color:#1a73e8">ironlogapp.github.io</a>`)
   .replace(/ironlog21@gmail\.com/g, '<a href="mailto:ironlog21@gmail.com" style="color:#1a73e8">ironlog21@gmail.com</a>');
 // The logo travels inside the email (cid:), not fetched from the site, which mail filters like better.
 export const LOGO_CID = 'ironlog-logo';
