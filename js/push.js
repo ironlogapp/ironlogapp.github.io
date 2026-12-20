@@ -5,7 +5,7 @@
 import * as db from './db.js';
 import * as api from './api.js';
 import { lang, isEn } from './i18n.js';
-import { defaultPrefs, cleanPrefs, buildMessage, b64uToBytes, bytesToB64u, okPublicKey, okEndpoint, nudgeIsHidden, nudgeHidePress, askKind, askShown } from './push-core.js';
+import { defaultPrefs, cleanPrefs, buildMessage, b64uToBytes, bytesToB64u, okPublicKey, okEndpoint, nudgeIsHidden, nudgeHidePress, askKind, askShown, browserOf, pushRisky } from './push-core.js';
 
 const CFG = window.IRONLOG_CONFIG || {};
 const KEY = (CFG.VAPID_PUBLIC_KEY || '').trim();
@@ -38,9 +38,15 @@ export function askNow(id, finished) {
   return kind;
 }
 
-// 'unconfigured' | 'ios-install' | 'unsupported' | 'denied' | 'off' | 'on'
+export const browser = () => browserOf(navigator.userAgent);
+export const risky = () => pushRisky(browser());
+// What the step-by-step guide needs to know about this phone.
+export const guideOpts = (fem = false) => ({ standalone: standalone(), fem });
+
+// 'unconfigured' | 'inapp' | 'ios-install' | 'unsupported' | 'denied' | 'off' | 'on'
 export function state() {
   if (!configured()) return 'unconfigured';
+  if (browser().name === 'inapp') return 'inapp';
   if (!supported()) return isIOS() && !standalone() ? 'ios-install' : 'unsupported';
   if (Notification.permission === 'denied') return 'denied';
   return meta().on && Notification.permission === 'granted' ? 'on' : 'off';
@@ -108,7 +114,13 @@ export function stepLabel(s) {
 }
 
 // What to tell the person after enable(). null when it worked.
-export function enableMessage(res, fem = false) {
+export function enableMessage(res, fem = false, b = browser()) {
+  const m = enableText(res, fem);
+  // Samsung Internet and other Android browsers: point to Chrome when it didn't work.
+  if (res !== 'on' && pushRisky(b)) m.text += isEn() ? ' If it still doesn\'t work, open Iron Log in Chrome.' : (fem ? ' ولو ما اشتغلتش، افتحي Iron Log من Chrome.' : ' ولو ما اشتغلتش، افتح Iron Log من Chrome.');
+  return m;
+}
+function enableText(res, fem) {
   const g = (m, f) => (fem ? f : m);
   const T = (ar, en) => (isEn() ? en : ar);   // the Arabic here is already worded for him or her
   if (res === 'on') return { text: T('الإشعارات اشتغلت', 'Notifications are on'), ms: 2500 };

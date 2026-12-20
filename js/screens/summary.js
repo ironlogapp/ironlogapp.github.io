@@ -9,6 +9,7 @@ import { countUp } from '../fx.js';
 import { dayFocus, stretchCard, cardioCard } from '../conditioning.js';
 import * as push from '../push.js';
 import { askSheet } from '../push-ask.js';
+import { openGuide } from '../push-guide.js';
 import { draw as drawStyled, STYLES, W as CW, H as CH, SCALE } from '../share-card.js';
 
 
@@ -97,7 +98,8 @@ function askNotifications(id) {
           busy = false;
           close();
           const msg = push.enableMessage(res, fem);
-          toast(msg.text, msg.ms);
+          if (res === 'on' || res === 'dismissed') toast(msg.text, msg.ms);
+          else openGuide(push.browser(), push.guideOpts(fem), msg.text);
         }
       }
     });

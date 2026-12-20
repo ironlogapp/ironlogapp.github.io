@@ -140,3 +140,10 @@ test('the button says which step it is on, and the whole thing has one overall l
     Object.assign(push.LIMITS, { permission: 20000, sw: 8000, subscribe: 15000, save: 12000, total: 35000 });
   }
 });
+
+test('on Samsung Internet and other Android browsers, a failure points to Chrome', () => {
+  assert.match(push.enableMessage('no-service', false, { android: true, name: 'samsung' }).text, /افتح Iron Log من Chrome/);
+  assert.match(push.enableMessage('slow', true, { android: true, name: 'edge' }).text, /افتحي Iron Log من Chrome/);
+  assert.ok(!/Chrome\.$/.test(push.enableMessage('no-answer', false, { android: true, name: 'chrome' }).text), 'not in Chrome itself');
+  assert.equal(push.enableMessage('on', false, { android: true, name: 'samsung' }).text, 'الإشعارات اشتغلت');
+});

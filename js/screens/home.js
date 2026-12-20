@@ -5,6 +5,7 @@ import { L } from '../i18n.js';
 import * as M from '../model.js';
 import * as push from '../push.js';
 import { nudgeKind } from '../push-core.js';
+import { openGuide, guideFor } from '../push-guide.js';
 import { COACH, pick } from '../coach.js';
 import { nextDayIndex, streakWeeks, streakState, weekStart, addDays, dayKey, fmtInt, fmtNum, isWorking } from '../core.js';
 import { showWeighCard, latestWeight, weightPoints } from '../body.js';
@@ -39,6 +40,14 @@ export function nudgeCard(kind, fem = false, busy = false) {
       <span class="nudge-ic">${icon('bell', 22)}</span>
       <div class="col" style="gap:2px"><div class="bold" style="font-size:18px;color:var(--text)">${t}</div><div class="small">${sub}</div></div>
     </div>`;
+  if (kind === 'inapp') {
+    const g = guideFor(push.browser(), push.guideOpts(fem));
+    return `<section class="card tint nudge mt16">${shut}
+      ${head(esc(g.title), L(F('عشان توصلك الإشعارات', 'عشان توصلك الإشعارات'), 'To get notifications'))}
+      <ol class="nudge-steps">${g.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
+      <button class="btn btn-outline btn-sm mt12" style="width:100%" data-a="nudgeHide">${L('تمام، فهمت', 'Got it')}</button>
+    </section>`;
+  }
   if (kind === 'install') {
     return `<section class="card tint nudge mt16">${shut}
       ${head(L(F('عايز توصلك الإشعارات؟', 'عايزة توصلك الإشعارات؟'), 'Want notifications?'), L(F('على الآيفون لازم تضيف البرنامج للشاشة الرئيسية', 'على الآيفون لازم تضيفي البرنامج للشاشة الرئيسية'), 'On iPhone, add the app to your Home Screen first'))}
@@ -56,6 +65,8 @@ export function nudgeCard(kind, fem = false, busy = false) {
     ${head(on, L(F('عشان متفوّتش يوم تمرين', 'عشان متفوّتيش يوم تمرين'), 'So you never miss a training day'))}
     <div class="row mt12" style="flex-wrap:wrap;gap:6px">${chip(L('تذكير يوم التمرين', 'Training-day reminder'))}${chip(L('رقم قياسي جديد 🏆', 'New record 🏆'))}${chip(L('ملخص الأسبوع', 'Weekly summary'))}</div>
     <button class="btn btn-primary mt12" style="height:52px;font-size:16px" data-a="nudgeOn"${busy ? ' disabled' : ''}>${busy ? (typeof busy === 'string' ? esc(busy) : L('لحظة…', 'One moment…')) : on}</button>
+    ${push.risky() ? `<div class="xs mt8" style="text-align:center;color:var(--warn, #f5a524)">${L(F('على المتصفح ده الإشعارات ساعات ما بتشتغلش، الأضمن Chrome', 'على المتصفح ده الإشعارات ساعات ما بتشتغلش، الأضمن Chrome'), 'Notifications may not work in this browser. Chrome works best.')}</div>` : ''}
+    <button class="btn btn-ghost btn-sm mt8" style="width:100%" data-a="pushGuide">${L(F('مش عارف تشغّلها؟ شوف الخطوات', 'مش عارفة تشغّليها؟ شوفي الخطوات'), 'Not sure how? See the steps')}</button>
     <div class="xs muted3 mt8" style="text-align:center">${L(F('تقدر تقفلها في أي وقت من الإعدادات', 'تقدري تقفليها في أي وقت من الإعدادات'), 'You can turn them off any time in Settings')}</div>
   </section>`;
 }
@@ -317,6 +328,7 @@ export const home = {
       setTimeout(() => { weigh.closing = true; render(); setTimeout(() => { weigh.saved = null; weigh.closing = false; weigh.v = null; render(); }, 450); }, 2000);
     },
     weighHide: () => { weigh.closing = true; render(); setTimeout(() => { M.hideWeighCard(); weigh.closing = false; weigh.v = null; render(); }, 450); },
+    pushGuide: () => openGuide(push.browser(), push.guideOpts(isFem())),
     nudgeOn: async () => {
       // Straight from the tap: iPhone only asks for permission inside a tap.
       if (nudgeBusy) return;
@@ -327,7 +339,8 @@ export const home = {
       nudgeBusy = false;
       render();
       const msg = push.enableMessage(res, isFem());
-      toast(msg.text, msg.ms);
+      if (res === 'on' || res === 'dismissed') toast(msg.text, msg.ms);
+      else openGuide(push.browser(), push.guideOpts(isFem()), msg.text);   // what went wrong, then the steps
     },
     start: (el) => {
       const prog = M.activeProgram();

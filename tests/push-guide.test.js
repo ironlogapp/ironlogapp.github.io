@@ -1,0 +1,84 @@
+// Which browser the app runs in, and the step-by-step guide to turn notifications on for it.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+Object.defineProperty(globalThis, 'navigator', { value: { onLine: true, language: 'ar', userAgent: '' }, configurable: true });
+globalThis.window = globalThis;
+globalThis.document = { documentElement: { lang: 'ar', dir: 'rtl', setAttribute() {} }, addEventListener() {}, querySelector: () => null, getElementById: () => null, createElement: () => ({ style: {}, setAttribute() {}, appendChild() {} }), body: { appendChild() {} } };
+globalThis.location = { hash: '', href: 'https://x/' };
+globalThis.addEventListener = () => {};
+const C = await import('../js/push-core.js');
+const G = await import('../js/push-guide.js');
+const { setLang } = await import('../js/i18n.js');
+
+const UA = {
+  chrome: 'Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+  samsung: 'Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/26.0 Chrome/122.0.0.0 Mobile Safari/537.36',
+  edge: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 EdgA/131.0.0.0',
+  opera: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 OPR/86.0.0.0',
+  firefox: 'Mozilla/5.0 (Android 14; Mobile; rv:133.0) Gecko/133.0 Firefox/133.0',
+  instagram: 'Mozilla/5.0 (Linux; Android 14; SM-S918B; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 Instagram 350.0.0.0',
+  fbIos: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [FBAN/FBIOS;FBAV/490.0]',
+  webview: 'Mozilla/5.0 (Linux; Android 14; SM-S918B; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36',
+  safari: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1',
+  chromeIos: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.0.0 Mobile/15E148 Safari/604.1',
+  desktop: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+};
+
+test('browserOf: tells the browsers apart', () => {
+  const name = (k) => C.browserOf(UA[k]).name;
+  assert.equal(name('chrome'), 'chrome');
+  assert.equal(name('samsung'), 'samsung');
+  assert.equal(name('edge'), 'edge');
+  assert.equal(name('opera'), 'opera');
+  assert.equal(name('firefox'), 'firefox');
+  assert.equal(name('instagram'), 'inapp');
+  assert.equal(name('fbIos'), 'inapp');
+  assert.equal(name('webview'), 'inapp');
+  assert.equal(name('safari'), 'safari');
+  assert.equal(name('chromeIos'), 'ios-other');
+  assert.equal(name('desktop'), 'chrome');
+  assert.equal(C.browserOf(UA.desktop).android, false);
+  assert.equal(C.browserOf('').name, 'other');
+});
+
+test('pushRisky: only Android browsers other than Chrome and Firefox', () => {
+  for (const k of ['samsung', 'edge', 'opera']) assert.equal(C.pushRisky(C.browserOf(UA[k])), true, k);
+  for (const k of ['chrome', 'firefox', 'safari', 'chromeIos', 'desktop']) assert.equal(C.pushRisky(C.browserOf(UA[k])), false, k);
+});
+
+test('nudgeKind: inside another app shows the open-in-browser card', () => {
+  assert.equal(C.nudgeKind('inapp', false), 'inapp');
+  assert.equal(C.nudgeKind('inapp', true), null);
+  assert.equal(C.askKind('inapp', null, 1), null, 'no after-workout screen inside another app');
+});
+
+test('guide: the right steps for each phone and browser, for men, women and in English', () => {
+  setLang('ar');
+  const g = (k, o) => G.guideFor(C.browserOf(UA[k]), o);
+  assert.equal(g('chrome').kind, 'android');
+  assert.match(g('chrome').steps.join(' '), /إعدادات المواقع ← الإشعارات/);
+  assert.equal(g('samsung').kind, 'android-other');
+  assert.match(g('samsung').steps.join(' '), /Samsung Internet/);
+  assert.match(g('samsung').steps.join(' '), /افتح Chrome واكتب ironlogapp\.github\.io/);
+  assert.match(g('samsung', { fem: true }).steps.join(' '), /افتحي Chrome واكتبي/);
+  assert.equal(g('instagram').kind, 'inapp');
+  assert.match(g('instagram').steps.join(' '), /فتح في Chrome/);
+  assert.match(g('fbIos').steps.join(' '), /فتح في Safari/);
+  assert.equal(g('safari').kind, 'ios-install');
+  assert.match(g('safari').steps.join(' '), /إضافة إلى الشاشة الرئيسية/);
+  assert.match(g('chromeIos').steps[0], /افتح Safari/);
+  assert.equal(g('safari', { standalone: true }).kind, 'ios');
+  assert.match(g('safari', { standalone: true, fem: true }).steps.join(' '), /افتحي الإعدادات ← الإشعارات ← Iron Log/);
+  assert.equal(g('desktop').kind, 'desktop');
+  for (const k of Object.keys(UA)) for (const fem of [false, true]) {
+    const x = g(k, { fem });
+    assert.ok(x.title && x.steps.length >= 2, k);
+    if (fem) assert.ok(!/ دوس | افتح | اختار /.test(' ' + x.steps.join(' ') + ' '), `no masculine orders for women: ${k}`);
+  }
+  setLang('en');
+  assert.equal(g('samsung').title, 'Chrome works best');
+  assert.match(G.guideSheet(g('chrome'), 'Reason here'), /Reason here/);
+  setLang('ar');
+});

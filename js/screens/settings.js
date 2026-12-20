@@ -11,6 +11,7 @@ import * as api from '../api.js';
 import * as sync from '../sync.js';
 import * as push from '../push.js';
 import { WEEK_ORDER, HOURS, WEEKLY_HOUR } from '../push-core.js';
+import { openGuide } from '../push-guide.js';
 import { logout } from '../app.js';
 import { restLabel, openPlateCalc } from './workout.js';
 import { openContact } from './help.js';
@@ -184,8 +185,10 @@ export const settings = {
       pushBusy = false;
       render();
       const msg = push.enableMessage(res, isFemUser());
-      toast(msg.text, msg.ms);
+      if (res === 'on' || res === 'dismissed') toast(msg.text, msg.ms);
+      else openGuide(push.browser(), push.guideOpts(isFemUser()), msg.text);
     },
+    pushGuide: () => openGuide(push.browser(), push.guideOpts(isFemUser())),
     pushOff: async () => {
       const ok = await confirm({ title: L('تقفل الإشعارات؟', 'Turn off notifications?'), body: L('مش هيوصلك تذكير ولا ملخص على الموبايل ده.', 'You won\'t get reminders or summaries on this phone.'), ok: L('اقفلها', 'Turn off') });
       if (!ok) return;
@@ -247,14 +250,18 @@ function pushCard(isAdmin) {
   const st = push.state();
   if (st === 'unconfigured') return '';
   const head = `<div class="sec">${L('الإشعارات', 'Notifications')}</div>`;
-  const note = (t) => `${head}<div class="card"><p class="small muted2">${t}</p></div>`;
+  const guideBtn = `<button class="row between" style="width:100%;height:44px;margin-top:8px" data-a="pushGuide"><span class="accent">${L(isFemUser() ? 'إزاي أشغّل الإشعارات؟ شوفي الخطوات' : 'إزاي أشغّل الإشعارات؟ شوف الخطوات', 'How to turn on notifications')}</span>${icon('chevR', 16)}</button>`;
+  const note = (t) => `${head}<div class="card"><p class="small muted2">${t}</p>${guideBtn}</div>`;
+  if (st === 'inapp') return note(L(isFemUser() ? 'انتي فاتحة Iron Log من جوه تطبيق تاني (زي Instagram أو Facebook)، ومن هنا الإشعارات مش بتشتغل. افتحيه في Chrome أو Safari.' : 'انت فاتح Iron Log من جوه تطبيق تاني (زي Instagram أو Facebook)، ومن هنا الإشعارات مش بتشتغل. افتحه في Chrome أو Safari.', 'You opened Iron Log inside another app (like Instagram or Facebook), where notifications don\'t work. Open it in Chrome or Safari.'));
   if (st === 'ios-install') return note(L('على الآيفون الإشعارات بتشتغل بس لما تفتح Iron Log من الشاشة الرئيسية: دوس زرار المشاركة في Safari، واختار «إضافة إلى الشاشة الرئيسية»، وافتح البرنامج من الأيقونة وارجع هنا.', 'On iPhone, notifications work only when you open Iron Log from the Home Screen: tap Share in Safari, choose "Add to Home Screen", then open the app from its icon and come back here.'));
   if (st === 'unsupported') return note(L('الموبايل أو المتصفح ده مش بيدعم الإشعارات. على الآيفون محتاج iOS 16.4 أو أحدث، وعلى الأندرويد افتح البرنامج من Chrome.', 'This phone or browser doesn\'t support notifications. iPhone needs iOS 16.4 or newer; on Android, open the app in Chrome.'));
   if (st === 'denied') return note(L(isFemUser() ? 'الإشعارات مقفولة لـ Iron Log من إعدادات الموبايل. افتحي الإعدادات وشغّليها، وبعدين ارجعي هنا.' : 'الإشعارات مقفولة لـ Iron Log من إعدادات الموبايل. افتح الإعدادات وشغّلها، وبعدين ارجع هنا.', 'Notifications are blocked for Iron Log in your phone\'s settings. Turn them on there, then come back here.'));
   if (st === 'off') {
     return `${head}<div class="card">
       <p class="small muted2">${L((isFemUser() ? 'تذكير في أيام تمرينك، وإشعار لما تكسري رقم، وملخص' : 'تذكير في أيام تمرينك، وإشعار لما تكسر رقم، وملخص') + ' أسبوعك كل جمعة. وتقدر تقفل أي نوع منهم من هنا.', 'A reminder on your training days, a note when you break a record, and your week\'s summary every Friday. You can turn any of them off here.')}</p>
+      ${push.risky() ? `<p class="xs mt8" style="color:var(--warn, #f5a524)">${L('على المتصفح ده الإشعارات ساعات ما بتشتغلش، الأضمن Chrome.', 'Notifications may not work in this browser. Chrome works best.')}</p>` : ''}
       <button class="btn btn-primary btn-sm mt12" data-a="pushOn"${pushBusy ? ' disabled' : ''}>${icon('clock', 18)}${pushBusy ? esc(typeof pushBusy === 'string' ? pushBusy : L('لحظة…', 'One moment…')) : L('شغّل الإشعارات', 'Turn on notifications')}</button>
+    ${guideBtn}
     </div>`;
   }
   const p = push.prefs();

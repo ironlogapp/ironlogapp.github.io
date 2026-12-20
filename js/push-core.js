@@ -61,12 +61,35 @@ export function dueAnnouncement(now = Date.now(), list = ANNOUNCEMENTS) {
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0] || null;
 }
 
+// Which browser the app runs in, from its user agent. Only what changes what we tell the person:
+// 'inapp' = inside Instagram, Facebook, WhatsApp, TikTok, Snapchat… (no notifications, can't install the app),
+// 'samsung' | 'edge' | 'opera' | 'firefox' | 'chrome' | 'other' on Android or a computer,
+// 'safari' | 'ios-other' (Chrome, Firefox or Edge on iPhone) on iPhone and iPad.
+export function browserOf(ua = '') {
+  const u = String(ua || '');
+  const ios = /iP(hone|ad|od)/.test(u);
+  const android = /Android/.test(u);
+  if (/FBAN|FBAV|FB_IAB|FBIOS|Instagram|WhatsApp|Snapchat|musical_ly|BytedanceWebview|TikTok|Twitter|LinkedInApp|\bLine\/|MicroMessenger/.test(u) || (android && /; wv\)/.test(u))) return { name: 'inapp', ios, android };
+  if (ios) return { name: /CriOS|FxiOS|EdgiOS|OPiOS|OPT\//.test(u) ? 'ios-other' : 'safari', ios, android: false };
+  if (/SamsungBrowser/.test(u)) return { name: 'samsung', ios, android };
+  if (/EdgA\/|Edg\//.test(u)) return { name: 'edge', ios, android };
+  if (/OPR\/|Opera|OPT\//.test(u)) return { name: 'opera', ios, android };
+  if (/Firefox\//.test(u)) return { name: 'firefox', ios, android };
+  if (/Chrome\//.test(u)) return { name: 'chrome', ios, android };
+  return { name: 'other', ios, android };
+}
+// On Android, notifications are sure only in Chrome and Firefox. Samsung Internet, Edge, Opera and others
+// may hang or never deliver, so their messages point to Chrome.
+export const pushRisky = (b) => !!(b && b.android && !['chrome', 'firefox'].includes(b.name));
+
 // The "turn on notifications" card on Home: which version to show, or none.
-// 'enable' = the phone can turn them on now; 'install' = iPhone in Safari, must add to Home Screen first.
+// 'enable' = the phone can turn them on now; 'install' = iPhone in Safari, must add to Home Screen first;
+// 'inapp' = opened inside another app (Instagram, Facebook…): open it in the real browser first.
 export function nudgeKind(state, hidden) {
   if (hidden) return null;
   if (state === 'off') return 'enable';
   if (state === 'ios-install') return 'install';
+  if (state === 'inapp') return 'inapp';
   return null;
 }
 
