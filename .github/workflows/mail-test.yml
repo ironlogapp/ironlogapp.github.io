@@ -1,0 +1,45 @@
+# Sends the three Iron Log emails (users men's + women's versions, unconfirmed follow-up) to ONE
+# address, so the admin can see them in a real inbox before any batch. Never runs by itself.
+# Nothing is marked and nobody else gets anything. The address never goes in the log.
+name: Email test (one address)
+
+on:
+  workflow_dispatch:
+    inputs:
+      to:
+        description: 'The one address that gets the 3 test emails'
+        required: true
+        type: string
+      ref:
+        description: 'Branch with the email text'
+        required: true
+        default: next-asks
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Keep the address out of the log
+        env:
+          TO: ${{ inputs.to }}
+        run: echo "::add-mask::$TO"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Send the 3 test emails
+        env:
+          GMAIL_USER: ironlog21@gmail.com
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          TEST_TO: ${{ inputs.to }}
+        run: node scripts/mail-test.mjs
