@@ -8,16 +8,16 @@ const rule = (sel) => { const m = css.match(new RegExp(`(^|\\n)${sel.replace('.'
 const files = (dir) => readdirSync(new URL(dir, import.meta.url)).filter((f) => f.endsWith('.js')).map((f) => readFileSync(new URL(dir + f, import.meta.url), 'utf8'));
 const js = [...files('../js/'), ...files('../js/screens/')].join('\n');
 
-test('small actions (.link) are pill buttons: fill, border, round, big enough to tap', () => {
+test('small actions (.link) are buttons: yellow outline, round corners, big enough to tap', () => {
   const r = rule('.link');
   assert.match(r, /background:/); assert.match(r, /border:/); assert.match(r, /border-radius:/);
   assert.ok(Number(r.match(/min-height: (\d+)px/)[1]) >= 36);
 });
 
-test('quiet buttons (.btn-ghost) have an outline, help link is a boxed button, «بعدين» on the weigh card has a fill', () => {
+test('quiet buttons (.btn-ghost) have an outline, help link stays underlined, «بعدين» on the weigh card has an outline', () => {
   assert.match(rule('.btn-ghost'), /border:/);
-  assert.match(rule('.help-link'), /border:/); assert.doesNotMatch(rule('.help-link'), /underline/);
-  assert.match(rule('.weigh-later'), /background:/);
+  assert.match(rule('.help-link'), /underline/);   // «مش في المود؟» stays an underlined link (his call)
+  assert.match(rule('.weigh-later'), /border:/);
 });
 
 test('the home card says «غيّر التمرين» with an icon, not «يوم تاني»', () => {
