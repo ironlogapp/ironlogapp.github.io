@@ -2,6 +2,7 @@
 // the admin's words). It shows until they answer. «مش دلوقتي» hides it for 3 days, and it comes back
 // twice at most. Answers go to Supabase (feedback_send) and only the admin can read them.
 import { L } from './i18n.js';
+import { icon } from './ui.js';
 
 export const SNOOZE_MS = 3 * 86400e3;
 export const MAX_SHOWS = 3;          // the first time + 2 returns
@@ -22,21 +23,22 @@ export function showFeedback(s, now = Date.now()) {
 // After «مش دلوقتي»: hidden 3 days, one return used.
 export const snoozed = (f = {}, now = Date.now()) => ({ ...f, snoozes: (f.snoozes || 0) + 1, until: now + SNOOZE_MS });
 
-// state: { text, sending, sent, pushOn }
+// state: { text, sending, sent, pushOn }. The ✕ in the corner works like «مش دلوقتي».
+const closeX = (a) => `<button class="nudge-x" data-a="${a}" aria-label="${L('إخفاء', 'Hide')}">${icon('close', 16)}</button>`;
 export function feedbackCard(s, state = {}) {
   const fem = s?.profile?.gender === 'female', n = firstName(s?.profile?.name);
   const F = (m, w) => (fem ? w : m);
   if (state.sent) {
-    return `<section class="card tint mt16 fb-card" role="status">
-      <div class="bold" style="font-size:18px;color:var(--text)">${n ? L(`وصل رأيك، شكرًا يا ${esc(n)} 🤍`, `Got it, thank you ${esc(n)} 🤍`) : L('وصل رأيك، شكرًا 🤍', 'Got it, thank you 🤍')}</div>
+    return `<section class="card tint mt16 fb-card" role="status">${closeX('fbClose')}
+      <div class="bold" style="font-size:18px;color:var(--text);padding-inline-end:36px">${n ? L(`وصل رأيك، شكرًا يا ${esc(n)} 🤍`, `Got it, thank you ${esc(n)} 🤍`) : L('وصل رأيك، شكرًا 🤍', 'Got it, thank you 🤍')}</div>
       <p class="small muted2 mt4">${L(F('بنقرا كل رد بنفسنا. الاستمرار هو اللي بيعمل الفرق، وكل جلسة بتسجّلها بتقرّبك من هدفك.', 'بنقرا كل رد بنفسنا. الاستمرار هو اللي بيعمل الفرق، وكل جلسة بتسجّليها بتقرّبك من هدفك.'), 'We read every answer ourselves. Consistency makes the difference, and every session you log brings you closer to your goal.')}</p>
       ${state.pushOn ? '' : `<p class="small mt8">${L(F('ومتنساش تشغّل الإشعارات عشان يوصلك كل جديد.', 'ومتنسيش تشغّلي الإشعارات عشان يوصلك كل جديد.'), "And turn on notifications so you don't miss anything new.")}</p>
       <button class="btn btn-outline btn-sm mt8" style="width:100%" data-a="nudgeOn">${L(F('شغّل الإشعارات', 'شغّلي الإشعارات'), 'Turn on notifications')}</button>`}
     </section>`;
   }
   const t = String(state.text || '');
-  return `<section class="card tint mt16 fb-card">
-    <div class="bold" style="font-size:18px;color:var(--text)">${n ? esc(n) + '، ' : ''}${L(F('إنت من أوائل عيلة Iron Log 🤍', 'إنتِ من أوائل عيلة Iron Log 🤍'), "You're one of the first in the Iron Log family 🤍")}</div>
+  return `<section class="card tint mt16 fb-card">${closeX('fbLater')}
+    <div class="bold" style="font-size:18px;color:var(--text);padding-inline-end:36px">${n ? esc(n) + '، ' : ''}${L(F('إنت من أوائل عيلة Iron Log 🤍', 'إنتِ من أوائل عيلة Iron Log 🤍'), "You're one of the first in the Iron Log family 🤍")}</div>
     <p class="small muted2 mt4">${L(F('شكرًا إنك بدأت معانا. وبما إننا لسه في البداية وإنت مهم بالنسبالنا، فرأيك يهمنا جدًا:', 'شكرًا إنك بدأتي معانا. وبما إننا لسه في البداية وإنتِ مهمة بالنسبالنا، فرأيك يهمنا جدًا:'), "Thanks for starting with us. We're just getting started and you matter to us, so your opinion means a lot:")}</p>
     <label class="small bold mt12" for="fb-text" style="display:block">${L(F('إيه أكتر حاجة عجبتك، وإيه اللي شايف إننا محتاجين نضيفه أو نعدّله؟', 'إيه أكتر حاجة عجبتك، وإيه اللي شايفة إننا محتاجين نضيفه أو نعدّله؟'), 'What did you like most, and what should we add or change?')}</label>
     <textarea id="fb-text" class="mt8" rows="4" maxlength="2000" data-in="fbText" data-keep="fbText" placeholder="${L(F('اكتب رأيك هنا…', 'اكتبي رأيك هنا…'), 'Write your thoughts here…')}">${esc(t)}</textarea>

@@ -65,3 +65,8 @@ test('admin: answers with name, gender, date and count', () => {
   assert.match(text(F.feedbackAdminHTML([])), /لسه محدش بعت رأيه/);
   assert.match(text(F.feedbackAdminHTML(null, { err: 'setup' })), /admin-stats\.sql/);
 });
+
+test('card: an ✕ in the corner that works like «مش دلوقتي»', () => {
+  assert.match(F.feedbackCard(man), /class="nudge-x" data-a="fbLater"/);
+  assert.match(F.feedbackCard(man, { sent: true }), /class="nudge-x" data-a="fbClose"/);
+});

@@ -302,6 +302,7 @@ export const home = {
       fb.sending = false; render();
     },
     fbLater: () => { M.saveSettings({ feedback: snoozed(M.settings().feedback || {}) }); render(); },
+    fbClose: () => { fb.sent = false; render(); },
     weighSave: () => {
       if (weigh.saved) return;
       const s = M.settings(), lastKg = lastWeight(s);
