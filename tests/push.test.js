@@ -221,7 +221,7 @@ function fakeWorld(subs, statusFor = () => 201) {
     if (url.includes('/rest/v1/rpc/')) {
       const fn = url.split('/rpc/')[1];
       calls.push({ fn, args: JSON.parse(opt.body), headers: opt.headers });
-      const body = fn === 'push_targets' ? JSON.stringify(subs) : '';
+      const body = fn === 'push_targets' ? JSON.stringify(subs) : fn === 'push_test_targets' && fakeWorld.tests ? JSON.stringify(fakeWorld.tests) : '';
       return { ok: true, status: 200, text: async () => body };
     }
     pushes.push({ url, opt });
@@ -247,7 +247,7 @@ test('sender: sends what is due, marks it, drops gone phones, logs counts only',
   assert.equal(sent.opt.headers['Content-Encoding'], 'aes128gcm');
   const payload = JSON.parse(decrypt(sent.opt.body, a.priv, a.auth));
   assert.equal(payload.title, 'النهارده يوم تمرين 💪'); assert.equal(payload.tag, 'remind');
-  assert.deepEqual(w.calls.map((x) => x.fn).sort(), ['push_drop', 'push_log_add', 'push_mark', 'push_targets']);
+  assert.deepEqual(w.calls.map((x) => x.fn).sort(), ['push_drop', 'push_log_add', 'push_mark', 'push_targets', 'push_test_targets']);
   const saved = w.calls.find((x) => x.fn === 'push_log_add').args;
   assert.deepEqual(saved, { items: [{ kind: 'remind', label: null, sent: 1, failed: 0, gone: 1, men: 1, women: 0 }] });
   assert.ok(!JSON.stringify(saved).includes('http'), 'admin numbers carry no phone addresses');
@@ -401,4 +401,20 @@ test('sender: the rest-day message is marked and logged as the day\'s reminder',
   assert.equal(JSON.parse(decrypt(w.pushes[0].opt.body, a.priv, a.auth)).title, 'النهارده يوم راحة 🤍');
   assert.deepEqual(w.calls.find((x) => x.fn === 'push_mark').args, { ep: a.endpoint, kind: 'remind', day: '2026-12-16' });
   assert.deepEqual(w.calls.find((x) => x.fn === 'push_log_add').args.items[0], { kind: 'remind', label: 'rest-day', sent: 1, failed: 0, gone: 0, men: 1, women: 0 });
+});
+
+test('sender: «جرّب إشعار» requests go out on the same path as reminders, to that phone only', async () => {
+  const v = newVapid();
+  const a = newSub('https://fcm.googleapis.com/fcm/send/aaaaaaaaaaaa');
+  const b = newSub('https://fcm.googleapis.com/fcm/send/bbbbbbbbbbbb');
+  const mk = (s, o) => ({ endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth, user_id: 'u', is_admin: false, ...base(o) });
+  fakeWorld.tests = [{ endpoint: b.endpoint, p256dh: b.p256dh, auth: b.auth, prefs: { fem: true } }];
+  try {
+    const w = fakeWorld([mk(a, { prefs: { remind: false } }), mk(b, { prefs: { remind: false } })]);
+    const res = await run({ url: 'https://x.supabase.co/', serviceKey: 'sb_secret_abc', pub: v.pub, priv: v.priv, subject: 'https://ironlogapp.github.io', now: RIY('2026-12-20T21:00'), fetchFn: w.fetchFn, log: () => {} });
+    assert.equal(res.sent, 1); assert.equal(w.pushes.length, 1); assert.equal(w.pushes[0].url, b.endpoint);
+    const p = JSON.parse(decrypt(w.pushes[0].opt.body, b.priv, b.auth));
+    assert.equal(p.title, 'الإشعارات شغالة ✅'); assert.match(p.body, /انتي جاهزة/);
+    assert.ok(!w.calls.some((x) => x.fn === 'push_mark'), 'a test is never marked');
+  } finally { fakeWorld.tests = null; }
 });

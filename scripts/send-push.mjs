@@ -56,6 +56,14 @@ export async function run({
     }
     for (const d of decide(s, now)) jobs.push({ s, ...d });
   }
+  // «جرّب إشعار» from the app: each request starts this run right away (supabase/hourly-push.sql).
+  // The test goes the same way as the real reminders, so if it arrives, they arrive.
+  if (mode === 'scheduled') {
+    let tests = [];
+    try { tests = (await rpc('push_test_targets')) || []; } catch { /* not set up yet */ }
+    for (const s of tests) jobs.push({ s, kind: 'test', data: {}, day: null });
+    if (tests.length) log(`Test requests: ${tests.length} phone(s)`);
+  }
 
   const count = { subscriptions: subs.length, due: jobs.length, sent: 0, gone: 0, failed: 0 };
   const statuses = {};

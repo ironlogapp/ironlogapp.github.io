@@ -94,7 +94,7 @@ test('guide: the last step is always to try a test notification; the sheet can c
   assert.match(G.guideSheet(g, '', { canTest: true }), /data-a="test"[^>]*>جرّب إشعار</);
   assert.ok(!/data-a="test"/.test(G.guideSheet(g)), 'no test button when notifications are off');
   const t = G.testCheckSheet();
-  assert.match(t, /اتبعتلك إشعار تجربة/); assert.match(t, /data-a="yes"/); assert.match(t, /data-a="no"[^>]*>لا، ما وصلش/);
+  assert.match(t, /إشعار التجربة في الطريق/); assert.match(t, /بنفس طريقة التذكير/); assert.match(t, /data-a="yes"/); assert.match(t, /data-a="no"[^>]*>لا، ما وصلش/);
   setLang('en');
   assert.match(G.guideFor(C.browserOf(UA.safari)).steps.at(-1), /Send a test notification/);
   setLang('ar');

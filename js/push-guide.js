@@ -127,8 +127,8 @@ export function openGuide(b, opts = {}, reason = '', onTest = null) {
 // After a test notification: did it show up? «ما وصلش» opens the steps.
 export function testCheckSheet(fem = false) {
   const en = isEn();
-  return `<div class="h3">${en ? 'Test notification sent' : 'اتبعتلك إشعار تجربة'}</div>
-    <p class="small muted mt8">${en ? 'Did it show up at the top of your screen?' : fem ? 'ظهرلك فوق في الشاشة؟' : 'ظهرلك فوق في الشاشة؟'}</p>
+  return `<div class="h3">${en ? 'Test notification on its way' : 'إشعار التجربة في الطريق'}</div>
+    <p class="small muted mt8">${en ? 'It comes the same way as your reminders, usually within a minute or two, even if you close the app. Did it arrive?' : fem ? 'هيوصلك بنفس طريقة التذكير، عادة خلال دقيقة أو اتنين، حتى لو قفلتي البرنامج. وصلك؟' : 'هيوصلك بنفس طريقة التذكير، عادة خلال دقيقة أو اتنين، حتى لو قفلت البرنامج. وصلك؟'}</p>
     <button class="btn btn-primary mt20" data-a="yes">${en ? 'Yes, it showed' : 'أيوه، وصل'}</button>
     <button class="btn btn-outline mt8" data-a="no">${en ? 'No, nothing' : 'لا، ما وصلش'}</button>`;
 }

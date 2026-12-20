@@ -147,3 +147,19 @@ test('on Samsung Internet and other Android browsers, a failure points to Chrome
   assert.ok(!/Chrome\.$/.test(push.enableMessage('no-answer', false, { android: true, name: 'chrome' }).text), 'not in Chrome itself');
   assert.equal(push.enableMessage('on', false, { android: true, name: 'samsung' }).text, 'الإشعارات اشتغلت');
 });
+
+test('«جرّب إشعار» asks the server for a real test; answers map to clear results', async () => {
+  await db.wipe(); signIn('tester2'); Notification.permission = 'granted'; sub = null;
+  assert.equal(await push.enable({}), 'on');
+  const realFetch = globalThis.fetch;
+  const answer = (body, ok = true, status = 200) => { globalThis.fetch = async (url) => { calls.push({ name: String(url).split('/rpc/')[1] }); return { ok, status, headers: { get: () => null }, json: async () => JSON.parse(body), text: async () => body }; }; };
+  try {
+    answer('"ok"'); calls.length = 0;
+    assert.equal(await push.requestTest(), 'ok');
+    assert.ok(calls.some((c) => c.name === 'push_test_request'));
+    answer('"too-many"'); assert.equal(await push.requestTest(), 'too-many');
+    answer('"no-phone"'); assert.equal(await push.requestTest(), 'no-phone');
+    answer('{"message":"function not found"}', false, 404); assert.equal(await push.requestTest(), 'not-ready');
+    globalThis.fetch = async () => { throw new TypeError('offline'); }; assert.equal(await push.requestTest(), 'offline');
+  } finally { globalThis.fetch = realFetch; }
+});

@@ -228,3 +228,18 @@ export function notifyPR(count, exName, fem = false) {
   return show('pr', { count, exName }, fem);
 }
 export const test = (fem = false) => show('test', {}, fem);
+
+// «جرّب إشعار»: asks the server for a real test notification to this account's phones. It goes the
+// same way as the reminders (Google or Apple), so if it arrives, the reminders arrive too.
+// Returns 'ok' | 'too-many' | 'no-phone' | 'not-ready' | 'offline' | 'error'.
+export async function requestTest() {
+  if (state() !== 'on') return 'no-phone';
+  try {
+    const r = await within(api.rpc('push_test_request'), LIMITS.save, 'save timeout');
+    const v = Array.isArray(r) ? r[0] : r;
+    return ['ok', 'too-many', 'no-phone', 'not-ready', 'signed-out'].includes(v) ? (v === 'signed-out' ? 'error' : v) : 'error';
+  } catch (e) {
+    if (e && (e.code === 'network' || e.message === 'save timeout')) return 'offline';
+    return 'not-ready';   // the server part isn't set up yet (supabase/hourly-push.sql)
+  }
+}

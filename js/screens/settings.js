@@ -242,14 +242,23 @@ let testBusy = false;
 // «جرّب إشعار» (everyone, his ask Dec 20): shows a notification on this phone, then asks whether it
 // showed up. If it couldn't be shown, or the answer is «ما وصلش», the steps open.
 async function runTest() {
-  if (testBusy) return;   // one at a time: on iPhone every tap stacks one more notification
+  if (testBusy) return;
   testBusy = true; render();
   const fem = isFemUser();
   const steps = (reason) => openGuide(push.browser(), push.guideOpts(fem), reason, push.state() === 'on' ? runTest : null);
-  const ok = await push.test(fem);
+  const r = await push.requestTest();
   setTimeout(() => { testBusy = false; render(); }, 8000);
-  if (!ok) { steps(L(fem ? 'معرفتش أبعت إشعار على الموبايل ده. جرّبي الخطوات دي.' : 'معرفتش أبعت إشعار على الموبايل ده. جرّب الخطوات دي.', 'Couldn\'t show a notification on this phone. Try these steps.')); return; }
-  setTimeout(() => openTestCheck(fem, () => toast(L('تمام، الإشعارات شغالة ✅', 'Great, notifications are working ✅')), () => steps(L(fem ? 'لو الإشعار ما ظهرش، يبقى الموبايل مانعه. جرّبي الخطوات دي.' : 'لو الإشعار ما ظهرش، يبقى الموبايل مانعه. جرّب الخطوات دي.', 'If it didn\'t show, the phone is blocking it. Try these steps.'))), 2500);
+  if (r === 'ok') {
+    openTestCheck(fem, () => toast(L('تمام، الإشعارات شغالة ✅', 'Great, notifications are working ✅')), () => steps(L(fem ? 'لو الإشعار ما وصلش بعد دقيقتين، يبقى في حاجة مانعاه. جرّبي الخطوات دي.' : 'لو الإشعار ما وصلش بعد دقيقتين، يبقى في حاجة مانعاه. جرّب الخطوات دي.', 'If it hasn\'t arrived after two minutes, something is blocking it. Try these steps.')));
+  } else if (r === 'too-many') {
+    toast(L(fem ? 'جرّبتي كذا مرة الساعة دي. استني شوية وجرّبي تاني.' : 'جرّبت كذا مرة الساعة دي. استنى شوية وجرّب تاني.', 'You\'ve tried a few times this hour. Wait a bit and try again.'), 5000);
+  } else if (r === 'no-phone') {
+    steps(L(fem ? 'الموبايل ده مش متسجل للإشعارات. شغّليها الأول.' : 'الموبايل ده مش متسجل للإشعارات. شغّلها الأول.', 'This phone isn\'t signed up for notifications. Turn them on first.'));
+  } else if (r === 'offline') {
+    toast(L(fem ? 'مفيش نت. اتأكدي من النت وجرّبي تاني.' : 'مفيش نت. اتأكد من النت وجرّب تاني.', 'No connection. Check your internet and try again.'), 5000);
+  } else {
+    toast(L('التجربة مش متاحة دلوقتي، جرّب كمان شوية.', 'The test isn\'t available right now. Try again later.'), 5000);
+  }
 }
 
 function pushCard(isAdmin) {
