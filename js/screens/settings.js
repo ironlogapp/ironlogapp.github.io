@@ -1,8 +1,7 @@
-// Settings: account & sync, my programs, training settings, toggles, data export/restore, admin link, coach card.
+// Settings: profile on top, then tiles that each open a sub-page (#/settings/<tile>): my programs, training settings, toggles, data export/restore, admin link, coach card.
 import { icon, esc, n, en, toast, ago, unitWord, toDisp, fromDisp, download, cPrograms, WEEKDAYS } from '../ui.js';
-import { nav, render, open, close, rerenderOverlays, confirm, go } from '../kit.js';
+import { nav, render, open, close, rerenderOverlays, confirm, go, topbar } from '../kit.js';
 import { L, isEn, lang } from '../i18n.js';
-import { langSwitch } from '../ui.js';
 import { UNIT_DEFAULTS, toCSV, decodePlan, fmtNum } from '../core.js';
 import { STARTER_PROGRAMS } from '../seed.js';
 import * as M from '../model.js';
@@ -45,7 +44,7 @@ function syncLine() {
 }
 
 export const settings = {
-  render() {
+  render(params) {
     if (pasted.err && pasted.errLang !== lang()) pasted.err = ''; // worded in the other language
     const s = M.settings(), unit = s.unit, uw = unitWord(unit);
     const sess = api.session() || {};
@@ -70,19 +69,12 @@ export const settings = {
       ['vibrate', L('اهتزاز لما الراحة تخلص', 'Vibrate when rest ends'), L('على الأندرويد بس', 'Android only')]
     ];
     const prof2 = s.profile;
-    const initial = (email[0] || '?').toUpperCase();
-    return `<div class="screen with-nav">
-      <h1 class="h1">${L('الإعدادات', 'Settings')}</h1>
-      <div class="sec">${L('اللغة', 'Language')}</div>
-      ${langSwitch('lang-full')}
-      <div class="sec">${L('الحساب', 'Account')}</div>
-      <div class="card row gap12"><div class="badge" style="border-radius:50%;width:44px;height:44px;font-size:17px">${esc(initial)}</div>
-        <div class="col grow" style="gap:2px;min-width:0"><span class="bold ellipsis ltr" dir="ltr" style="text-align:start">${esc(email)}</span><span class="small muted">${syncLine()}</span></div>
-        <button class="btn btn-soft btn-xs" data-a="logout">${L('خروج', 'Log out')}</button></div>
-      <button class="card tap row between mt8" style="width:100%;text-align:start" data-a="profile">
-        <div class="col" style="gap:2px"><span>${L('إجاباتك والبرنامج المقترح', 'Your answers and suggested program')}</span><span class="small muted">${prof2 ? esc(prof2.name) : L('جاوب 6 أسئلة', 'Answer 6 questions')}</span></div>${icon('chevR', 16)}</button>
-
-      <div class="card premium mt12">
+    const shown = (prof2?.name || '').trim() || email.split('@')[0] || '';
+    const initial = (shown[0] || email[0] || '?').toUpperCase();
+    const pst = push.state();
+    // Sub-pages: each tile on the main page opens one of these (his pick Dec 20: profile on top, tiles under it).
+    const SUB = {
+      premium: [en('Premium'), `      <div class="card premium">
         <div class="row gap8"><span class="pill accent sm">${icon('trophy', 14)}${en('Premium')}</span><span class="small muted2 grow">${L('مفتوحة لك كلها', 'All unlocked for you')}</span></div>
         <div class="bold mt8" style="font-size:16px;color:var(--text)">${L('انت بتستخدم كل مميزات Premium', 'You\'re using every Premium feature')}</div>
         <ul class="premium-list mt8 small">${[
@@ -93,10 +85,8 @@ export const settings = {
           L('مزامنة على أكتر من جهاز ولوحة الصدارة', 'Sync across devices and the leaderboard')
         ].map((x) => `<li>${icon('check', 14, 3)}<span>${x}</span></li>`).join('')}</ul>
         <p class="xs muted3 mt8">${L('هدية من الكوتش أحمد جلال.', 'A gift from Coach Ahmed Galal.')}</p>
-      </div>
-
-      <div class="sec">${L('برامجي', 'My programs')}</div>
-      <div class="card">
+      </div>`],
+      programs: [L('برامجي', 'My programs'), `      <div class="card">
         <div class="row between"><div class="col" style="gap:2px"><span class="small muted">${L('البرنامج النشط', 'Active program')}</span><span class="bold" style="font-size:17px">${act ? en(act.name) : L('مفيش', 'None')}</span></div>
           ${act ? `<button class="btn btn-soft btn-xs" data-a="editProg">${icon('edit', 15)}${L('عدّل', 'Edit')}</button>` : ''}</div>
         <button class="row between mt12" style="width:100%;height:48px;border-top:1px solid var(--surface2)" data-a="change"><span>${L('غيّر البرنامج', 'Change program')}</span><span class="small muted row gap4">${L(`${n(STARTER_PROGRAMS.length)} جاهز · ${mine.length === 1 ? 'واحد محفوظ' : mine.length === 2 ? 'اتنين محفوظين' : `${n(mine.length)} محفوظين`}`, `${STARTER_PROGRAMS.length} ready · ${mine.length} saved`)}${icon('chevR', 16)}</span></button>
@@ -106,38 +96,65 @@ export const settings = {
         <div class="row gap8 mt8"><input id="paste-code" class="ltr${pasted.err ? ' invalid' : ''}" dir="ltr" placeholder="IRON1-…" value="${esc(pasted.v)}" data-in="paste" data-keep="paste" data-enter="addCode" style="height:48px"${pasted.err ? ' aria-invalid="true" aria-describedby="err-paste"' : ''}>
           <button class="btn btn-primary btn-sm" style="width:auto;padding:0 18px" data-a="addCode">${L('ضيف', 'Add')}</button></div>
         ${pasted.err ? `<p class="field-err" id="err-paste" role="alert">${esc(pasted.err)}</p>` : ''}
-      </div>
-
-      <div class="sec">${L('التمرين', 'Training')}</div>
-      <div class="card" style="padding:4px 14px">${rows.map(([k, l, v], i) => `<button class="row between" style="width:100%;height:48px;${i ? 'border-top:1px solid var(--surface2)' : ''}" data-a="row" data-k="${k}"><span>${l}</span><span class="muted2 row gap4">${v}${icon('chevR', 16)}</span></button>`).join('')}</div>
+      </div>`],
+      training: [L('التمرين', 'Training'), `      <div class="card" style="padding:4px 14px">${rows.map(([k, l, v], i) => `<button class="row between" style="width:100%;height:48px;${i ? 'border-top:1px solid var(--surface2)' : ''}" data-a="row" data-k="${k}"><span>${l}</span><span class="muted2 row gap4">${v}${icon('chevR', 16)}</span></button>`).join('')}</div>
       <button class="card row between mt8" style="width:100%;text-align:start" data-a="inc">
-        <div class="col" style="gap:2px"><span>${L('الزيادة حسب الأداة', 'Increase by equipment')}</span><span class="small muted">${L('بار', 'Barbell')} ${n(fmtNum(inc.barbell))} · ${L('دمبل', 'Dumbbell')} ${n(fmtNum(inc.dumbbell))} · ${L('جهاز وكابل', 'Machine & cable')} ${n(fmtNum(inc.machine))} · ${L('وزن جسم', 'Bodyweight')} ${n(fmtNum(inc.bodyweight))} ${uw}</span></div>${icon('chevR', 16)}</button>
-
-      <div class="sec">${L('أدوات المحترفين', 'Pro tools')}</div>
-      <div class="card" style="padding:4px 14px">
+        <div class="col" style="gap:2px"><span>${L('الزيادة حسب الأداة', 'Increase by equipment')}</span><span class="small muted">${L('بار', 'Barbell')} ${n(fmtNum(inc.barbell))} · ${L('دمبل', 'Dumbbell')} ${n(fmtNum(inc.dumbbell))} · ${L('جهاز وكابل', 'Machine & cable')} ${n(fmtNum(inc.machine))} · ${L('وزن جسم', 'Bodyweight')} ${n(fmtNum(inc.bodyweight))} ${uw}</span></div>${icon('chevR', 16)}</button>`],
+      notify: [L('الإشعارات', 'Notifications'), pushCard(isAdmin)],
+      sounds: [L('الأصوات والشاشة', 'Sounds & screen'), `      <div class="card" style="padding:4px 14px">${toggles.map(([k, l, sub], i) => `<button class="row between" style="width:100%;min-height:58px;text-align:start;${i ? 'border-top:1px solid var(--surface2)' : ''}" data-a="toggle" data-sfx="toggle" data-k="${k}" role="switch" aria-checked="${!!s[k]}">
+        <span class="col" style="gap:2px"><span>${l}</span><span class="xs muted">${sub}</span></span><span class="toggle ${s[k] ? 'on' : ''}"></span></button>`).join('')}</div>`],
+      pro: [L('أدوات المحترفين', 'Pro tools'), `      <div class="card" style="padding:4px 14px">
         <button class="row between" style="width:100%;min-height:58px;text-align:start" data-a="pro" role="switch" aria-checked="${M.proOn()}">
           <span class="col" style="gap:2px"><span>${L('شغّل أدوات المحترفين', 'Turn on pro tools')}</span><span class="xs muted">${L(`${en('RPE')} و${en('RIR')}، ${en('supersets')}، مجموعات إحماء لأي تمرين`, 'RPE and RIR, supersets, warm-up sets for any exercise')}</span></span><span class="toggle ${M.proOn() ? 'on' : ''}"></span></button>
         <button class="row between" style="width:100%;height:48px;border-top:1px solid var(--surface2)" data-a="plateCalc"><span>${L('حاسبة البلايتات', 'Plate calculator')}</span>${icon('plates', 18)}</button>
         <a class="row between" style="width:100%;height:48px;border-top:1px solid var(--surface2);color:var(--text)" href="#/leaderboard"><span>${L('لوحة الصدارة', 'Leaderboard')} <span class="xs muted">${L('(اختياري)', '(optional)')}</span></span>${icon('chevR', 16)}</a>
-      </div>
-
-      <div class="sec">${L('الأصوات والتمرين', 'Sounds & workout')}</div>
-      <div class="card" style="padding:4px 14px">${toggles.map(([k, l, sub], i) => `<button class="row between" style="width:100%;min-height:58px;text-align:start;${i ? 'border-top:1px solid var(--surface2)' : ''}" data-a="toggle" data-sfx="toggle" data-k="${k}" role="switch" aria-checked="${!!s[k]}">
-        <span class="col" style="gap:2px"><span>${l}</span><span class="xs muted">${sub}</span></span><span class="toggle ${s[k] ? 'on' : ''}"></span></button>`).join('')}</div>
-
-      ${pushCard(isAdmin)}
-
-      <div class="sec">${L('بياناتك', 'Your data')}</div>
-      <div class="card">
+      </div>`],
+      data: [L('نسخة احتياطية', 'Backup'), `      <div class="card">
         <p class="small muted2">${L('تمارينك متحفظة في حسابك، ومحدش بيشوفها غيرك.', 'Your workouts are saved in your account, and only you can see them.')}</p>
         <button class="btn btn-outline btn-sm mt12" data-a="export">${icon('download', 18)}${L('صدّر بياناتك: نسخة أو', 'Export your data: backup or')} ${en('CSV')}</button>
         <button class="btn btn-ghost btn-sm mt4" data-a="restore">${icon('upload', 18)}${L('استرجع من نسخة', 'Restore from a backup')}</button>
         <input type="file" accept=".json,application/json" id="restore-file" data-ch="file" hidden>
+      </div>`],
+      lang: [L('اللغة', 'Language'), `<div class="col gap8">${[['ar', 'العربية'], ['en', 'English']].map(([k, l]) => `<button class="option ${(k === 'en') === isEn() ? 'on' : ''}" data-a="setLang" data-l="${k}" lang="${k}" aria-pressed="${(k === 'en') === isEn()}"><span class="radio"></span><span class="bold">${l}</span></button>`).join('')}</div>`]
+    };
+    const sec = params?.sec;
+    if (sec && SUB[sec]) {
+      return `<div class="screen with-nav">${topbar(SUB[sec][0], { back: '/settings' })}<div class="sub-body mt8">${SUB[sec][1]}</div></div>${nav('/settings')}`;
+    }
+    const tile = (k, ic, t, sub) => `<a class="tl" href="#/settings/${k}"><span class="tl-ic">${icon(ic, 20)}</span><span class="col" style="gap:2px"><span class="t">${t}</span><span class="s ellipsis">${sub}</span></span></a>`;
+    const onOff = (on) => (on ? L('شغّالة', 'On') : L('مقفولة', 'Off'));
+    const mrow = (attrs, ic, t, v = '', cls = '') => `<${attrs.startsWith('href') ? 'a' : 'button'} class="mrow${cls}" ${attrs}><span class="tl-ic sm">${icon(ic, 18)}</span><span class="t grow">${t}</span><span class="v">${v}${cls ? '' : icon('chevR', 16)}</span></${attrs.startsWith('href') ? 'a' : 'button'}>`;
+    return `<div class="screen with-nav">
+      <h1 class="h1">${L('الإعدادات', 'Settings')}</h1>
+      <div class="card glow hero mt16">
+        <div class="av">${esc(initial)}</div>
+        <div class="col grow" style="gap:2px;min-width:0">
+          <span class="h3 ellipsis">${esc(shown)}</span>
+          <span class="small muted ellipsis ltr" dir="ltr" style="text-align:start">${esc(email)}</span>
+          <a class="pill accent sm prem mt8" href="#/settings/premium">${icon('trophy', 13)}${en('Premium')}</a>
+        </div>
+      </div>
+      <p class="xs muted mt8" style="padding:0 4px">${syncLine()}</p>
+      <button class="link mt8" style="width:100%" data-a="profile">${icon('user', 16)}${L('إجاباتك والبرنامج المقترح', 'Your answers and suggested program')}</button>
+
+      <h2 class="gh">${L('الإعدادات', 'Settings')}</h2>
+      <div class="tiles">
+        ${tile('programs', 'dumbbell', L('برامجي', 'My programs'), act ? en(act.name) : L('مفيش برنامج', 'No program'))}
+        ${tile('training', 'scale', L('التمرين', 'Training'), L(`${unit === 'lb' ? 'رطل' : 'كيلو'} · الراحة ${restLabel(s.rest || 90)}`, `${unit} · rest ${restLabel(s.rest || 90)}`))}
+        ${pst === 'unconfigured' ? '' : tile('notify', 'bell', L('الإشعارات', 'Notifications'), onOff(pst === 'on'))}
+        ${tile('sounds', 'headphones', L('الأصوات والشاشة', 'Sounds & screen'), L('الأصوات · الاهتزاز', 'Sounds · vibration'))}
+        ${tile('pro', 'trophy', L('أدوات المحترفين', 'Pro tools'), onOff(M.proOn()))}
+        ${tile('data', 'download', L('نسخة احتياطية', 'Backup'), L('صدّر أو استرجع', 'Export or restore'))}
       </div>
 
-      ${isAdmin ? `<a class="card tap row between mt12" href="#/admin" style="color:var(--text)"><div class="row gap12">${icon('shield', 20)}<div class="col" style="gap:2px"><span class="bold">${L('لوحة الأدمن', 'Admin panel')}</span><span class="small muted">${L('بتظهر لحسابك انت بس', 'Only your account sees this')}</span></div></div>${icon('chevR', 16)}</a>` : ''}
-
-      <a class="card tap row between mt12" href="#/help" style="color:var(--text)"><div class="row gap12">${icon('info', 20)}<div class="col" style="gap:2px"><span class="bold">${L('مش في المود أو عندك مشكلة؟', 'Not in the mood or stuck on something?')}</span><span class="small muted">${L('ردود جاهزة من الكوتش', 'Ready answers from the coach')}</span></div></div>${icon('chevR', 16)}</a>
+      <h2 class="gh">${L('أكتر', 'More')}</h2>
+      <div class="grp">
+        ${mrow('href="#/settings/lang"', 'globe', L('اللغة', 'Language'), isEn() ? 'English' : 'العربية')}
+        ${mrow('href="#/leaderboard"', 'progress', L('لوحة الصدارة', 'Leaderboard'), L('اختياري', 'Optional'))}
+        ${mrow('href="#/help"', 'info', L('مش في المود أو عندك مشكلة؟', 'Not in the mood or stuck?'))}
+        ${isAdmin ? mrow('href="#/admin"', 'shield', L('لوحة الأدمن', 'Admin panel'), L('ليك انت بس', 'Only you')) : ''}
+        ${mrow('href="privacy.html"', 'lock', L('سياسة الخصوصية', 'Privacy policy'))}
+      </div>
 
       <div class="card tint coach mt16">
         <div class="bold" style="font-size:16px;color:var(--text)">${L('البرنامج ده من كابتن أحمد جلال', 'This app is by Coach Ahmed Galal')}</div>
@@ -148,7 +165,9 @@ export const settings = {
         </div>
         <button class="btn btn-soft btn-sm mt8" data-a="contact">${icon('mail', 18)}${L('تواصل مع المدرب', 'Contact the coach')}</button>
       </div>
-      <p class="xs muted3 center mt16"><a href="privacy.html" class="link xs">${L('سياسة الخصوصية', 'Privacy policy')}</a> · ${L('مفيش إعلانات', 'No ads')}</p>
+
+      <div class="grp mt16">${mrow('data-a="logout"', 'logout', L('تسجيل الخروج', 'Log out'), '', ' danger-row')}</div>
+      <p class="xs muted3 center mt16">${en('Iron Log')} · ${L('مفيش إعلانات', 'No ads')}</p>
     </div>${nav('/settings')}`;
   },
   actions: {

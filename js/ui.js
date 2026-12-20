@@ -43,6 +43,8 @@ const P = {
   back: '<path d="M9 6l6 6-6 6"/>',
   scale: '<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M8 10a4 4 0 018 0M12 10l1.8-2"/>',
   ruler: '<path d="M3 15l12-12 6 6-12 12z"/><path d="M7 11l2 2M10 8l2 2M13 5l2 2"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/>',
+  logout: '<path d="M9 4H6a2 2 0 00-2 2v12a2 2 0 002 2h3M14 8l4 4-4 4M18 12H8"/>',
   headphones: '<path d="M4 15v-3a8 8 0 0116 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/>'
 };
 const FILLED = new Set(['play', 'video', 'dots', 'drag']);

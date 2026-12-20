@@ -515,3 +515,23 @@ body.ptr-snap #app > .screen > :not(.bottom-bar) { transition: transform .25s ea
 .us-col i { display: block; width: 100%; max-width: 22px; background: var(--accent); border-radius: 4px 4px 0 0; }
 .us-col span { position: absolute; bottom: -18px; font-size: 10px; color: var(--muted); white-space: nowrap; }
 .seg.seg4 button { font-size: 13px; padding: 0 2px; }
+
+/* ---------- settings: profile on top, tiles, menu rows (Dec 20) ---------- */
+.hero { display: flex; align-items: center; gap: 14px; padding: 16px; }
+.av { width: 64px; height: 64px; border-radius: 50%; background: var(--tint); border: 2px solid var(--accent); color: var(--accent); display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 900; flex-shrink: 0; }
+.prem { align-self: flex-start; background: var(--tint); border: 1px solid var(--tint-border); }
+.gh { font-size: 17px; font-weight: 800; color: var(--text); margin: 26px 4px 10px; }
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tl { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px; text-align: start; min-height: 112px; color: var(--text); min-width: 0; transition: transform .12s; }
+.tl:active { transform: scale(.97); }
+.tl .t { font-weight: 800; font-size: 15px; } .tl .s { font-size: 12px; color: var(--muted); }
+.tl-ic { width: 40px; height: 40px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: var(--tint); border: 1px solid var(--tint-border); color: var(--accent); }
+.tl-ic.sm { width: 36px; height: 36px; border-radius: 10px; background: var(--surface2); border: 0; }
+.grp { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+.mrow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 10px 14px; text-align: start; color: var(--text); }
+.mrow + .mrow { border-top: 1px solid var(--surface2); }
+.mrow .t { font-weight: 700; font-size: 15px; } .mrow .v { color: var(--muted2); font-size: 13px; display: flex; align-items: center; gap: 4px; }
+.mrow:active { background: var(--surface2); }
+.danger-row, .danger-row .tl-ic { color: var(--danger); }
+.sub-body > .sec:first-child { display: none; }   /* the page title already says it */
+.tiles > .tl:last-child:nth-child(odd) { grid-column: span 2; min-height: 0; flex-direction: row; align-items: center; }
