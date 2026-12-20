@@ -2,6 +2,7 @@
 // so the address is not in the code. Prints only yes/no, counts and dates: no email, id or address.
 import { createHash } from 'node:crypto';
 import { cleanPrefs, localParts } from '../js/push-core.js';
+import { vapidKeys, sendPush } from './webpush.mjs';
 const H = 'c5ef07be677193627092260d48c2275ee448124076c7723318949e45c0d51a04';
 const env = (k) => (process.env[k] || '').trim();
 const base = env('SUPABASE_URL').replace(/\/+$/, ''); const key = env('SUPABASE_SERVICE_KEY');
@@ -25,7 +26,7 @@ const p = profs.find((x) => hash(x.email) === H);
 out(`profile: ${p ? `yes · status ${p.status} · last seen ${String(p.last_seen).slice(0, 16)}` : 'NO (not in profiles)'}`);
 const uid = p?.id || authUser?.id;
 if (uid) {
-  const subs = await get(`/rest/v1/push_subscriptions?user_id=eq.${uid}&select=endpoint,prefs,created_at,updated_at,last_remind,last_weekly`);
+  const subs = await get(`/rest/v1/push_subscriptions?user_id=eq.${uid}&select=endpoint,p256dh,auth,prefs,created_at,updated_at,last_remind,last_weekly`);
   out(`push subscriptions: ${subs.length}`);
   for (const s of subs) {
     const pr = cleanPrefs(s.prefs || {});
@@ -36,4 +37,18 @@ if (uid) {
   const today = localParts(Date.now(), 'Asia/Riyadh').day;
   const sorted = w.map((x) => x.startedAt || '').filter(Boolean).sort();
   out(`workouts: ${w.length} · last started ${(sorted.at(-1) || 'none').slice(0, 16)} · started today (Riyadh ${today}): ${sorted.filter((t) => localParts(Date.parse(t), 'Asia/Riyadh').day === today).length}`);
+}
+
+// diag-send: one test notification to this account's phones only (approved by the owner for this account).
+if (env('PUSH_MODE') === 'diag-send') {
+  if (!uid) out('send: no account, nothing sent');
+  else {
+    const subs = await get(`/rest/v1/push_subscriptions?user_id=eq.${uid}&select=endpoint,p256dh,auth`);
+    if (!subs.length) out('send: this account has no phone with notifications on, nothing sent');
+    const keys = vapidKeys(env('VAPID_PUBLIC_KEY'), env('VAPID_PRIVATE_KEY'));
+    for (const s of subs) {
+      const r = await sendPush(s, { title: 'Iron Log 🔔', body: 'تجربة: لو الرسالة دي وصلتك يبقى الإشعارات شغالة عندك ✅', url: '#/home', tag: 'test' }, keys, env('VAPID_SUBJECT') || 'https://ironlogapp.github.io');
+      out(`send: ${r.ok ? 'accepted by the push service' : r.gone ? 'GONE (phone unsubscribed)' : 'FAILED status ' + (r.status || 'network')}`);
+    }
+  }
 }
