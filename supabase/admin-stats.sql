@@ -109,7 +109,8 @@ end $$;
 --   sent_at    when Supabase last sent the code (empty = it never went out)
 --   attempts   how many times a code was asked for (from Supabase's own log, if it has one)
 --   mailed     when the one-time "finish signing up" email went out (set by the GitHub sender)
---   bounced    the admin marked it: mail came back (full mailbox, no such address). Never emailed.
+--   bounced    mail came back (full mailbox, no such address): found by the GitHub sender in the app's
+--              inbox (bounce_reason: full / not_found / other) or marked by the admin. Never emailed.
 --   confirmed  the confirmed emails, so the app can spot the same person signing up again
 --              with the email typed right (the admin already sees these in the user list)
 -- ============================================================
@@ -138,7 +139,8 @@ begin
                'sent_at', greatest(u.confirmation_sent_at, u.recovery_sent_at),
                'attempts', (tries->>(u.id::text))::int,
                'mailed', u.raw_app_meta_data->>'followup_sent_at',
-               'bounced', u.raw_app_meta_data->>'followup_bounced') order by u.created_at desc)
+               'bounced', u.raw_app_meta_data->>'followup_bounced',
+               'bounce_reason', u.raw_app_meta_data->>'bounce_reason') order by u.created_at desc)
       from auth.users u where u.email_confirmed_at is null), '[]'::jsonb),
     'confirmed', coalesce((
       select jsonb_agg(lower(u.email) order by u.created_at)
@@ -153,9 +155,85 @@ begin
   if not public.is_admin() then raise exception 'not allowed' using errcode = '42501'; end if;
   update auth.users u
      set raw_app_meta_data = case when bounced
-           then coalesce(u.raw_app_meta_data, '{}'::jsonb) || jsonb_build_object('followup_bounced', now())
-           else coalesce(u.raw_app_meta_data, '{}'::jsonb) - 'followup_bounced' end
+           then coalesce(u.raw_app_meta_data, '{}'::jsonb) || jsonb_build_object('followup_bounced', now(), 'bounce_reason', 'manual')
+           else coalesce(u.raw_app_meta_data, '{}'::jsonb) - 'followup_bounced' - 'bounce_reason' end
    where lower(u.email) = lower(target_email) and u.email_confirmed_at is null;
+end $$;
+
+-- ============================================================
+-- The one-time «من أوائل عيلة Iron Log» email to people who use the app (Dec 20 2026).
+-- The admin panel shows who can get it and the next batch; the GitHub sender sends it.
+-- name/gender come from what each person typed at sign-up (only to address them by name).
+-- ============================================================
+create or replace function public.admin_users_mail()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'not allowed' using errcode = '42501'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'email', lower(u.email), 'created_at', u.created_at,
+      'name', left(coalesce(r.data->'profile'->>'name', ''), 60),
+      'gender', case when r.data->'profile'->>'gender' in ('male', 'female') then r.data->'profile'->>'gender' end,
+      'blocked', p.status = 'blocked', 'admin', p.is_admin,
+      'mailed', u.raw_app_meta_data->>'users_mail_sent_at',
+      'optout', u.raw_app_meta_data->>'mail_optout',
+      'bounced', u.raw_app_meta_data->>'followup_bounced',
+      'bounce_reason', u.raw_app_meta_data->>'bounce_reason') order by u.created_at)
+    from auth.users u
+    join profiles p on p.id = u.id
+    left join records r on r.user_id = u.id and r.kind = 'settings' and r.id = 'main' and r.deleted_at is null
+    where u.email_confirmed_at is not null and u.email is not null), '[]'::jsonb);
+end $$;
+
+-- The admin marks (or unmarks) someone who replied «إلغاء» (no more emails) or whose mail came back.
+create or replace function public.admin_mark_mail(target_email text, what text, on_ boolean)
+returns void language plpgsql security definer set search_path = public as $$
+declare k text;
+begin
+  if not public.is_admin() then raise exception 'not allowed' using errcode = '42501'; end if;
+  k := case what when 'optout' then 'mail_optout' when 'bounced' then 'followup_bounced' end;
+  if k is null then raise exception 'bad mark' using errcode = '22023'; end if;
+  update auth.users u
+     set raw_app_meta_data = case when on_
+           then coalesce(u.raw_app_meta_data, '{}'::jsonb) || jsonb_build_object(k, now())
+                || case when k = 'followup_bounced' then jsonb_build_object('bounce_reason', 'manual') else '{}'::jsonb end
+           else coalesce(u.raw_app_meta_data, '{}'::jsonb) - k - case when k = 'followup_bounced' then 'bounce_reason' else '' end end
+   where lower(u.email) = lower(target_email);
+end $$;
+
+-- ============================================================
+-- «رأيك يهمنا» (Dec 20 2026): one answer per person from the card on the home screen.
+-- Only the person can send theirs; only the admin can read them.
+-- ============================================================
+create table if not exists public.feedback (
+  user_id    uuid primary key references auth.users (id) on delete cascade,
+  gender     text check (gender is null or gender in ('male', 'female')),
+  text       text not null check (char_length(text) between 2 and 2000),
+  created_at timestamptz not null default now()
+);
+alter table public.feedback enable row level security;
+revoke all on public.feedback from anon, authenticated;
+
+create or replace function public.feedback_send(txt text, g text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'not signed in' using errcode = '28000'; end if;
+  if not public.is_active() then raise exception 'blocked' using errcode = '42501'; end if;
+  if txt is null or char_length(btrim(txt)) not between 2 and 2000 then raise exception 'bad text' using errcode = '22023'; end if;
+  insert into feedback (user_id, gender, text, created_at)
+  values (auth.uid(), case when g in ('male', 'female') then g end, btrim(txt), now())
+  on conflict (user_id) do update set gender = excluded.gender, text = excluded.text, created_at = now();
+end $$;
+
+create or replace function public.admin_feedback()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'not allowed' using errcode = '42501'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('email', lower(u.email), 'name', left(coalesce(r.data->'profile'->>'name', ''), 60),
+             'gender', f.gender, 'text', f.text, 'created_at', f.created_at) order by f.created_at desc)
+    from feedback f join auth.users u on u.id = f.user_id
+    left join records r on r.user_id = f.user_id and r.kind = 'settings' and r.id = 'main' and r.deleted_at is null), '[]'::jsonb);
 end $$;
 
 -- The three sends of Friday Dec 18 2026, before this log existed (counts from the GitHub logs).
@@ -167,7 +245,9 @@ from (values ('2026-12-18T09:35:15Z'::timestamptz, 'jumuah-kahf-2026-12-18', 4),
 where not exists (select 1 from public.push_log where at < '2026-12-18T12:00:00Z');
 
 revoke all on function public.push_log_add(jsonb), public.admin_push_stats(), public.admin_user_insights(),
-  public.admin_unconfirmed_users(), public.admin_mark_bounced(text, boolean) from public, anon, authenticated;
+  public.admin_unconfirmed_users(), public.admin_mark_bounced(text, boolean),
+  public.admin_users_mail(), public.admin_mark_mail(text, text, boolean), public.feedback_send(text, text), public.admin_feedback() from public, anon, authenticated;
 grant execute on function public.push_log_add(jsonb) to service_role;
 grant execute on function public.admin_push_stats(), public.admin_user_insights(), public.admin_unconfirmed_users(),
-  public.admin_mark_bounced(text, boolean) to authenticated;
+  public.admin_mark_bounced(text, boolean), public.admin_users_mail(), public.admin_mark_mail(text, text, boolean),
+  public.feedback_send(text, text), public.admin_feedback() to authenticated;

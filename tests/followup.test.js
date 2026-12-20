@@ -40,7 +40,7 @@ const asData = (list) => ({
   unconfirmed: list.filter((u) => !u.email_confirmed_at).map((u) => ({ email: u.email.toLowerCase(), created_at: u.created_at, sent_at: u.confirmation_sent_at || null, mailed: u.app_metadata?.followup_sent_at || null, bounced: u.app_metadata?.followup_bounced || null })),
   confirmed: list.filter((u) => u.email_confirmed_at).map((u) => u.email)
 });
-const base = { url: 'https://x.supabase.co', serviceKey: 'sb_secret_x', user: 'ironlog21@gmail.com', pass: 'abcd efgh', sleep: async () => {}, now: NOW, log: () => {} };
+const base = { url: 'https://x.supabase.co', serviceKey: 'sb_secret_x', user: 'ironlog21@gmail.com', pass: 'abcd efgh', sleep: async () => {}, now: NOW, log: () => {}, bounceFn: async () => [], afterWaitMs: 0 };
 
 test('batch: only real-looking addresses with no sign of coming back, oldest first, 30 at most', () => {
   const a = analyze(asData(users()));
@@ -74,7 +74,7 @@ test('sender: right code sends exactly the batch the admin saw, marks each, then
   assert.equal(r.sent, 30);
   assert.deepEqual(m.sent.map((x) => x.to), seen);
   assert.equal(m.sent[0].s, FOLLOWUP.subject);
-  assert.match(m.sent[0].b, /فريق Iron Log$/);
+  assert.match(m.sent[0].b, /فريق Iron Log\nironlogapp\.github\.io · @ahmedgalal\.fit$/);
   assert.equal(sb.puts.length, 30);
   assert.ok(!logs.join(' ').includes('@'), 'no emails in the public log');
   // Same day again, even with the next batch's code: refused.

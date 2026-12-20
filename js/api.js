@@ -142,6 +142,16 @@ export async function lbTop(metric, period) {
   return Array.isArray(r) ? r : [];
 }
 
+// «رأيك يهمنا»: one answer per person (a later one replaces it). Needs supabase/admin-stats.sql.
+export async function sendFeedback(text, gender) {
+  if (DEMO) return;
+  return rpc('feedback_send', { txt: String(text).slice(0, 2000), g: gender === 'female' || gender === 'male' ? gender : null });
+}
+export async function adminFeedback() {
+  if (DEMO) return [];
+  return rpc('admin_feedback');
+}
+
 // ---------- admin (the server checks is_admin; the UI check is only cosmetic) ----------
 export async function adminUsers(search = '', filter = 'all') {
   if (DEMO) {
@@ -174,6 +184,15 @@ export async function adminUnconfirmed() {
 export async function adminMarkBounced(email, bounced) {
   if (DEMO) return;
   return rpc('admin_mark_bounced', { target_email: email, bounced: !!bounced });
+}
+// The users' email (needs supabase/admin-stats.sql).
+export async function adminUsersMail() {
+  if (DEMO) return [];
+  return rpc('admin_users_mail');
+}
+export async function adminMarkMail(email, what, on) {
+  if (DEMO) return;
+  return rpc('admin_mark_mail', { target_email: email, what, on_: !!on });
 }
 export async function adminSetStatus(uid, status) {
   if (DEMO) { if (status === 'blocked') throw new ApiError('self', 400, 'self'); return; }

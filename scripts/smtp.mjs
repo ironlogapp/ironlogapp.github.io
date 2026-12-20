@@ -1,6 +1,14 @@
 // A tiny SMTP client for one job: plain-text emails through Gmail (smtp.gmail.com:465, TLS)
 // with an App Password. No extra packages.
 import tls from 'node:tls';
+import { readFileSync } from 'node:fs';
+
+// What every Iron Log email carries: the logo inside the email, and an unsubscribe header to the app's address.
+let logo = null;
+export function mailExtras(user) {
+  if (!logo) { try { logo = readFileSync(new URL('../icons/icon-192.png', import.meta.url)); } catch { logo = Buffer.alloc(0); } }
+  return { inline: logo.length ? [{ cid: 'ironlog-logo', type: 'image/png', data: logo }] : [], unsubscribe: user };
+}
 
 const ADDR = /^[^\s<>@,;:"()[\]\\]+@[^\s<>@,;:"()[\]\\]+\.[^\s<>@,;:"()[\]\\]+$/;
 export const validAddress = (a) => ADDR.test(String(a || '')) && String(a).length <= 254;
@@ -8,22 +16,34 @@ export const validAddress = (a) => ADDR.test(String(a || '')) && String(a).lengt
 const b64 = (s) => Buffer.from(s, 'utf8').toString('base64');
 const word = (s) => `=?UTF-8?B?${b64(s)}?=`;
 
-export function buildMessage({ from, fromName, to, subject, text, date = new Date(), id = `${Date.now()}.${Math.random().toString(36).slice(2)}` }) {
+const part = (s) => b64(String(s).replace(/\r?\n/g, '\r\n')).replace(/.{1,76}/g, '$&\r\n');
+// inline: [{ cid, type, data: Buffer }] pictures the HTML shows as cid:… (the logo).
+// unsubscribe: a mailto address for the List-Unsubscribe header (mail apps show an unsubscribe link).
+export function buildMessage({ from, fromName, to, subject, text, html = null, inline = [], unsubscribe = null, date = new Date(), id = `${Date.now()}.${Math.random().toString(36).slice(2)}` }) {
   if (!validAddress(from) || !validAddress(to)) throw new Error('bad address');
-  const body = b64(String(text).replace(/\r?\n/g, '\r\n')).replace(/.{1,76}/g, '$&\r\n');
-  return [
+  const head = [
     `From: ${fromName ? word(fromName) + ' ' : ''}<${from}>`,
     `To: <${to}>`,
     `Reply-To: <${from}>`,
     `Subject: ${word(subject)}`,
     `Date: ${date.toUTCString().replace('GMT', '+0000')}`,
     `Message-ID: <${id}@${from.split('@')[1]}>`,
-    'MIME-Version: 1.0',
-    'Content-Type: text/plain; charset=UTF-8',
-    'Content-Transfer-Encoding: base64',
-    '',
-    body
-  ].join('\r\n');
+    ...(unsubscribe && validAddress(unsubscribe) ? [`List-Unsubscribe: <mailto:${unsubscribe}?subject=unsubscribe>`] : []),
+    'MIME-Version: 1.0'
+  ];
+  if (!html) return [...head, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', part(text)].join('\r\n');
+  // Plain text first (for mail apps that don't show HTML), then the HTML version.
+  const b = 'il-' + id.replace(/[^A-Za-z0-9]/g, '');
+  const htmlPart = ['Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', part(html)];
+  const pics = (inline || []).filter((x) => x && /^[a-z0-9-]{1,40}$/.test(x.cid) && /^image\/(png|jpeg)$/.test(x.type) && x.data);
+  const rel = pics.length ? [`Content-Type: multipart/related; boundary="${b}r"`, '', `--${b}r`, ...htmlPart,
+    ...pics.flatMap((x) => [`--${b}r`, `Content-Type: ${x.type}; name="${x.cid}.${x.type.split('/')[1]}"`, 'Content-Transfer-Encoding: base64',
+      `Content-ID: <${x.cid}>`, `Content-Disposition: inline; filename="${x.cid}.${x.type.split('/')[1]}"`, '', Buffer.from(x.data).toString('base64').replace(/.{1,76}/g, '$&\r\n')]),
+    `--${b}r--`, ''] : htmlPart;
+  return [...head, `Content-Type: multipart/alternative; boundary="${b}"`, '',
+    `--${b}`, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', part(text),
+    `--${b}`, ...rel,
+    `--${b}--`, ''].join('\r\n');
 }
 
 // open({ user, pass }) → { send(to, subject, text), close() }
@@ -62,8 +82,8 @@ export async function open({ user, pass, fromName = '', host = 'smtp.gmail.com',
   await cmd('AUTH PLAIN ' + b64(`\0${user}\0${pass}`), [235]);
 
   return {
-    async send(to, subject, text) {
-      const msg = buildMessage({ from: user, fromName, to, subject, text });
+    async send(to, subject, text, html = null, extra = {}) {
+      const msg = buildMessage({ from: user, fromName, to, subject, text, html, ...extra });
       await cmd(`MAIL FROM:<${user}>`, [250]);
       await cmd(`RCPT TO:<${to}>`, [250, 251]);
       await cmd('DATA', [354]);

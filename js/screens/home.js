@@ -9,10 +9,13 @@ import { COACH, pick } from '../coach.js';
 import { nextDayIndex, streakWeeks, streakState, weekStart, addDays, dayKey, fmtInt, fmtNum, isWorking } from '../core.js';
 import { showWeighCard, latestWeight, weightPoints } from '../body.js';
 import { suggestPlan, PLAN_VERSION } from '../plan.js';
+import { showFeedback, feedbackCard, snoozed } from '../feedback.js';
+import * as api from '../api.js';
 
 let chosenDay = null; // index override for today's card
 let nudgeBusy = false;
-const weigh = { v: null, saved: null, closing: false }; // the weekly weigh-in card: value on the ruler (display unit), the saved result
+const weigh = { v: null, saved: null, closing: false };
+const fb = { text: '', sending: false, sent: false };   // the «رأيك يهمنا» card // the weekly weigh-in card: value on the ruler (display unit), the saved result
 
 const isFem = () => M.settings().profile?.gender === 'female';
 
@@ -255,6 +258,7 @@ export const home = {
       ${streakLine(sState)}
       ${!open_ && planIsOld(prog, s) ? planNotice() : ''}
       ${today}
+      ${!open_ && (fb.sent || showFeedback(s, now)) ? feedbackCard(s, { ...fb, pushOn: push.state() !== 'off' }) : ''}
       ${!open_ && (weigh.saved || showWeighCard(s, now)) ? weighCard(s) : ''}
       <a class="help-link" href="#/help">${icon('info', 16)}${L('مش في المود أو عندك مشكلة النهارده؟', 'Not in the mood or stuck on something today?')}</a>
       <div class="grid2 mt12">
@@ -279,6 +283,26 @@ export const home = {
     },
     planLater: () => { M.saveSettings({ planNoticeHidden: PLAN_VERSION }); toast(L('تقدر تحدّثه في أي وقت من الإعدادات، تحت «برامجي».', 'You can update it any time in Settings, under My programs.')); render(); },
     nudgeHide: () => { push.hideNudge(); render(); },
+    fbText: (el) => {
+      fb.text = el.value.slice(0, 2000);
+      const b = document.querySelector('[data-a="fbSend"]'); if (b && !fb.sending) b.disabled = fb.text.trim().length < 2;
+    },
+    fbSend: async () => {
+      const txt = fb.text.trim();
+      if (fb.sending || txt.length < 2) return;
+      fb.sending = true; render();
+      try {
+        await api.sendFeedback(txt, M.settings().profile?.gender || null);
+        M.saveSettings({ feedback: { ...(M.settings().feedback || {}), done: Date.now() } });
+        fb.sent = true; fb.text = '';
+        M.playUi('save');
+      } catch (e) {
+        toast(e.code === 'offline' || e.code === 'network' ? L('محتاج نت عشان رأيك يوصل.. هيفضل مكتوب هنا.', "Your answer needs internet to send. It stays here.") : L('رأيك ما وصلش.. جرّب تاني كمان شوية.', "Your answer didn't send. Try again in a bit."), 4000);
+      }
+      fb.sending = false; render();
+    },
+    fbLater: () => { M.saveSettings({ feedback: snoozed(M.settings().feedback || {}) }); render(); },
+    fbClose: () => { fb.sent = false; render(); },
     weighSave: () => {
       if (weigh.saved) return;
       const s = M.settings(), lastKg = lastWeight(s);

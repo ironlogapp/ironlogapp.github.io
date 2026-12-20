@@ -94,6 +94,14 @@ function settings(d) {
   const log = cleanLog(d.bodyLog); if (log.length) out.bodyLog = log;
   if (typeof d.bodyCardHidden === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.bodyCardHidden)) out.bodyCardHidden = d.bodyCardHidden;
   const pr = profile(d.profile); if (pr) out.profile = pr;
+  // «رأيك يهمنا» card: answered (time), how many times «مش دلوقتي», hidden until (time).
+  if (isObj(d.feedback)) {
+    const f = {};
+    if (num(d.feedback.done, 1, 1e14, null) != null) f.done = d.feedback.done;
+    if (Number.isInteger(d.feedback.snoozes) && d.feedback.snoozes >= 0 && d.feedback.snoozes <= 10) f.snoozes = d.feedback.snoozes;
+    if (num(d.feedback.until, 1, 1e14, null) != null) f.until = d.feedback.until;
+    if (Object.keys(f).length) out.feedback = f;
+  }
   return out;
 }
 
