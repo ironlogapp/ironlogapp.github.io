@@ -66,22 +66,28 @@ export async function open({ user, pass, fromName = '', host = 'smtp.gmail.com',
   const fail = (e) => { failed = e; while (waiting.length) waiting.shift().reject(e); };
   sock.on('error', fail);
   sock.on('close', () => fail(new Error('connection closed')));
-  sock.setTimeout(timeoutMs, () => { fail(new Error('timeout')); sock.destroy(); });
+  // The timer only runs while we wait for the server, never during the pause between two emails.
+  sock.on('timeout', () => { fail(new Error('timeout')); sock.destroy(); });
 
   const reply = () => new Promise((resolve, reject) => { if (failed) reject(failed); else waiting.push({ resolve, reject }); });
   const cmd = async (line, ok) => {
     const p = reply();
+    sock.setTimeout(timeoutMs);
     if (line != null) sock.write(line + '\r\n');
-    const r = await p;
+    let r;
+    try { r = await p; } finally { sock.setTimeout(0); }
     if (!ok.includes(r.code)) throw new Error(`SMTP ${r.code}${line && line.startsWith('AUTH') ? '' : ': ' + r.text.slice(0, 120)}`);
     return r;
   };
 
-  await cmd(null, [220]);
-  await cmd('EHLO ironlogapp.github.io', [250]);
-  await cmd('AUTH PLAIN ' + b64(`\0${user}\0${pass}`), [235]);
+  try {
+    await cmd(null, [220]);
+    await cmd('EHLO ironlogapp.github.io', [250]);
+    await cmd('AUTH PLAIN ' + b64(`\0${user}\0${pass}`), [235]);
+  } catch (e) { sock.destroy(); throw e; }
 
   return {
+    get alive() { return !failed; },
     async send(to, subject, text, html = null, extra = {}) {
       const msg = buildMessage({ from: user, fromName, to, subject, text, html, ...extra });
       await cmd(`MAIL FROM:<${user}>`, [250]);
@@ -89,6 +95,6 @@ export async function open({ user, pass, fromName = '', host = 'smtp.gmail.com',
       await cmd('DATA', [354]);
       await cmd(msg.split('\r\n').map((l) => (l.startsWith('.') ? '.' + l : l)).join('\r\n') + '\r\n.', [250]);
     },
-    async close() { try { await cmd('QUIT', [221]); } catch { /* already gone */ } sock.end(); }
+    async close() { try { await cmd('QUIT', [221]); } catch { /* already gone */ } sock.destroy(); }
   };
 }

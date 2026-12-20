@@ -158,10 +158,15 @@ export const FOLLOWUP = {
 // The admin's rule (Dec 20 2026): oldest sign-ups first, and nobody from the last 2 days yet.
 export const MIN_AGE_MS = 2 * 86400e3;
 export const oldEnough = (created, now = Date.now()) => !created || Date.parse(created) <= now - MIN_AGE_MS;
+// At most one batch's worth a day: what went out in the last 20 hours counts against today's batch,
+// so a batch that stopped halfway can be finished the same day and never goes over.
+export const DAY_GAP_MS = 20 * 3600e3;
+export const sentToday = (stamps, now = Date.now()) => stamps.filter((t) => t && now - Date.parse(t) < DAY_GAP_MS).length;
 export function nextBatch(rows, size = BATCH, now = Date.now()) {
+  const room = Math.max(0, size - sentToday(rows.map((r) => r.mailed), now));
   return rows.filter((r) => r.mailable && !r.mailed && oldEnough(r.created_at, now))
     .sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')) || a.email.localeCompare(b.email))
-    .slice(0, size);
+    .slice(0, room);
 }
 
 // A short code for one exact batch. The sender refuses to run unless the admin types the code

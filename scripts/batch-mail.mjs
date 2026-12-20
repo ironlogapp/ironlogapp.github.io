@@ -2,12 +2,11 @@
 // only the exact batch the admin panel shows, and only with that batch's code; each person once, one
 // batch a day, never to anyone who replied «إلغاء» or whose mail came back. Code TEST goes to the app's
 // own mailbox only. The Actions log of a public repo is public: counts only, never emails.
-import { batchCode } from '../js/unconfirmed.js';
+import { batchCode, sentToday } from '../js/unconfirmed.js';
 import { open, validAddress, mailExtras } from './smtp.mjs';
 import { findBounces, markBounces } from './bounces.mjs';
 
 const env = (k) => (process.env[k] || '').trim();
-const DAY_GAP_MS = 20 * 3600e3;
 
 export async function loadUsers({ base, headers, fetchFn }) {
   const get = async (path) => {
@@ -82,13 +81,13 @@ export async function sendBatch(cfg, {
   const batch = cfg.batch(users, undefined, now);
   const expected = batchCode(batch.map((u) => u.email));
   log(`Could get the email: ${st.can}. Already got it: ${st.mailed}. Said «إلغاء»: ${st.optout}. This batch: ${batch.length}.`);
-  if (!batch.length) { log('Everyone who could get it already did. Nothing sent.'); return { sent: 0, stop: 'done' }; }
+  const recent = sentToday(users.map((u) => u[cfg.field]), now);
+  if (!batch.length && recent) { log(`Today's batch already went out (${recent} emails in the last 20 hours). One batch a day keeps Gmail happy. Nothing sent.`); return { sent: 0, stop: 'today' }; }
+  if (!batch.length) { log('Everyone who could get it already did (or signed up in the last 2 days). Nothing sent.'); return { sent: 0, stop: 'done' }; }
   if (!code || code.toUpperCase() !== expected) {
     log('The batch code does not match the batch the admin panel shows now (the list may have changed). Open the admin panel again and use the code shown there. Nothing sent.');
     return { sent: 0, stop: 'code' };
   }
-  const recent = users.filter((u) => u[cfg.field] && now - Date.parse(u[cfg.field]) < DAY_GAP_MS).length;
-  if (recent) { log(`A batch already went out in the last 20 hours (${recent} emails). One batch a day keeps Gmail happy. Nothing sent.`); return { sent: 0, stop: 'today' }; }
   // Mail that came back since the admin looked: marked, and left out of this batch (never added to it).
   await sync();
   const send = batch.filter((u) => !u.bounced);
@@ -100,6 +99,8 @@ export async function sendBatch(cfg, {
     for (const u of send) {
       if (!validAddress(u.email)) continue;
       const m = cfg.mail(u);
+      // Gmail may hang up during the pause between emails: connect again, nothing else changes.
+      if (conn.alive === false) conn = await smtp({ user, pass, fromName: 'Iron Log' });
       await conn.send(u.email, m.subject, m.text, m.html, mailExtras(user));
       sent++;
       // Mark right away so a second run can never email the same person again.

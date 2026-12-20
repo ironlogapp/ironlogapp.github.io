@@ -3,12 +3,11 @@
 // It sends one batch: the exact batch the admin panel shows, and only if the admin typed that
 // batch's code. Each person gets it once (marked in Supabase), at most one batch a day.
 // The Actions log of a public repo is public, so this prints counts only, never emails.
-import { analyze, nextBatch, batchCode, BATCH, FOLLOWUP } from '../js/unconfirmed.js';
+import { analyze, nextBatch, batchCode, BATCH, FOLLOWUP, sentToday } from '../js/unconfirmed.js';
 import { open, validAddress, mailExtras } from './smtp.mjs';
 import { findBounces, markBounces } from './bounces.mjs';
 
 const env = (k) => (process.env[k] || '').trim();
-const DAY_GAP_MS = 20 * 3600e3;
 
 export async function run({
   url = env('SUPABASE_URL'), serviceKey = env('SUPABASE_SERVICE_KEY'),
@@ -55,13 +54,13 @@ export async function run({
   const expected = batchCode(batch.map((r) => r.email));
   log(`Could get the email: ${a.mailable}. Already got it: ${a.mailed}. This batch: ${batch.length}.`);
 
-  if (!batch.length) { log('Everyone who could get it already did. Nothing sent.'); return { sent: 0, stop: 'done' }; }
+  const recent = sentToday(a.rows.map((r) => r.mailed), now);
+  if (!batch.length && recent) { log(`Today's batch already went out (${recent} emails in the last 20 hours). One batch a day keeps Gmail happy. Nothing sent.`); return { sent: 0, stop: 'today' }; }
+  if (!batch.length) { log('Everyone who could get it already did (or signed up in the last 2 days). Nothing sent.'); return { sent: 0, stop: 'done' }; }
   if (!code || code.toUpperCase() !== expected) {
     log('The batch code does not match the batch the admin panel shows now (the list may have changed). Open the admin panel again and use the code shown there. Nothing sent.');
     return { sent: 0, stop: 'code' };
   }
-  const recent = a.rows.filter((r) => r.mailed && now - Date.parse(r.mailed) < DAY_GAP_MS).length;
-  if (recent) { log(`A batch already went out in the last 20 hours (${recent} emails). One batch a day keeps Gmail happy. Nothing sent.`); return { sent: 0, stop: 'today' }; }
   // Mail that came back since the admin looked: marked, and left out of this batch (never added to it).
   await sync();
   const gone = new Set(un.filter((u) => u.bounced).map((u) => u.email));
@@ -73,6 +72,8 @@ export async function run({
     conn = await smtp({ user, pass, fromName: 'Iron Log' });
     for (const r of send.slice(0, BATCH)) {
       if (!validAddress(r.email)) { skipped++; continue; }
+      // Gmail may hang up during the pause between emails: connect again, nothing else changes.
+      if (conn.alive === false) conn = await smtp({ user, pass, fromName: 'Iron Log' });
       await conn.send(r.email, FOLLOWUP.subject, FOLLOWUP.body, FOLLOWUP.html, mailExtras(user));
       sent++;
       // Mark right away so a second run can never email the same person again.

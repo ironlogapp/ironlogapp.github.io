@@ -87,21 +87,23 @@ test('sender: TEST to the app inbox only; wrong code nothing; right code its bat
   assert.equal((await run({ ...base, code: 'TEST', fetchFn: w.fetchFn, smtp: m.smtp })).stop, 'test');
   assert.deepEqual(m.sent.map((x) => x.to), ['ironlog21@gmail.com']);
   assert.equal((await run({ ...base, code: 'NOPE', fetchFn: w.fetchFn, smtp: m.smtp })).stop, 'code');
-  const seen = onboardBatch(w.asAdmin());
+  const now0 = Date.now();
+  const seen = onboardBatch(w.asAdmin(), undefined, now0);
   const logs = [];
-  const r = await run({ ...base, code: batchCode(seen.map((u) => u.email)), fetchFn: w.fetchFn, smtp: m.smtp, log: (x) => logs.push(x) });
+  const r = await run({ ...base, now: now0, code: batchCode(seen.map((u) => u.email)), fetchFn: w.fetchFn, smtp: m.smtp, log: (x) => logs.push(x) });
   assert.equal(r.sent, 25);
   assert.deepEqual(m.sent.slice(1).map((x) => x.to), seen.map((u) => u.email));
   assert.equal(m.sent[1].s, 'فاضلك خطوة وخطتك تبقى جاهزة 💪');
   assert.ok(w.auth.find((a) => a.id === 'u6').app_metadata.onboard_mail_sent_at);
   assert.ok(!w.auth.find((a) => a.id === 'u6').app_metadata.users_mail_sent_at, 'the other email is kept apart');
   assert.ok(!logs.join(' ').includes('@gmail'), 'no emails in the public log');
-  const next = onboardBatch(w.asAdmin());
+  assert.equal(onboardBatch(w.asAdmin(), undefined, now0).length, 0, "today's 25 used up");
+  assert.equal((await run({ ...base, now: now0, code: 'X', fetchFn: w.fetchFn, smtp: m.smtp })).stop, 'today');
+  const next = onboardBatch(w.asAdmin(), undefined, now0 + 86400e3);
   assert.equal(next.length, 6);
-  assert.equal((await run({ ...base, code: batchCode(next.map((u) => u.email)), fetchFn: w.fetchFn, smtp: m.smtp })).stop, 'today');
-  assert.equal((await run({ ...base, now: NOW + 86400e3, code: batchCode(next.map((u) => u.email)), fetchFn: w.fetchFn, smtp: m.smtp })).sent, 6);
+  assert.equal((await run({ ...base, now: now0 + 86400e3, code: batchCode(next.map((u) => u.email)), fetchFn: w.fetchFn, smtp: m.smtp })).sent, 6);
   assert.equal(new Set(m.sent.slice(1).map((x) => x.to)).size, 31, 'nobody twice');
-  assert.equal(onboardBatch(w.asAdmin()).length, 0);
+  assert.equal(onboardBatch(w.asAdmin(), undefined, now0 + 3 * 86400e3).length, 0);
 });
 
 test('admin: a «ما كمّلوش بياناتهم» filter with the count, the batch code and one how-to line', () => {
