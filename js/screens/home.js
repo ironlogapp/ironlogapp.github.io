@@ -227,7 +227,7 @@ export const home = {
       const more = day.items.length - 3;
       today = `<section class="card glow mt16">
         <div class="row between"><span class="small bold muted">${L('تمرين النهارده', 'Today\'s workout')}</span>
-          ${prog.days.length > 1 ? `<button class="link small" data-a="pickDay">${L('يوم تاني', 'Another day')}</button>` : ''}</div>
+          ${prog.days.length > 1 ? `<button class="link" data-a="pickDay">${icon('swap', 16)}${L(isFem() ? 'غيّري التمرين' : 'غيّر التمرين', 'Change workout')}</button>` : ''}</div>
         <div class="row between mt8" style="align-items:baseline"><h2 class="h2">${en(day.name)}</h2>
           <span class="small muted">${day.items.length ? `${cExercises(day.items.length)} · ${L(`حوالي ${n(estMinutes(day))} دقيقة`, `about ${estMinutes(day)} min`)}` : L('لسه مفيش تمارين', 'No exercises yet')}</span></div>
         <div class="mt8">${rows}${more > 0 ? `<span class="small muted3">+ ${cExercises(more)} ${L('كمان', 'more')}</span>` : ''}</div>
@@ -352,7 +352,7 @@ export const home = {
       const prog = M.activeProgram();
       const cur = chosenDay ?? nextDayIndex(prog, M.finished());
       open({
-        render: () => `<div class="h3">${L('تلعب أنهي يوم؟', 'Which day today?')}</div><div class="col gap8 mt16">${prog.days.map((d, i) =>
+        render: () => `<div class="h3">${L(isFem() ? 'تلعبي أنهي يوم النهارده؟' : 'تلعب أنهي يوم النهارده؟', 'Which day do you want today?')}</div><div class="col gap8 mt16">${prog.days.map((d, i) =>
           `<button class="option ${i === cur ? 'on' : ''}" data-a="day" data-i="${i}"><span class="radio"></span><span class="grow"><bdi dir="ltr" class="bold">${esc(d.name)}</bdi><span class="small muted" style="display:block">${cExercises(d.items.length)}</span></span></button>`).join('')}</div>`,
         actions: { day: (el) => { chosenDay = Number(el.dataset.i); close(); render(); } }
       });
