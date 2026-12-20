@@ -2,7 +2,7 @@
 // The app (js/push.js) and the hourly sender (scripts/send-push.mjs) both use this file,
 // so what the Settings screen promises is exactly what the sender does.
 
-export const KINDS = ['remind', 'pr', 'weekly'];
+export const KINDS = ['remind', 'rest', 'pr', 'weekly'];
 export const WEEK_ORDER = [6, 0, 1, 2, 3, 4, 5];            // Date.getDay() numbers, Saturday first
 export const WEEKLY_DAY = 5;                                // Friday
 export const WEEKLY_HOUR = 20;                              // 8 PM, the user's own time
@@ -187,10 +187,13 @@ export function decide(sub, now = Date.now()) {
   const dayOf = (iso) => { const t = Date.parse(iso); return Number.isFinite(t) ? localParts(t, p.tz).day : null; };
   const out = [];
 
-  if (p.remind && p.days.includes(L.weekday) && L.hour >= p.hour && L.hour < p.hour + SEND_WINDOW_H && sub.last_remind !== L.day) {
-    // Already trained (or training) today: no reminder.
+  // At the chosen hour, once a day: the workout reminder on training days, a rest-day message on the others.
+  // Both are marked as the day's reminder (last_remind), so a person gets one of the two at most.
+  if (p.remind && L.hour >= p.hour && L.hour < p.hour + SEND_WINDOW_H && sub.last_remind !== L.day) {
+    // Already trained (or training) today: nothing.
     const today = recent.some((w) => dayOf(w.started_at) === L.day || (w.finished_at && dayOf(w.finished_at) === L.day));
-    if (!today) out.push({ kind: 'remind', data: { dayName: nextDayName(sub.program, recent) }, day: L.day });
+    if (!today && p.days.includes(L.weekday)) out.push({ kind: 'remind', data: { dayName: nextDayName(sub.program, recent) }, day: L.day });
+    else if (!today) out.push({ kind: 'rest', data: {}, day: L.day });
   }
 
   if (p.weekly && L.weekday === WEEKLY_DAY && !NO_WEEKLY_DAYS.includes(L.day) && L.hour >= WEEKLY_HOUR && L.hour < WEEKLY_HOUR + SEND_WINDOW_H && sub.last_weekly !== L.day) {
@@ -234,12 +237,17 @@ export function buildMessage(kind, data = {}, { lang = 'ar', fem = false } = {})
   const g = (m, f) => (fem ? f : m);
   if (kind === 'remind') {
     const day = data.dayName || '';
-    if (en) return { title: 'Training day today 💪', body: day ? `${day} is waiting for you. Open Iron Log and start.` : 'Your workout is waiting for you. Open Iron Log and start.', url: '#/home' };
+    // any = the one-off to everyone, whose day may not be a training day: a title that fits any day.
+    if (en) return { title: data.any ? 'Workout time 💪' : 'Training day today 💪', body: `Don't forget your ${day ? `${day} ` : ''}workout today after work or study. Your body and mind will thank you later.`, url: '#/home' };
     return {
-      title: 'النهارده يوم تمرين 💪',
-      body: day ? `تمرين ${day} ${g('مستنيك', 'مستنيكي')}. ${g('افتح', 'افتحي')} Iron Log ${g('وابدأ', 'وابدئي')}.` : `تمرينك ${g('مستنيك', 'مستنيكي')}. ${g('افتح', 'افتحي')} Iron Log ${g('وابدأ', 'وابدئي')}.`,
+      title: data.any ? 'وقت التمرين 💪' : 'النهارده يوم تمرين 💪',
+      body: `${g('متنساش', 'متنسيش')} ${day ? `تمرين ${day}` : 'تمرينك'} النهارده بعد ما ${g('تخلص', 'تخلصي')} شغلك أو دراستك 💪 جسمك ونفسيتك ${g('هيشكروك', 'هيشكروكي')} بعدين.`,
       url: '#/home'
     };
+  }
+  if (kind === 'rest') {
+    if (en) return { title: 'Rest day today 🤍', body: 'Muscles grow while you rest, so enjoy it. You\'ve earned it.', url: '#/home' };
+    return { title: 'النهارده يوم راحة 🤍', body: `العضلات بتكبر وانت${g('', 'ي')} ${g('مرتاح', 'مرتاحة')}، ${g('فاستمتع', 'فاستمتعي')} بيه، انت${g('', 'ي')} ${g('تستاهل', 'تستاهلي')}.`, url: '#/home' };
   }
   if (kind === 'weekly') {
     const { workouts = 0, sets = 0, prs = 0 } = data;
@@ -302,3 +310,14 @@ export function bytesToB64u(bytes) {
 }
 // A VAPID public key is a 65-byte uncompressed P-256 point.
 export const okPublicKey = (k) => { try { const b = b64uToBytes(k); return b.length === 65 && b[0] === 4; } catch { return false; } };
+
+// One-off by hand (mode remind-all): today's workout reminder to everyone with notifications on, training day or not.
+export function decideRemindAll(sub, now = Date.now()) {
+  const p = cleanPrefs(sub.prefs || {});
+  const L = localParts(now, p.tz);
+  const recent = Array.isArray(sub.recent) ? sub.recent : [];
+  const dayOf = (iso) => { const t = Date.parse(iso); return Number.isFinite(t) ? localParts(t, p.tz).day : null; };
+  if (sub.last_remind === L.day) return [];
+  if (recent.some((w) => dayOf(w.started_at) === L.day || (w.finished_at && dayOf(w.finished_at) === L.day))) return [];
+  return [{ kind: 'remind', data: { dayName: nextDayName(sub.program, recent), any: true }, day: L.day }];
+}
