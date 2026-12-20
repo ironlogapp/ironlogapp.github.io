@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import net from 'node:net';
 import { readBounce, findBounces, markBounces } from '../scripts/bounces.mjs';
 import { run as usersRun } from '../scripts/onboard-mail.mjs';
+import { batchCode } from '../js/unconfirmed.js';
 
 const gmailFull = `Delivered-To: ironlog21@gmail.com\r\nFrom: Mail Delivery Subsystem <mailer-daemon@googlemail.com>\r\nX-Failed-Recipients: Full.Box@gmail.com\r\nSubject: Delivery Status Notification (Failure)\r\n\r\n--x\r\nContent-Type: message/delivery-status\r\n\r\nFinal-Recipient: rfc822; full.box@gmail.com\r\nAction: failed\r\nStatus: 4.2.2\r\nDiagnostic-Code: smtp; 452-4.2.2 The recipient's inbox is out of storage space.\r\n`;
 const notFound = `From: Mail Delivery Subsystem <mailer-daemon@googlemail.com>\r\nX-Failed-Recipients: nobody@gamil.com\r\n\r\nFinal-Recipient: rfc822; nobody@gamil.com\r\nStatus: 5.1.1\r\nThe email account that you tried to reach does not exist.\r\n`;
@@ -55,7 +56,7 @@ test('marking: only accounts we know, never the app itself, never twice', async 
   assert.equal(puts[0][1].bounce_reason, 'full');
 });
 
-test('sender: a new bounce before the batch changes it, so nothing is sent', async () => {
+test('sender: a bounce that came after the admin looked is marked and left out; the same code still sends the rest', async () => {
   const auth = [{ id: 'u1', email: 'full.box@gmail.com', email_confirmed_at: '2026-12-18', created_at: '2026-12-18', app_metadata: {} }, { id: 'u2', email: 'ok.one@gmail.com', email_confirmed_at: '2026-12-18', created_at: '2026-12-18', app_metadata: {} }];
   const fetchFn = async (url, o = {}) => {
     const u = new URL(url);
@@ -66,8 +67,13 @@ test('sender: a new bounce before the batch changes it, so nothing is sent', asy
   };
   const sent = [];
   const smtp = async () => ({ send: async (to) => sent.push(to), close: async () => {} });
-  const r = await usersRun({ url: 'https://s', serviceKey: 'k', user: 'ironlog21@gmail.com', pass: 'p', code: 'ANY', fetchFn, smtp, sleep: async () => {}, log: () => {}, bounceFn: async () => [{ email: 'full.box@gmail.com', reason: 'full' }], afterWaitMs: 0 });
-  assert.equal(r.stop, 'bounces');
+  const opts = { url: 'https://s', serviceKey: 'k', user: 'ironlog21@gmail.com', pass: 'p', fetchFn, smtp, sleep: async () => {}, log: () => {}, bounceFn: async () => [{ email: 'full.box@gmail.com', reason: 'full' }], afterWaitMs: 0 };
+  assert.equal((await usersRun({ ...opts, code: 'ANY' })).stop, 'code', 'a wrong code still sends nothing');
   assert.equal(sent.length, 0);
+  auth[0].app_metadata = {};
+  const r = await usersRun({ ...opts, code: batchCode(['full.box@gmail.com', 'ok.one@gmail.com']) });
+  assert.equal(r.sent, 1);
+  assert.deepEqual(sent, ['ok.one@gmail.com']);
   assert.equal(auth[0].app_metadata.bounce_reason, 'full');
+  assert.ok(!auth[0].app_metadata.onboard_mail_sent_at);
 });

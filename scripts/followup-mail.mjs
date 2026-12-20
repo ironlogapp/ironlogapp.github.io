@@ -49,13 +49,9 @@ export async function run({
     try { const n = await markBounces({ bounces: await bounceFn({ user, pass }), users: un, self: user, base, headers: hdrs, fetchFn }); if (n) log(`Bounces found and marked: ${n}.`); return n; }
     catch (e) { log(`Could not read bounces: ${String(e.message || e).slice(0, 120)}`); return 0; }
   };
-  if (await sync()) {
-    log('New bounces were marked, so this batch changed. Open the admin panel again and use the new code. Nothing sent.');
-    return { sent: 0, stop: 'bounces' };
-  }
   const a = analyze({ unconfirmed: un, confirmed });
   const ids = new Map(un.map((u) => [u.email, u.id]));
-  const batch = nextBatch(a.rows);
+  const batch = nextBatch(a.rows, undefined, now);
   const expected = batchCode(batch.map((r) => r.email));
   log(`Could get the email: ${a.mailable}. Already got it: ${a.mailed}. This batch: ${batch.length}.`);
 
@@ -66,17 +62,22 @@ export async function run({
   }
   const recent = a.rows.filter((r) => r.mailed && now - Date.parse(r.mailed) < DAY_GAP_MS).length;
   if (recent) { log(`A batch already went out in the last 20 hours (${recent} emails). One batch a day keeps Gmail happy. Nothing sent.`); return { sent: 0, stop: 'today' }; }
+  // Mail that came back since the admin looked: marked, and left out of this batch (never added to it).
+  await sync();
+  const gone = new Set(un.filter((u) => u.bounced).map((u) => u.email));
+  const send = batch.filter((r) => !gone.has(r.email));
+  if (send.length < batch.length) log(`Left out of this batch because their mail came back: ${batch.length - send.length}.`);
 
   let sent = 0, skipped = 0, conn = null;
   try {
     conn = await smtp({ user, pass, fromName: 'Iron Log' });
-    for (const r of batch.slice(0, BATCH)) {
+    for (const r of send.slice(0, BATCH)) {
       if (!validAddress(r.email)) { skipped++; continue; }
       await conn.send(r.email, FOLLOWUP.subject, FOLLOWUP.body, FOLLOWUP.html, mailExtras(user));
       sent++;
       // Mark right away so a second run can never email the same person again.
       await call(`users/${ids.get(r.email)}`, { method: 'PUT', body: JSON.stringify({ app_metadata: { followup_sent_at: new Date().toISOString() } }) });
-      if (sent < batch.length) await sleep(gapMs);
+      if (sent < send.length) await sleep(gapMs);
     }
   } catch (e) {
     log(`Stopped after ${sent} sent: ${String(e.message || e).slice(0, 160)}`);

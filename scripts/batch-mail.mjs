@@ -73,17 +73,13 @@ export async function sendBatch(cfg, {
   }
 
   const users = await loadUsers({ base, headers, fetchFn });
-  // Mail that came back since the last batch: marked first, so it is never sent again.
+  // Mail that came back: marked, so it is never sent again.
   const sync = async () => {
     try { const n = await markBounces({ bounces: await bounceFn({ user, pass }), users, self: user, base, headers, fetchFn }); if (n) log(`Bounces found and marked: ${n}.`); return n; }
     catch (e) { log(`Could not read bounces: ${String(e.message || e).slice(0, 120)}`); return 0; }
   };
-  if (await sync()) {
-    log('New bounces were marked, so this batch changed. Open the admin panel again and use the new code. Nothing sent.');
-    return { sent: 0, stop: 'bounces' };
-  }
   const st = cfg.stats(users);
-  const batch = cfg.batch(users);
+  const batch = cfg.batch(users, undefined, now);
   const expected = batchCode(batch.map((u) => u.email));
   log(`Could get the email: ${st.can}. Already got it: ${st.mailed}. Said «إلغاء»: ${st.optout}. This batch: ${batch.length}.`);
   if (!batch.length) { log('Everyone who could get it already did. Nothing sent.'); return { sent: 0, stop: 'done' }; }
@@ -93,11 +89,15 @@ export async function sendBatch(cfg, {
   }
   const recent = users.filter((u) => u[cfg.field] && now - Date.parse(u[cfg.field]) < DAY_GAP_MS).length;
   if (recent) { log(`A batch already went out in the last 20 hours (${recent} emails). One batch a day keeps Gmail happy. Nothing sent.`); return { sent: 0, stop: 'today' }; }
+  // Mail that came back since the admin looked: marked, and left out of this batch (never added to it).
+  await sync();
+  const send = batch.filter((u) => !u.bounced);
+  if (send.length < batch.length) log(`Left out of this batch because their mail came back: ${batch.length - send.length}.`);
 
   let sent = 0, conn = null;
   try {
     conn = await smtp({ user, pass, fromName: 'Iron Log' });
-    for (const u of batch) {
+    for (const u of send) {
       if (!validAddress(u.email)) continue;
       const m = cfg.mail(u);
       await conn.send(u.email, m.subject, m.text, m.html, mailExtras(user));
@@ -105,7 +105,7 @@ export async function sendBatch(cfg, {
       // Mark right away so a second run can never email the same person again.
       const res = await fetchFn(`${base}/auth/v1/admin/users/${u.id}`, { method: 'PUT', headers, body: JSON.stringify({ app_metadata: { [cfg.key]: new Date().toISOString() } }) });
       if (!res.ok) throw new Error(`could not mark as sent: HTTP ${res.status}`);
-      if (sent < batch.length) await sleep(gapMs);
+      if (sent < send.length) await sleep(gapMs);
     }
   } catch (e) {
     log(`Stopped after ${sent} sent: ${String(e.message || e).slice(0, 160)}`);

@@ -100,10 +100,10 @@ test('admin: the check-in email card shows the next batch and its code, nothing 
   const rows = { unconfirmed: [
     { email: 'lost.one@yahoo.com', created_at: '2026-12-18T09:00:00Z', sent_at: '2026-12-18T09:00:01Z' },
     { email: 'done@corp.com', created_at: '2026-12-17T09:00:00Z', sent_at: '2026-12-17T09:00:01Z', mailed: '2026-12-19T10:00:00Z' }], confirmed: [] };
-  const h = A.unconfirmedHTML(rows);
+  const h = A.unconfirmedHTML(rows, { now: Date.parse('2026-12-21T12:00:00Z') });
   const t = text(h);
   assert.match(t, /اتبعت 1 من 2/);
-  assert.match(t, /كود الدفعة \( ?1 ?\) [0-9A-Z]{6}/);
+  assert.match(t, /كود الدفعة \( ?1 ?، الأقدم الأول\) [0-9A-Z]{6}/);
   assert.match(t, /Follow-up email ← Run workflow/);
   assert.doesNotMatch(t, /نص الإيميل/, 'no email text in the panel');
   const all = text(A.unconfirmedHTML({ ...rows, unconfirmed: rows.unconfirmed.map((r) => ({ ...r, mailed: '2026-12-19T10:00:00Z' })) }));
@@ -138,4 +138,16 @@ test('bounced: the reason the inbox gave shows', () => {
   const now = '2026-12-19T10:00:00Z';
   const t = text(A.unconfirmedHTML({ unconfirmed: [{ email: 'a.b@gmail.com', sent_at: now, created_at: now, bounced: now, bounce_reason: 'full' }], confirmed: [] }));
   assert.match(t, /الإيميل رجع: صندوقه مليان/);
+});
+
+test('batch: oldest first, and nobody who signed up in the last 2 days (the admin\'s rule)', async () => {
+  const { nextBatch: nb } = await import('../js/unconfirmed.js');
+  const now = Date.parse('2026-12-20T13:00:00Z');
+  const rows = [
+    { email: 'new@x.com', created_at: '2026-12-20T09:00:00Z', mailable: true },
+    { email: 'old@x.com', created_at: '2026-12-17T09:00:00Z', mailable: true },
+    { email: 'two.days@x.com', created_at: '2026-12-18T12:00:00Z', mailable: true },
+    { email: 'oldest@x.com', created_at: '2026-12-16T09:00:00Z', mailable: true }];
+  assert.deepEqual(nb(rows, 25, now).map((r) => r.email), ['oldest@x.com', 'old@x.com', 'two.days@x.com']);
+  assert.deepEqual(nb(rows, 25, now + 2 * 86400e3).map((r) => r.email), ['oldest@x.com', 'old@x.com', 'two.days@x.com', 'new@x.com'], 'two days later they are in, at the end');
 });

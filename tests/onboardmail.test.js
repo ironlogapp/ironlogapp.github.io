@@ -27,7 +27,7 @@ test('text: exactly the approved words, no name, one web link, logo signature, �
   assert.match(ONBOARD_MAIL.html, /بكلمة «إلغاء»/);
 });
 
-const T = (h) => new Date(Date.parse('2026-12-17T00:00:00Z') + h * 3600e3).toISOString();
+const T = (h) => new Date(Date.parse('2026-12-10T00:00:00Z') + h * 3600e3).toISOString();
 const NOW = Date.parse('2026-12-20T12:00:00Z');
 function world() {
   const auth = [], profiles = [], records = [];
@@ -109,7 +109,7 @@ test('admin: a «ما كمّلوش بياناتهم» filter with the count, the
   const t = text(A.onboardHTML(users, {}));
   assert.match(t, /أكدوا وما كمّلوش بياناتهم 35/);
   assert.match(t, /اتبعت 0 من 31/);
-  assert.match(t, /كود الدفعة \( ?25 ?\) [0-9A-Z]{6}/);
+  assert.match(t, /كود الدفعة \( ?25 ?، الأقدم الأول\) [0-9A-Z]{6}/);
   assert.match(t, /Finish details email/);
   assert.match(t, /user6@gmail\.com/);
   assert.doesNotMatch(t, /user1@gmail\.com/, 'finished people are not in it');

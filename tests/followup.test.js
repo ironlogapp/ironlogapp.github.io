@@ -90,6 +90,16 @@ test('sender: right code sends exactly the batch the admin saw, marks each, then
   assert.ok(!m.sent.some((x) => x.to === 'full.box@gmail.com'), 'a bounced address is never emailed');
 });
 
+test('sender: a bounce that came after the admin looked is left out, and the admin\'s code still works', async () => {
+  const list = users(); const sb = fakeSupabase(list); const m = fakeSmtp();
+  const seen = nextBatch(analyze(asData(list)).rows).map((r) => r.email);
+  const logs = [];
+  const r = await run({ ...base, code: batchCode(seen), bounceFn: async () => [{ email: seen[1], reason: 'not_found' }], fetchFn: sb.fetchFn, smtp: m.smtp, log: (x) => logs.push(x) });
+  assert.equal(r.sent, seen.length - 1);
+  assert.ok(!m.sent.some((x) => x.to === seen[1]));
+  assert.match(logs.join(' '), /Left out of this batch because their mail came back: 1/);
+});
+
 test('sender: an SMTP error stops the batch; what went out stays marked', async () => {
   const list = users(); const sb = fakeSupabase(list); let n = 0;
   const smtp = async () => ({ send: async () => { if (++n === 3) throw new Error('SMTP 550: limit'); }, close: async () => {} });

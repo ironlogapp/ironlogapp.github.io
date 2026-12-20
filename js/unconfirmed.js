@@ -155,8 +155,11 @@ export const FOLLOWUP = {
 };
 
 // The next people to email: could get it and haven't yet, oldest sign-up first.
-export function nextBatch(rows, size = BATCH) {
-  return rows.filter((r) => r.mailable && !r.mailed)
+// The admin's rule (Dec 20 2026): oldest sign-ups first, and nobody from the last 2 days yet.
+export const MIN_AGE_MS = 2 * 86400e3;
+export const oldEnough = (created, now = Date.now()) => !created || Date.parse(created) <= now - MIN_AGE_MS;
+export function nextBatch(rows, size = BATCH, now = Date.now()) {
+  return rows.filter((r) => r.mailable && !r.mailed && oldEnough(r.created_at, now))
     .sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')) || a.email.localeCompare(b.email))
     .slice(0, size);
 }
