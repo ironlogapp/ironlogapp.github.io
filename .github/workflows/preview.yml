@@ -1,0 +1,112 @@
+# A test copy of the app at <site>/preview/, built from another branch, for the admin to try on
+# their own phone before anything reaches users. Runs only when started by hand (Run workflow).
+#
+# GitHub Pages serves one site per repo, so this re-publishes the live app too, built from main
+# exactly like deploy.yml and with the SAME cache name as the live deploy (taken from the last
+# commit that changed the app, not this file), so phones see no update and nothing changes for users.
+#
+# The copy keeps to itself: its own offline cache (it never deletes the live app's cache), its own
+# on-phone database name, notifications off (no key), and search engines told to skip it.
+name: Preview copy (/preview/)
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Branch for the test copy'
+        required: true
+        default: fix-boot-cache
+        type: string
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: live
+          fetch-depth: 0
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          path: preview
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Run the tests of both
+        run: |
+          (cd live && npm test)
+          (cd preview && npm test)
+
+      - id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Build the live app and the test copy
+        env:
+          BASE_URL: ${{ steps.pages.outputs.base_url }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+          FACEBOOK_URL: ${{ vars.FACEBOOK_URL }}
+          VAPID_PUBLIC_KEY: ${{ vars.VAPID_PUBLIC_KEY }}
+        run: |
+          set -e
+          CSP="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' ${SUPABASE_URL}; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+          build() {  # build <source> <out> <vapid key> <cache name> <og base>
+            mkdir -p "$2"
+            (cd "$1" && cp -r index.html privacy.html styles.css manifest.webmanifest sw.js fonts icons js "$2/")
+            VAPID="$3" node -e '
+              const c = { SUPABASE_URL: process.env.SUPABASE_URL || "", SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY || "",
+                INSTAGRAM_URL: "https://instagram.com/ahmedgalal.fit", FACEBOOK_URL: process.env.FACEBOOK_URL || "", VAPID_PUBLIC_KEY: process.env.VAPID || "" };
+              require("fs").writeFileSync(process.argv[1] + "/config.js", "window.IRONLOG_CONFIG = " + JSON.stringify(c, null, 2) + ";\n");
+            ' "$2"
+            sed -i "s/const VERSION = 'ironlog-dev';/const VERSION = '$4';/" "$2/sw.js"
+            grep -q "const VERSION = '$4';" "$2/sw.js"
+            sed -i "s#content=\"icons/icon-512.png\"#content=\"$5/icons/icon-512.png\"#" "$2/index.html"
+            sed -i "s#<meta property=\"og:title\"#<meta property=\"og:url\" content=\"$5/\">\n<meta property=\"og:title\"#" "$2/index.html"
+            sed -i "s#<meta charset=\"utf-8\">#<meta charset=\"utf-8\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"${CSP}\">#" "$2/index.html"
+            grep -q 'Content-Security-Policy' "$2/index.html"
+          }
+          # 1) The live app, same files and same cache name as its last real deploy.
+          LIVE_SHA=$(git -C live log -1 --format=%H -- . ':(exclude).github')
+          build "$PWD/live" "$PWD/_site" "$VAPID_PUBLIC_KEY" "ironlog-${LIVE_SHA::12}" "$BASE_URL"
+          touch _site/.nojekyll
+          # 2) The test copy.
+          P_SHA=$(git -C preview rev-parse HEAD)
+          P="$PWD/_site/preview"
+          build "$PWD/preview" "$P" "" "ironlog-preview-${P_SHA::12}" "$BASE_URL/preview"
+          # Its service worker only ever clears its own old caches, never the live app's.
+          node -e '
+            const f = process.argv[1], fs = require("fs"); let s = fs.readFileSync(f, "utf8");
+            const a = "keys.filter((k) => k !== VERSION && k !== BADGE)";
+            if (!s.includes(a)) throw new Error("sw.js changed: check the cache clean-up line");
+            s = s.replace(a, "keys.filter((k) => k.startsWith(\"ironlog-preview-\") && k !== VERSION)");
+            fs.writeFileSync(f, s);
+          ' "$P/sw.js"
+          # Its own on-phone database, so it never touches the live app's data.
+          sed -i "s/const DB_NAME = 'ironlog',/const DB_NAME = 'ironlog-preview',/" "$P/js/db.js"
+          grep -q "const DB_NAME = 'ironlog-preview'," "$P/js/db.js"
+          sed -i "s#<meta charset=\"utf-8\">#<meta charset=\"utf-8\">\n<meta name=\"robots\" content=\"noindex\">#" "$P/index.html"
+          sed -i 's/"name": "Iron Log"/"name": "Iron Log (test)"/' "$P/manifest.webmanifest"
+          echo "Live cache: ironlog-${LIVE_SHA::12} · Test copy cache: ironlog-preview-${P_SHA::12}"
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - uses: actions/deploy-pages@v4
