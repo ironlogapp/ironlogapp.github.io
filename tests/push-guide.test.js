@@ -110,7 +110,7 @@ test('test countdown: closes with «وصل ✅» when the notification arrives, 
   document.getElementById = () => host; document.querySelector = () => null; document.querySelectorAll = () => []; document.body = { ...fakeEl(), appendChild() {} };
   let cb = null, stopped = 0, renders = 0;
   const listen = (f) => { cb = f; return () => { stopped++; }; };
-  const st = G.openTestWait({ seconds: 90, listen, rerender: () => { renders++; }, onTimeout: () => { throw new Error('no timeout expected'); } });
+  const st = G.openTestWait({ seconds: 60, listen, rerender: () => { renders++; }, onTimeout: () => { throw new Error('no timeout expected'); } });
   assert.equal(st.phase, 'wait');
   cb('remind'); assert.equal(st.phase, 'wait', 'another notification is not the test');
   cb('test'); assert.equal(st.phase, 'arrived'); assert.equal(stopped, 1);

@@ -127,7 +127,7 @@ export function openGuide(b, opts = {}, reason = '', onTest = null) {
 // After «جرّب إشعار»: a small countdown while the test is on its way. It closes by itself with «وصل ✅»
 // when the notification arrives (the app hears it from sw.js), or opens the steps when time runs out.
 // «وصلني» is there too, in case the phone held the app in the background and the app didn't hear it.
-export const TEST_WAIT_S = 90;
+export const TEST_WAIT_S = 60;   // a run takes about 20 to 30 seconds from the tap (measured Dec 20)
 const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 export function testWaitSheet(st, fem = false) {
   const en = isEn();
