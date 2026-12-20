@@ -55,7 +55,7 @@ export const ANNOUNCEMENTS = [
   },
   {
     // Only people whose today (their own date) is a training day and who haven't trained yet (his rule).
-    id: 'trainday-nudge-2026-12-20', at: '2026-12-20T19:22:00Z', sent: false, only: 'trainday-not-trained', // sent by hand on his yes
+    id: 'trainday-nudge-2026-12-20', at: '2026-12-20T19:22:00Z', sent: true, only: 'trainday-not-trained', // went out 19:22Z by hand to 44 phones, never again
     ar: { title: 'خلّصت تمرينتك ولا لسه يا بطل؟ 💪', titleF: 'خلّصتي تمرينتك ولا لسه يا بطلة؟ 💪', m: 'تمرينة سيئة أحسن من إنك ما تتمرنش خالص. لسه فيه وقت 🔥', f: 'تمرينة سيئة أحسن من إنك ما تتمرنيش خالص. لسه فيه وقت 🔥' },
     en: { title: 'Done with your workout yet, champ? 💪', body: 'A bad workout beats no workout at all. There\'s still time 🔥' }
   }
