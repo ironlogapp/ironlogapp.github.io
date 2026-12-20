@@ -326,9 +326,8 @@ export const home = {
       const res = await r;
       nudgeBusy = false;
       render();
-      if (res === 'on') toast(L('الإشعارات اشتغلت', 'Notifications are on'));
-      else if (res === 'denied') toast(L(isFem() ? 'الموبايل رفض الإشعارات. تقدري تشغّليها من إعدادات الموبايل.' : 'الموبايل رفض الإشعارات. تقدر تشغّلها من إعدادات الموبايل.', 'The phone blocked notifications. You can allow them in your phone\'s settings.'), 5000);
-      else toast(L('حصلت مشكلة، جرّب تاني كمان شوية', 'Something went wrong, try again in a bit'));
+      const msg = push.enableMessage(res, isFem());
+      toast(msg.text, msg.ms);
     },
     start: (el) => {
       const prog = M.activeProgram();

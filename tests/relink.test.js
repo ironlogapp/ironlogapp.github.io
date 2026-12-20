@@ -89,3 +89,30 @@ test('not signed in: nothing is linked', async () => {
   assert.equal(!!(await push.refresh(false, 4)), false);
   assert.equal(calls.length, 0);
 });
+
+// Seen on an Android phone: the button stayed on «لحظة…» forever. Every step now has a time limit.
+test('turning on never spins forever: no answer to the permission prompt, push service silent, clear messages', async () => {
+  await db.wipe(); signIn('friend');
+  Object.assign(push.LIMITS, { permission: 30, sw: 30, subscribe: 30, save: 30 });
+  const real = { ask: Notification.requestPermission, subscribe: pushManager.subscribe };
+  try {
+    Notification.permission = 'default';
+    Notification.requestPermission = () => new Promise(() => {});          // the prompt never answers
+    assert.equal(await push.enable({}), 'no-answer');
+    assert.match(push.enableMessage('no-answer').text, /ما ظهرش طلب الإذن/);
+    assert.match(push.enableMessage('no-answer', true).text, /اسمحي/);
+    Notification.requestPermission = async () => 'default';                  // closed without a choice
+    assert.equal(await push.enable({}), 'dismissed');
+    Notification.permission = 'granted'; sub = null;
+    pushManager.subscribe = () => new Promise(() => {});                    // the push service never answers
+    assert.equal(await push.enable({}), 'no-service');
+    assert.match(push.enableMessage('no-service').text, /خدمة الإشعارات/);
+    assert.equal(push.state(), 'off');
+    pushManager.subscribe = real.subscribe;
+    assert.equal(await push.enable({}), 'on', 'works again once the phone answers');
+    assert.equal(push.enableMessage('on').text, 'الإشعارات اشتغلت');
+  } finally {
+    Notification.requestPermission = real.ask; pushManager.subscribe = real.subscribe;
+    Object.assign(push.LIMITS, { permission: 30000, sw: 10000, subscribe: 20000, save: 15000 });
+  }
+});

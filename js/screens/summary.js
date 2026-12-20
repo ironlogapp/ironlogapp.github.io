@@ -96,9 +96,8 @@ function askNotifications(id) {
           const res = await r;
           busy = false;
           close();
-          if (res === 'on') toast(L('الإشعارات اشتغلت', 'Notifications are on'));
-          else if (res === 'denied') toast(L(fem ? 'الموبايل رفض الإشعارات. تقدري تشغّليها من إعدادات الموبايل.' : 'الموبايل رفض الإشعارات. تقدر تشغّلها من إعدادات الموبايل.', 'The phone blocked notifications. You can allow them in your phone\'s settings.'), 5000);
-          else toast(L(fem ? 'حصلت مشكلة، جرّبي تاني من الإعدادات' : 'حصلت مشكلة، جرّب تاني من الإعدادات', 'Something went wrong, try again from Settings'));
+          const msg = push.enableMessage(res, fem);
+          toast(msg.text, msg.ms);
         }
       }
     });

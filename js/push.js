@@ -4,7 +4,7 @@
 // the PR notification is shown right here when a workout with a new record is finished.
 import * as db from './db.js';
 import * as api from './api.js';
-import { lang } from './i18n.js';
+import { lang, isEn } from './i18n.js';
 import { defaultPrefs, cleanPrefs, buildMessage, b64uToBytes, bytesToB64u, okPublicKey, okEndpoint, nudgeIsHidden, nudgeHidePress, askKind, askShown } from './push-core.js';
 
 const CFG = window.IRONLOG_CONFIG || {};
@@ -53,9 +53,16 @@ function context(fem) {
   return { lang: lang(), tz, fem: !!fem };
 }
 
+// Every step of turning notifications on has a time limit, so the button never spins forever
+// (seen on Android: the permission prompt or the push service sometimes never answers).
+export const LIMITS = { permission: 30000, sw: 10000, subscribe: 20000, save: 15000 };
+function within(promise, ms, code) {
+  let t;
+  const timeout = new Promise((_, rej) => { t = setTimeout(() => rej(new Error(code)), ms); });
+  return Promise.race([Promise.resolve(promise), timeout]).finally(() => clearTimeout(t));
+}
 async function registration() {
-  const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('sw timeout')), 10000));
-  return Promise.race([navigator.serviceWorker.ready, timeout]);
+  return within(navigator.serviceWorker.ready, LIMITS.sw, 'sw timeout');
 }
 
 async function save(sub, p) {
@@ -71,23 +78,43 @@ const sameKey = (sub) => {
 
 // Must be called straight from the button press (iPhone only asks for permission inside a tap).
 // Returns 'on' | 'denied' | 'error'.
+// Returns 'on' | 'denied' | 'dismissed' | 'no-answer' | 'no-service' | 'error'.
 export async function enable({ perWeek = 3, fem = false } = {}) {
-  let perm;
-  try { perm = await Notification.requestPermission(); } catch { perm = Notification.permission; }
-  if (perm !== 'granted') return perm === 'denied' ? 'denied' : 'error';
+  let perm = Notification.permission;
+  if (perm !== 'granted') {
+    try { perm = await within(Notification.requestPermission(), LIMITS.permission, 'no-answer'); }
+    catch (e) { perm = e && e.message === 'no-answer' ? 'no-answer' : Notification.permission; }
+  }
+  if (perm === 'no-answer') return Notification.permission === 'granted' ? link(perWeek, fem) : 'no-answer';
+  if (perm !== 'granted') return perm === 'denied' ? 'denied' : 'dismissed';
   return link(perWeek, fem);
+}
+
+// What to tell the person after enable(). null when it worked.
+export function enableMessage(res, fem = false) {
+  const g = (m, f) => (fem ? f : m);
+  const T = (ar, en) => (isEn() ? en : ar);   // the Arabic here is already worded for him or her
+  if (res === 'on') return { text: T('الإشعارات اشتغلت', 'Notifications are on'), ms: 2500 };
+  if (res === 'denied') return { text: T(g('الموبايل رفض الإشعارات. تقدر تشغّلها من إعدادات الموبايل.', 'الموبايل رفض الإشعارات. تقدري تشغّليها من إعدادات الموبايل.'), 'The phone blocked notifications. You can allow them in your phone\'s settings.'), ms: 6000 };
+  if (res === 'dismissed') return { text: T(g('طلب الإذن اتقفل من غير اختيار. دوس تاني واختار «سماح».', 'طلب الإذن اتقفل من غير اختيار. دوسي تاني واختاري «سماح».'), 'The permission prompt closed without a choice. Tap again and choose Allow.'), ms: 6000 };
+  if (res === 'no-answer') return { text: T(g('الموبايل ما ظهرش طلب الإذن. اسمح بالإشعارات لـ Iron Log أو Chrome من إعدادات الموبايل، وبعدين ارجع دوس تاني.', 'الموبايل ما ظهرش طلب الإذن. اسمحي بالإشعارات لـ Iron Log أو Chrome من إعدادات الموبايل، وبعدين ارجعي دوسي تاني.'), 'The phone didn\'t show the permission prompt. Allow notifications for Iron Log or Chrome in your phone\'s settings, then tap again.'), ms: 9000 };
+  if (res === 'no-service') return { text: T(g('الموبايل ده مش قادر يوصل لخدمة الإشعارات. اتأكد إن Chrome محدّث وإن خدمات Google شغالة، وجرّب تاني.', 'الموبايل ده مش قادر يوصل لخدمة الإشعارات. اتأكدي إن Chrome محدّث وإن خدمات Google شغالة، وجرّبي تاني.'), 'This phone can\'t reach the notification service. Make sure Chrome is up to date and Google services are on, then try again.'), ms: 9000 };
+  return { text: T(g('حصلت مشكلة، اتأكد من النت وجرّب تاني', 'حصلت مشكلة، اتأكدي من النت وجرّبي تاني'), 'Something went wrong. Check your connection and try again.'), ms: 5000 };
 }
 
 // Ties this phone to the signed-in account (permission already given). Returns 'on' | 'error'.
 async function link(perWeek, fem) {
   try {
     const reg = await registration();
-    let sub = await reg.pushManager.getSubscription();
-    if (sub && !sameKey(sub)) { await sub.unsubscribe(); sub = null; }
-    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes(KEY) });
+    let sub = await within(reg.pushManager.getSubscription(), LIMITS.sw, 'sw timeout');
+    if (sub && !sameKey(sub)) { await within(sub.unsubscribe(), LIMITS.sw, 'sw timeout'); sub = null; }
+    if (!sub) {
+      try { sub = await within(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes(KEY) }), LIMITS.subscribe, 'no-service'); }
+      catch { return 'no-service'; }
+    }
     const base = meta().prefs ? cleanPrefs(meta().prefs) : defaultPrefs(perWeek);
     const p = cleanPrefs({ ...base, ...context(fem) });
-    await save(sub, p);
+    await within(save(sub, p), LIMITS.save, 'save timeout');
     setMeta({ on: true, prefs: p, at: Date.now() });
     return 'on';
   } catch {
