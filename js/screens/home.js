@@ -1,10 +1,10 @@
 // Home: today's workout (or resume), week strip, streak, quick stats, recent workouts.
 import { icon, esc, toast, en, n, toDisp, fromDisp, unitWord, WEEK_SHORT, WEEKDAYS, MONTHS, cExercises, cWeeks, cDays, fmtW } from '../ui.js';
 import { go, render, nav, open, close, confirm } from '../kit.js';
-import { L } from '../i18n.js';
+import { L, lang } from '../i18n.js';
 import * as M from '../model.js';
 import * as push from '../push.js';
-import { nudgeKind } from '../push-core.js';
+import { nudgeKind, buildMessage } from '../push-core.js';
 import { openGuide, guideFor } from '../push-guide.js';
 import { COACH, pick } from '../coach.js';
 import { nextDayIndex, streakWeeks, streakState, weekStart, addDays, dayKey, fmtInt, fmtNum, isWorking } from '../core.js';
@@ -32,7 +32,8 @@ function planNotice() {
 }
 
 // The "turn on notifications" card. Shows only to people who haven't turned them on. ✕ hides it for a week.
-export function nudgeCard(kind, fem = false, busy = false) {
+// preview = { title, body }: the reminder this person would get, drawn like a phone notification.
+export function nudgeCard(kind, fem = false, busy = false, preview = null) {
   if (!kind) return '';
   const F = (m, f) => (fem ? f : m);
   const shut = `<button class="nudge-x" data-a="nudgeHide" aria-label="${L('إخفاء', 'Hide')}">${icon('close', 16)}</button>`;
@@ -61,8 +62,15 @@ export function nudgeCard(kind, fem = false, busy = false) {
   }
   const chip = (t) => `<span class="nudge-chip">${t}</span>`;
   const on = L(F('شغّل الإشعارات', 'شغّلي الإشعارات'), 'Turn on notifications');
+  // His words (Dec 20): «شغّل الإشعارات عشان يوصلك كل جديد».
+  const pv = preview ? `<div class="nudge-pv mt12" aria-hidden="true">
+      <div class="row between"><span class="row" style="gap:6px"><img src="icons/icon-192.png" alt="" width="18" height="18" style="border-radius:5px"><span class="xs bold">Iron Log</span></span><span class="xs muted3">${L('دلوقتي', 'now')}</span></div>
+      <div class="small bold mt4">${esc(preview.title)}</div>
+      <div class="xs muted2 pv-body">${esc(preview.body)}</div>
+    </div>` : '';
   return `<section class="card tint nudge mt16">${shut}
-    ${head(on, L(F('عشان متفوّتش يوم تمرين', 'عشان متفوّتيش يوم تمرين'), 'So you never miss a training day'))}
+    ${head(L(F('شغّل الإشعارات عشان يوصلك كل جديد', 'شغّلي الإشعارات عشان يوصلك كل جديد'), 'Turn on notifications to get everything new'), L(F('كده هيوصلك تذكير زي ده في يوم تمرينك', 'كده هيوصلك تذكير زي ده في يوم تمرينك'), 'You\'ll get a reminder like this on your training days'))}
+    ${pv}
     <div class="row mt12" style="flex-wrap:wrap;gap:6px">${chip(L('تذكير يوم التمرين', 'Training-day reminder'))}${chip(L('رقم قياسي جديد 🏆', 'New record 🏆'))}${chip(L('ملخص الأسبوع', 'Weekly summary'))}</div>
     <button class="btn btn-primary mt12" style="height:52px;font-size:16px" data-a="nudgeOn"${busy ? ' disabled' : ''}>${busy ? (typeof busy === 'string' ? esc(busy) : L('لحظة…', 'One moment…')) : on}</button>
     ${push.risky() ? `<div class="xs mt8" style="text-align:center;color:var(--warn, #f5a524)">${L(F('على المتصفح ده الإشعارات ساعات ما بتشتغلش، الأضمن Chrome', 'على المتصفح ده الإشعارات ساعات ما بتشتغلش، الأضمن Chrome'), 'Notifications may not work in this browser. Chrome works best.')}</div>` : ''}
@@ -264,7 +272,7 @@ export const home = {
         ${streak ? `<span class="pill accent">${icon('flame', 16)}${cWeeks(streak)} ${L('ورا بعض', 'in a row')}</span>` : ''}
       </div>
       <p class="coach-line mt12">${coachLine(fin, streak, now)}</p>
-      ${nudgeCard(nudgeKind(push.state(), push.nudgeHidden()), isFem(), nudgeBusy)}
+      ${nudgeCard(nudgeKind(push.state(), push.nudgeHidden()), isFem(), nudgeBusy, buildMessage('remind', { dayName: prog && prog.days.length ? prog.days[nextDayIndex(prog, fin)]?.name || '' : '' }, { lang: lang(), fem: isFem() }))}
       <div class="week mt12" role="list" aria-label="${L('الأسبوع ده', 'This week')}">${week}</div>
       ${streakLine(sState)}
       ${!open_ && planIsOld(prog, s) ? planNotice() : ''}
