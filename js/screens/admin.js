@@ -270,7 +270,7 @@ export function sendWhen(t, now = new Date()) {
 // ---------- the users' email «من أوائل عيلة Iron Log» ----------
 // The email exactly as it arrives (our own template; names are escaped), a white card like a mail app.
 export function mailPreviewHTML(m) {
-  const inner = m.html.slice(m.html.indexOf('<div dir="rtl"'), m.html.lastIndexOf('</div>') + 6);
+  const inner = m.html.slice(m.html.indexOf('<div dir="rtl"'), m.html.lastIndexOf('</div>') + 6).replace(/cid:ironlog-logo/g, 'icons/icon-192.png');
   return `<div class="mt8" style="background:#fff;color:#111;border-radius:14px;overflow:hidden">
     <div style="padding:12px 20px 0;font-size:13px;color:#555;text-align:right" dir="rtl">${L('العنوان', 'Subject')}: <b style="color:#111">${esc(m.subject)}</b></div>${inner}</div>`;
 }

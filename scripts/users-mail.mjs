@@ -5,7 +5,7 @@
 // Each person once (marked in Supabase), at most one batch a day, never to anyone who replied «إلغاء»
 // or whose mail came back. The Actions log of a public repo is public: counts only, never emails.
 import { usersMail, usersBatch, usersMailStats, batchCode } from '../js/usersmail.js';
-import { open, validAddress } from './smtp.mjs';
+import { open, validAddress, mailExtras } from './smtp.mjs';
 import { findBounces, markBounces } from './bounces.mjs';
 
 const env = (k) => (process.env[k] || '').trim();
@@ -65,7 +65,7 @@ export async function run({
     const conn = await smtp({ user, pass, fromName: 'Iron Log' });
     for (const s of [{ name: 'أحمد', gender: 'male' }, { name: 'سارة', gender: 'female' }]) {
       const m = usersMail(s);
-      await conn.send(user, m.subject, m.text, m.html);
+      await conn.send(user, m.subject, m.text, m.html, mailExtras(user));
     }
     await conn.close();
     log('Test: 2 emails sent to the app\'s own mailbox. Nobody else got anything.');
@@ -100,7 +100,7 @@ export async function run({
     for (const u of batch) {
       if (!validAddress(u.email)) continue;
       const m = usersMail(u);
-      await conn.send(u.email, m.subject, m.text, m.html);
+      await conn.send(u.email, m.subject, m.text, m.html, mailExtras(user));
       sent++;
       // Mark right away so a second run can never email the same person again.
       const res = await fetchFn(`${base}/auth/v1/admin/users/${u.id}`, { method: 'PUT', headers, body: JSON.stringify({ app_metadata: { users_mail_sent_at: new Date().toISOString() } }) });

@@ -4,7 +4,7 @@
 // batch's code. Each person gets it once (marked in Supabase), at most one batch a day.
 // The Actions log of a public repo is public, so this prints counts only, never emails.
 import { analyze, nextBatch, batchCode, BATCH, FOLLOWUP } from '../js/unconfirmed.js';
-import { open, validAddress } from './smtp.mjs';
+import { open, validAddress, mailExtras } from './smtp.mjs';
 import { findBounces, markBounces } from './bounces.mjs';
 
 const env = (k) => (process.env[k] || '').trim();
@@ -72,7 +72,7 @@ export async function run({
     conn = await smtp({ user, pass, fromName: 'Iron Log' });
     for (const r of batch.slice(0, BATCH)) {
       if (!validAddress(r.email)) { skipped++; continue; }
-      await conn.send(r.email, FOLLOWUP.subject, FOLLOWUP.body, FOLLOWUP.html);
+      await conn.send(r.email, FOLLOWUP.subject, FOLLOWUP.body, FOLLOWUP.html, mailExtras(user));
       sent++;
       // Mark right away so a second run can never email the same person again.
       await call(`users/${ids.get(r.email)}`, { method: 'PUT', body: JSON.stringify({ app_metadata: { followup_sent_at: new Date().toISOString() } }) });

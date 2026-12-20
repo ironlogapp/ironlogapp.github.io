@@ -44,7 +44,7 @@ test('names: first word only, nothing that breaks the email', () => {
 test('html: right to left, logo signature, plain-text version too', () => {
   const m = usersMail({ name: 'أحمد', gender: 'male' });
   assert.match(m.html, /dir="rtl"/);
-  assert.match(m.html, /<img src="https:\/\/ironlogapp\.github\.io\/icons\/icon-192\.png"/);
+  assert.match(m.html, /<img src="cid:ironlog-logo"/);
   assert.match(m.html, /فريق Iron Log<\/div>/);
   const msg = buildMessage({ from: 'ironlog21@gmail.com', fromName: 'Iron Log', to: 'a@x.com', subject: m.subject, text: m.text, html: m.html });
   assert.match(msg, /Content-Type: multipart\/alternative; boundary="([^"]+)"/);
@@ -129,7 +129,7 @@ test('sender: TEST goes to the app inbox only; wrong code sends nothing; right c
   assert.deepEqual(got.map((x) => x.to), seen.map((u) => u.email));
   assert.equal(got[0].s, 'محمد، إنت من أوائل عيلة Iron Log 🤍');
   assert.equal(got[1].s, 'سارة، إنتِ من أوائل عيلة Iron Log 🤍');
-  assert.match(got[2].h, /<img src="https:\/\/ironlogapp\.github\.io/);
+  assert.match(got[2].h, /<img src="cid:ironlog-logo"/);
   assert.ok(!logs.join(' ').includes('@gmail'), 'no emails in the public log');
   const next = usersBatch(w.asAdmin());
   assert.equal(next.length, 22);
@@ -146,7 +146,7 @@ test('admin: the emails tab shows the email, the next batch, its code and the «
   const t = text(h);
   assert.match(t, /ينفع يوصلهم 122/);
   assert.match(t, /أحمد، إنت من أوائل عيلة Iron Log/);
-  assert.match(h, /<img src="https:\/\/ironlogapp\.github\.io\/icons\/icon-192\.png"/);
+  assert.match(h, /<img src="icons\/icon-192\.png"/);
   assert.match(t, /الدفعة الجاية 100 من 122 لسه/);
   assert.match(t, /كود الدفعة [0-9A-Z]{6}/);
   assert.match(t, /TEST/);
@@ -167,6 +167,23 @@ test('test send: three emails to the one address given, nothing else', async () 
   assert.equal(r.sent, 3);
   assert.deepEqual([...new Set(sent.map((x) => x.to))], ['t@gmail.com']);
   assert.match(sent[2].s, /بيطمن عليك/);
-  for (const x of sent) assert.match(x.h, /icon-192\.png/, 'logo signature on all three');
+  for (const x of sent) assert.match(x.h, /cid:ironlog-logo/, 'logo signature on all three');
+  assert.ok(!sent.some((x) => /تجربة/.test(x.s)), 'the real subject, no test prefix');
   assert.ok(!logs.join(' ').includes('t@gmail.com'));
+});
+
+test('message: the logo inside the email, an unsubscribe header, one link in the follow-up', async () => {
+  const { mailExtras } = await import('../scripts/smtp.mjs');
+  const { FOLLOWUP } = await import('../js/unconfirmed.js');
+  const m = usersMail({ name: 'أحمد', gender: 'male' });
+  const ex = mailExtras('ironlog21@gmail.com');
+  assert.equal(ex.inline[0].cid, 'ironlog-logo');
+  assert.ok(ex.inline[0].data.length > 1000);
+  const msg = buildMessage({ from: 'ironlog21@gmail.com', to: 'a@x.com', subject: m.subject, text: m.text, html: m.html, ...ex });
+  assert.match(msg, /^List-Unsubscribe: <mailto:ironlog21@gmail\.com\?subject=unsubscribe>$/m);
+  assert.match(msg, /Content-Type: multipart\/related; boundary=/);
+  assert.match(msg, /^Content-ID: <ironlog-logo>$/m);
+  assert.doesNotMatch(m.html, /https:\/\/ironlogapp\.github\.io\/icons/, 'no picture fetched from the site');
+  assert.equal((FOLLOWUP.html.match(/<a href="https/g) || []).length, 1, 'one web link in the follow-up');
+  assert.equal((m.html.match(/<a href="https/g) || []).length, 1, 'one web link in the users email');
 });
