@@ -1,7 +1,7 @@
 // The full screen that asks to turn notifications on, right after a finished workout.
 // Two versions: 'enable' (the phone can turn them on now) and 'install' (iPhone in Safari: add to Home Screen first).
 // When it shows and how often is decided in push-core (askKind); this file only draws it.
-import { icon } from './ui.js';
+import { icon, esc } from './ui.js';
 import { L } from './i18n.js';
 
 const SHARE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0A84FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>';
@@ -35,7 +35,7 @@ export function askSheet(kind, fem = false, busy = false) {
     ${ben('🏆', L('رقم قياسي جديد', 'New record'), L(F('أول ما تكسر رقمك في أي تمرين', 'أول ما تكسري رقمك في أي تمرين'), 'The moment you beat your best on any exercise'))}
     ${ben('⏰', L('تذكير يوم تمرينك', 'Training-day reminder'), L(F('في الساعة اللي تختارها، أيام تمرينك بس', 'في الساعة اللي تختاريها، أيام تمرينك بس'), 'At the hour you pick, on your training days only'))}
     ${ben('📊', L('ملخص الأسبوع', 'Weekly summary'), L(F('كل جمعة: اتمرنت كام مرة ورفعت كام', 'كل جمعة: اتمرنتي كام مرة ورفعتي كام'), 'Every Friday: how often you trained and how much you lifted'))}
-    <button class="btn btn-primary ask-go" data-a="askOn"${busy ? ' disabled' : ''}>${busy ? L('لحظة…', 'One moment…') : on}</button>
+    <button class="btn btn-primary ask-go" data-a="askOn"${busy ? ' disabled' : ''}>${busy ? (typeof busy === 'string' ? esc(busy) : L('لحظة…', 'One moment…')) : on}</button>
     ${later}
   </div>`;
 }

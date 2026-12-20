@@ -93,7 +93,7 @@ test('not signed in: nothing is linked', async () => {
 // Seen on an Android phone: the button stayed on «لحظة…» forever. Every step now has a time limit.
 test('turning on never spins forever: no answer to the permission prompt, push service silent, clear messages', async () => {
   await db.wipe(); signIn('friend');
-  Object.assign(push.LIMITS, { permission: 30, sw: 30, subscribe: 30, save: 30 });
+  Object.assign(push.LIMITS, { permission: 30, sw: 30, subscribe: 30, save: 30, total: 1000 });
   const real = { ask: Notification.requestPermission, subscribe: pushManager.subscribe };
   try {
     Notification.permission = 'default';
@@ -113,6 +113,30 @@ test('turning on never spins forever: no answer to the permission prompt, push s
     assert.equal(push.enableMessage('on').text, 'الإشعارات اشتغلت');
   } finally {
     Notification.requestPermission = real.ask; pushManager.subscribe = real.subscribe;
-    Object.assign(push.LIMITS, { permission: 30000, sw: 10000, subscribe: 20000, save: 15000 });
+    Object.assign(push.LIMITS, { permission: 20000, sw: 8000, subscribe: 15000, save: 12000, total: 35000 });
+  }
+});
+
+test('the button says which step it is on, and the whole thing has one overall limit', async () => {
+  await db.wipe(); signIn('friend2'); sub = null;
+  Object.assign(push.LIMITS, { permission: 500, sw: 500, subscribe: 500, save: 500, total: 60 });
+  const real = { ask: Notification.requestPermission, subscribe: pushManager.subscribe };
+  try {
+    const steps = [];
+    Notification.permission = 'default';
+    Notification.requestPermission = async () => { Notification.permission = 'granted'; return 'granted'; };
+    pushManager.subscribe = () => new Promise(() => {});          // hangs longer than the overall limit
+    assert.equal(await push.enable({ onStep: (s) => steps.push(s) }), 'slow');
+    assert.deepEqual(steps, ['ask', 'service']);
+    assert.match(push.enableMessage('slow').text, /اتأخر/);
+    assert.equal(push.stepLabel('ask'), 'بيطلب الإذن…');
+    assert.equal(push.stepLabel('service'), 'بيوصل لخدمة الإشعارات…');
+    Object.assign(push.LIMITS, { total: 1000 });
+    pushManager.subscribe = real.subscribe; steps.length = 0;
+    assert.equal(await push.enable({ onStep: (s) => steps.push(s) }), 'on');
+    assert.deepEqual(steps, ['service', 'save']);
+  } finally {
+    Notification.requestPermission = real.ask; pushManager.subscribe = real.subscribe;
+    Object.assign(push.LIMITS, { permission: 20000, sw: 8000, subscribe: 15000, save: 12000, total: 35000 });
   }
 });

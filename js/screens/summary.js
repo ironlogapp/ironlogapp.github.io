@@ -90,8 +90,8 @@ function askNotifications(id) {
         askOn: async () => {
           // Straight from the tap: iPhone only asks for permission inside a tap.
           if (busy) return;
-          busy = true;
-          const r = push.enable({ perWeek: M.activeProgram()?.days.length || 3, fem });
+          busy = push.stepLabel();
+          const r = push.enable({ perWeek: M.activeProgram()?.days.length || 3, fem, onStep: (s) => { busy = push.stepLabel(s); rerenderOverlays(); } });
           rerenderOverlays();
           const res = await r;
           busy = false;

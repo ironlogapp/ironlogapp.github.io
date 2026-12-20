@@ -55,7 +55,7 @@ function context(fem) {
 
 // Every step of turning notifications on has a time limit, so the button never spins forever
 // (seen on Android: the permission prompt or the push service sometimes never answers).
-export const LIMITS = { permission: 30000, sw: 10000, subscribe: 20000, save: 15000 };
+export const LIMITS = { permission: 20000, sw: 8000, subscribe: 15000, save: 12000, total: 35000 };
 function within(promise, ms, code) {
   let t;
   const timeout = new Promise((_, rej) => { t = setTimeout(() => rej(new Error(code)), ms); });
@@ -78,16 +78,33 @@ const sameKey = (sub) => {
 
 // Must be called straight from the button press (iPhone only asks for permission inside a tap).
 // Returns 'on' | 'denied' | 'error'.
-// Returns 'on' | 'denied' | 'dismissed' | 'no-answer' | 'no-service' | 'error'.
-export async function enable({ perWeek = 3, fem = false } = {}) {
+// Returns 'on' | 'denied' | 'dismissed' | 'no-answer' | 'no-service' | 'slow' | 'error'.
+// onStep('ask' | 'service' | 'save') lets the button say which step it is on, so a screenshot shows where it stops.
+// The whole thing gives up after LIMITS.total, whatever happens inside.
+export async function enable({ perWeek = 3, fem = false, onStep = () => {} } = {}) {
+  const step = (s) => { try { onStep(s); } catch { /* drawing only */ } };
+  try { return await within(enableSteps(perWeek, fem, step), LIMITS.total, 'slow'); }
+  catch { return 'slow'; }
+}
+async function enableSteps(perWeek, fem, step) {
   let perm = Notification.permission;
+  if (perm !== 'granted') step('ask');
   if (perm !== 'granted') {
     try { perm = await within(Notification.requestPermission(), LIMITS.permission, 'no-answer'); }
     catch (e) { perm = e && e.message === 'no-answer' ? 'no-answer' : Notification.permission; }
   }
-  if (perm === 'no-answer') return Notification.permission === 'granted' ? link(perWeek, fem) : 'no-answer';
+  if (perm === 'no-answer') return Notification.permission === 'granted' ? link(perWeek, fem, step) : 'no-answer';
   if (perm !== 'granted') return perm === 'denied' ? 'denied' : 'dismissed';
-  return link(perWeek, fem);
+  return link(perWeek, fem, step);
+}
+
+// The button's words while it works.
+export function stepLabel(s) {
+  const T = (ar, en) => (isEn() ? en : ar);
+  if (s === 'ask') return T('بيطلب الإذن…', 'Asking permission…');
+  if (s === 'service') return T('بيوصل لخدمة الإشعارات…', 'Reaching the notification service…');
+  if (s === 'save') return T('بيحفظ…', 'Saving…');
+  return T('لحظة…', 'One moment…');
 }
 
 // What to tell the person after enable(). null when it worked.
@@ -98,13 +115,15 @@ export function enableMessage(res, fem = false) {
   if (res === 'denied') return { text: T(g('الموبايل رفض الإشعارات. تقدر تشغّلها من إعدادات الموبايل.', 'الموبايل رفض الإشعارات. تقدري تشغّليها من إعدادات الموبايل.'), 'The phone blocked notifications. You can allow them in your phone\'s settings.'), ms: 6000 };
   if (res === 'dismissed') return { text: T(g('طلب الإذن اتقفل من غير اختيار. دوس تاني واختار «سماح».', 'طلب الإذن اتقفل من غير اختيار. دوسي تاني واختاري «سماح».'), 'The permission prompt closed without a choice. Tap again and choose Allow.'), ms: 6000 };
   if (res === 'no-answer') return { text: T(g('الموبايل ما ظهرش طلب الإذن. اسمح بالإشعارات لـ Iron Log أو Chrome من إعدادات الموبايل، وبعدين ارجع دوس تاني.', 'الموبايل ما ظهرش طلب الإذن. اسمحي بالإشعارات لـ Iron Log أو Chrome من إعدادات الموبايل، وبعدين ارجعي دوسي تاني.'), 'The phone didn\'t show the permission prompt. Allow notifications for Iron Log or Chrome in your phone\'s settings, then tap again.'), ms: 9000 };
+  if (res === 'slow') return { text: T(g('الموبايل اتأخر جداً في الرد. اقفل البرنامج خالص وافتحه، وجرّب تاني.', 'الموبايل اتأخر جداً في الرد. اقفلي البرنامج خالص وافتحيه، وجرّبي تاني.'), 'The phone took too long to answer. Close the app fully, open it again and try again.'), ms: 9000 };
   if (res === 'no-service') return { text: T(g('الموبايل ده مش قادر يوصل لخدمة الإشعارات. اتأكد إن Chrome محدّث وإن خدمات Google شغالة، وجرّب تاني.', 'الموبايل ده مش قادر يوصل لخدمة الإشعارات. اتأكدي إن Chrome محدّث وإن خدمات Google شغالة، وجرّبي تاني.'), 'This phone can\'t reach the notification service. Make sure Chrome is up to date and Google services are on, then try again.'), ms: 9000 };
   return { text: T(g('حصلت مشكلة، اتأكد من النت وجرّب تاني', 'حصلت مشكلة، اتأكدي من النت وجرّبي تاني'), 'Something went wrong. Check your connection and try again.'), ms: 5000 };
 }
 
 // Ties this phone to the signed-in account (permission already given). Returns 'on' | 'error'.
-async function link(perWeek, fem) {
+async function link(perWeek, fem, step = () => {}) {
   try {
+    step('service');
     const reg = await registration();
     let sub = await within(reg.pushManager.getSubscription(), LIMITS.sw, 'sw timeout');
     if (sub && !sameKey(sub)) { await within(sub.unsubscribe(), LIMITS.sw, 'sw timeout'); sub = null; }
@@ -114,6 +133,7 @@ async function link(perWeek, fem) {
     }
     const base = meta().prefs ? cleanPrefs(meta().prefs) : defaultPrefs(perWeek);
     const p = cleanPrefs({ ...base, ...context(fem) });
+    step('save');
     await within(save(sub, p), LIMITS.save, 'save timeout');
     setMeta({ on: true, prefs: p, at: Date.now() });
     return 'on';

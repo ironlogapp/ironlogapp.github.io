@@ -177,8 +177,8 @@ export const settings = {
     plateCalc: () => openPlateCalc(),
     pushOn: async () => {
       if (pushBusy) return;
-      pushBusy = true;
-      const r = push.enable({ perWeek: M.activeProgram()?.days.length || 3, fem: isFemUser() });
+      pushBusy = push.stepLabel();
+      const r = push.enable({ perWeek: M.activeProgram()?.days.length || 3, fem: isFemUser(), onStep: (s) => { pushBusy = push.stepLabel(s); render(); } });
       render();
       const res = await r;
       pushBusy = false;
@@ -254,7 +254,7 @@ function pushCard(isAdmin) {
   if (st === 'off') {
     return `${head}<div class="card">
       <p class="small muted2">${L((isFemUser() ? 'تذكير في أيام تمرينك، وإشعار لما تكسري رقم، وملخص' : 'تذكير في أيام تمرينك، وإشعار لما تكسر رقم، وملخص') + ' أسبوعك كل جمعة. وتقدر تقفل أي نوع منهم من هنا.', 'A reminder on your training days, a note when you break a record, and your week\'s summary every Friday. You can turn any of them off here.')}</p>
-      <button class="btn btn-primary btn-sm mt12" data-a="pushOn"${pushBusy ? ' disabled' : ''}>${icon('clock', 18)}${pushBusy ? L('لحظة…', 'One moment…') : L('شغّل الإشعارات', 'Turn on notifications')}</button>
+      <button class="btn btn-primary btn-sm mt12" data-a="pushOn"${pushBusy ? ' disabled' : ''}>${icon('clock', 18)}${pushBusy ? esc(typeof pushBusy === 'string' ? pushBusy : L('لحظة…', 'One moment…')) : L('شغّل الإشعارات', 'Turn on notifications')}</button>
     </div>`;
   }
   const p = push.prefs();
