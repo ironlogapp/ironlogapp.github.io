@@ -15,7 +15,7 @@ on:
       mode:
         description: 'scheduled = what is due now · test = one test notification to admin accounts'
         type: choice
-        options: [scheduled, test]
+        options: [scheduled, test, diag]
         default: scheduled
 
 permissions:
@@ -44,7 +44,7 @@ jobs:
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           VAPID_SUBJECT: https://${{ github.repository_owner }}.github.io
           PUSH_MODE: ${{ inputs.mode || 'scheduled' }}
-        run: node scripts/send-push.mjs
+        run: if [ "$PUSH_MODE" = diag ]; then node scripts/diag-account.mjs; else node scripts/send-push.mjs; fi
 
 
         
