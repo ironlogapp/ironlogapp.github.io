@@ -42,7 +42,7 @@ jobs:
         env:
           GMAIL_USER: ironlog21@gmail.com
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
-        run: node scripts/smtp-probe.mjs
+        run: node scripts/smtp-probe.mjs && node scripts/mail-stats.mjs
 
       - name: Send the 3 test emails
         if: ${{ inputs.to != 'PROBE' }}
