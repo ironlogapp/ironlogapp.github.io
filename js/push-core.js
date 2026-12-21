@@ -60,7 +60,7 @@ export const ANNOUNCEMENTS = [
     en: { title: 'Done with your workout yet, champ? 💪', body: 'A bad workout beats no workout at all. There\'s still time 🔥' }
   },
   {
-    id: 'password-login-2026-12-21', at: '2026-12-21T10:51:00Z', // the password sign-in release · his words, approved Dec 21 10:51Z
+    id: 'password-login-2026-12-21', at: '2026-12-21T10:51:00Z', sent: true, // the password sign-in release · his words, approved Dec 21 · went out 10:55Z to 116 phones (103 men, 13 women), never again
     ar: { title: 'جديد في Iron Log 🔐', m: 'عشان وقتك وبياناتك يهمّونا، تقدر دلوقتي تعمل باسورد لحسابك وتدخل في ثانية من غير ما تستنى كود. افتح البرنامج وهتلاقي الكارت أول حاجة.', f: 'عشان وقتك وبياناتك يهمّونا، تقدري دلوقتي تعملي باسورد لحسابك وتدخلي في ثانية من غير ما تستني كود. افتحي البرنامج وهتلاقي الكارت أول حاجة.' },
     en: { title: 'New in Iron Log 🔐', body: 'Because your time and your data matter to us, you can now make a password for your account and log in within a second, without waiting for a code. Open the app and you\'ll find the card first thing.' }
   }
