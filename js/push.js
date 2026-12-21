@@ -20,6 +20,7 @@ const supported = () => 'serviceWorker' in navigator && 'PushManager' in window 
 
 const meta = () => db.getMeta(META) || { on: false };
 const setMeta = (m) => db.setMeta(META, m);
+let relinkTried = false;   // see relinkPending below
 export const prefs = () => (meta().prefs ? cleanPrefs(meta().prefs) : defaultPrefs());
 
 // The Home card that invites people to turn notifications on; ✕ hides it for a week, 3 returns at most.
@@ -156,6 +157,7 @@ async function link(perWeek, fem, step = () => {}) {
 
 // Turn everything off on this phone (also used on sign-out). Never throws.
 export async function disable() {
+  relinkTried = false;   // signing out: the next sign-in tries to bring notifications back again
   const m = meta();
   setMeta({ on: false, prefs: m.prefs });
   if (!supported()) return;
@@ -186,6 +188,11 @@ export async function update(patch, fem = false) {
 // account that signs in here gets them back by itself (the phone already said Allow), so nobody is
 // asked twice. If they were off, that choice is kept so signing in never turns them on.
 export const isOn = () => !!db.getMeta(META)?.on;
+// Right after signing in on a phone that already allowed notifications, they come back by themselves
+// (refresh links them in a second or two). Until that try is over, the home card asking to turn them on
+// must not show, or it flashes and disappears (his bug report, Dec 21).
+export const relinkPending = () => !relinkTried && db.getMeta(META) === null && configured() && supported()
+  && typeof Notification !== 'undefined' && Notification.permission === 'granted' && !!api.session() && !api.session().demo;
 export const keepOff = () => setMeta({ on: false });
 
 // When the app opens or someone signs in: keep the server in step (language or time zone changed,
@@ -194,7 +201,7 @@ export const keepOff = () => setMeta({ on: false });
 export async function refresh(fem = false, perWeek = 3) {
   if (db.getMeta(META) === null) {
     if (!configured() || !supported() || Notification.permission !== 'granted' || !api.session() || api.session().demo) return false;
-    return (await link(perWeek, fem)) === 'on';
+    try { return (await link(perWeek, fem)) === 'on'; } finally { relinkTried = true; }
   }
   const m = meta();
   if (!m.on || !configured() || !supported()) return;

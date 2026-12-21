@@ -418,3 +418,15 @@ test('sender: «جرّب إشعار» requests go out on the same path as remind
     assert.ok(!w.calls.some((x) => x.fn === 'push_mark'), 'a test is never marked');
   } finally { fakeWorld.tests = null; }
 });
+
+test('sign-in on a phone that already allowed notifications: the turn-on card waits for the relink (no flash)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const push = readFileSync(new URL('../js/push.js', import.meta.url), 'utf8');
+  const home = readFileSync(new URL('../js/screens/home.js', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  assert.match(push, /export const relinkPending = \(\) => !relinkTried && db\.getMeta\(META\) === null/);
+  assert.match(push, /try \{ return \(await link\(perWeek, fem\)\) === 'on'; \} finally \{ relinkTried = true; \}/);
+  assert.match(push, /export async function disable\(\) \{\n  relinkTried = false;/);
+  assert.match(home, /push\.relinkPending\(\) \? '' : nudgeCard/);
+  assert.equal((app.match(/push\.refresh\([^)]*\)[^;]*\.then\(\(\) => render\(\)\)/g) || []).length, 2, 'home redraws once the try is over');
+});

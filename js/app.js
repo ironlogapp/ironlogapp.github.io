@@ -102,7 +102,7 @@ export async function afterLogin(opts = {}) {
     M.recomputePRs();
   }
   // Notifications were on for this phone before: link it to this account too, without asking again.
-  push.refresh(M.settings().profile?.gender === 'female', M.activeProgram()?.days.length || 3).then((ok) => { if (ok) render(); });
+  push.refresh(M.settings().profile?.gender === 'female', M.activeProgram()?.days.length || 3).then(() => render());   // on, or the turn-on card can show now
   if (await importPending()) return;
   if (opts.next) { go(opts.next, true); return; }
   go(M.settings().programChosen ? '/home' : '/welcome', true);
@@ -162,7 +162,7 @@ async function boot() {
     sync.syncSoon(300);
     // People signed in before passwords existed: ask the account once, so the home card knows whether to show.
     api.checkHasPassword().then((has) => { if (has === false) render(); }).catch(() => {});
-    push.refresh(M.settings().profile?.gender === 'female', M.activeProgram()?.days.length || 3).then((ok) => { if (ok) render(); });
+    push.refresh(M.settings().profile?.gender === 'female', M.activeProgram()?.days.length || 3).then(() => render());   // on, or the turn-on card can show now
   }
   // Pull down to refresh: sync now and load the newest version if there is one.
   update.start({

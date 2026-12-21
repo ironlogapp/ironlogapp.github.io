@@ -178,5 +178,5 @@ test('home password card: «حسابك متأمّن» fades in, then out, then f
   assert.match(css, /\.pw-saved \{ overflow: hidden; animation: pwSaved 3s ease forwards; \}/);
   assert.match(css, /100% \{ height: 0; opacity: 0; margin-top: 0;/, 'ends folded with no space left');
   assert.match(home, /animation-delay:-\$\{t\}ms/, 'a re-render picks up where it was');
-  assert.match(home, /pwc\.done \? '' : nudgeCard/, 'the notifications card doesn\'t pop into its place right after');
+  assert.match(home, /pwc\.done \|\| push\.relinkPending\(\) \? '' : nudgeCard/, 'the notifications card doesn\'t pop into its place right after');
 });

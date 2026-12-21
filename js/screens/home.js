@@ -298,7 +298,7 @@ export const home = {
         ${streak ? `<span class="pill accent">${icon('flame', 16)}${cWeeks(streak)} ${L('ورا بعض', 'in a row')}</span>` : ''}
       </div>
       <p class="coach-line mt12">${coachLine(fin, streak, now)}</p>
-      ${showPwCard(!!open_) ? pwCard() : pwc.done ? '' : nudgeCard(nudgeKind(push.state(), push.nudgeHidden()), isFem(), nudgeBusy)}
+      ${showPwCard(!!open_) ? pwCard() : pwc.done || push.relinkPending() ? '' : nudgeCard(nudgeKind(push.state(), push.nudgeHidden()), isFem(), nudgeBusy)}
       <div class="week mt12" role="list" aria-label="${L('الأسبوع ده', 'This week')}">${week}</div>
       ${streakLine(sState)}
       ${!open_ && planIsOld(prog, s) ? planNotice() : ''}
