@@ -58,6 +58,11 @@ export const ANNOUNCEMENTS = [
     id: 'trainday-nudge-2026-12-20', at: '2026-12-20T19:22:00Z', sent: true, only: 'trainday-not-trained', // went out 19:22Z by hand to 44 phones, never again
     ar: { title: 'خلّصت تمرينتك ولا لسه يا بطل؟ 💪', titleF: 'خلّصتي تمرينتك ولا لسه يا بطلة؟ 💪', m: 'تمرينة سيئة أحسن من إنك ما تتمرنش خالص. لسه فيه وقت 🔥', f: 'تمرينة سيئة أحسن من إنك ما تتمرنيش خالص. لسه فيه وقت 🔥' },
     en: { title: 'Done with your workout yet, champ? 💪', body: 'A bad workout beats no workout at all. There\'s still time 🔥' }
+  },
+  {
+    id: 'password-login-2026-12-21', at: '2026-12-21T10:51:00Z', // the password sign-in release · his words, approved Dec 21 10:51Z
+    ar: { title: 'جديد في Iron Log 🔐', m: 'عشان وقتك وبياناتك يهمّونا، تقدر دلوقتي تعمل باسورد لحسابك وتدخل في ثانية من غير ما تستنى كود. افتح البرنامج وهتلاقي الكارت أول حاجة.', f: 'عشان وقتك وبياناتك يهمّونا، تقدري دلوقتي تعملي باسورد لحسابك وتدخلي في ثانية من غير ما تستني كود. افتحي البرنامج وهتلاقي الكارت أول حاجة.' },
+    en: { title: 'New in Iron Log 🔐', body: 'Because your time and your data matter to us, you can now make a password for your account and log in within a second, without waiting for a code. Open the app and you\'ll find the card first thing.' }
   }
 ];
 
