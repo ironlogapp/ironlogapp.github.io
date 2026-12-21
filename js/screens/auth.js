@@ -184,8 +184,9 @@ function sentAtHTML() {
   const at = +db.getMeta('pendingAt') || 0;
   if (!freshPendingCode(st.email, at)) return '';
   const t = new Date(at), h = t.getHours() % 12 || 12, m = String(t.getMinutes()).padStart(2, '0');
-  const time = `${h}:${m} ${t.getHours() < 12 ? L('ص', 'AM') : L('م', 'PM')}`;
-  return `<p class="small mt8 sent-at">${L('آخر كود اتبعتلك الساعة', 'Latest code sent at')} <b>${en(time)}</b>${L('، اكتب اللي في الإيميل ده.', '. Use the one in that email.')}</p>`;
+  // The digits stay left-to-right; ص/م sits after them in the Arabic sentence.
+  const time = `${en(`${h}:${m}`)} ${t.getHours() < 12 ? L('ص', 'AM') : L('م', 'PM')}`;
+  return `<p class="small mt8 sent-at">${L('آخر كود اتبعتلك الساعة', 'Latest code sent at')} <b>${time}</b>${L('، اكتب اللي في الإيميل ده.', '. Use the one in that email.')}</p>`;
 }
 function resendHTML() {
   const left = Math.ceil((st.resendAt - Date.now()) / 1000);
