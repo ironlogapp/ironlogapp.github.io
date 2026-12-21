@@ -10,7 +10,7 @@ import { cleanEmail, validEmail, latinDigits, freshPendingCode, authErrorKind, e
 export { validEmail };
 
 const CFG = window.IRONLOG_CONFIG || {};
-const st = { email: '', sending: false, code: '', verifying: false, error: '', resendAt: 0, demoCode: '', suggest: '', typoOk: '' };
+const st = { email: '', sending: false, code: '', verifying: false, error: '', resendAt: 0, demoCode: '', suggest: '' };
 let tick = null;
 
 const errMsg = () => (typeof st.error === 'function' ? st.error() : st.error);
@@ -39,8 +39,14 @@ async function send() {
   st.bad = false;
   // gamil.com, gmail.con…: ask once before sending, since a code to a mistyped address never arrives.
   const fix = emailTypoFix(email);
-  // Asked once: pressing «ابعتلي الكود» again with the same email sends it as typed (a real domain that looks like a typo).
-  if (fix && st.typoOk !== email) { st.email = email; st.suggest = fix; st.typoOk = email; st.error = ''; render(); return; }
+  // A mistyped provider (gamil.com) never gets a code (his call): the box offers the fix, and pressing send
+  // again shows an error until the email is fixed.
+  if (fix) {
+    const again = st.suggest === fix;
+    st.email = email; st.suggest = fix;
+    st.error = again ? () => L('الإيميل ده فيه غلطة.. دوس «أيوه، صلّحه» أو عدّل الإيميل.', 'This email has a typo. Tap «Yes, fix it» or edit the email.') : '';
+    st.bad = again; render(); return;
+  }
   st.suggest = '';
   // Back on the email screen with the same email a minute later: the code is on its way, don't send another.
   if (tooSoonToResend(email, db.getMeta('pendingEmail'), db.getMeta('pendingAt'))) {
@@ -108,7 +114,7 @@ export const login = {
       if (st.bad && validEmail(cleanEmail(el.value))) { st.bad = false; st.error = ''; el.classList.remove('invalid'); el.removeAttribute('aria-invalid'); document.getElementById('err-login')?.remove(); }
     },
     send,
-    useFix: () => { st.email = st.suggest; st.suggest = ''; send(); }
+    useFix: () => { st.email = st.suggest; st.suggest = ''; st.error = ''; st.bad = false; send(); }
   }
 };
 

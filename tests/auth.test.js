@@ -115,3 +115,10 @@ test('code screen: shows when the latest code was sent, and says so when a new o
   assert.equal((auth.match(/اكتب اللي في آخر إيميل بس/g) || []).length, 2, 'on resend and on a new request for the same email');
   assert.ok(!/فيه ضغط على البرنامج دلوقتي، فالكود/.test(auth), 'the wait line no longer says the app is busy');
 });
+
+test('sign-in: a mistyped provider never gets a code, pressing send again shows an error', async () => {
+  const { readFileSync } = await import('node:fs');
+  const auth = readFileSync(new URL('../js/screens/auth.js', import.meta.url), 'utf8');
+  assert.ok(!/typoOk/.test(auth), 'no way to send to gamil.com');
+  assert.match(auth, /الإيميل ده فيه غلطة/);
+});
