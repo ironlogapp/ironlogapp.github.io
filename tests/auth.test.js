@@ -106,3 +106,12 @@ test('sign-in: «ابعته تاني» waits 3 minutes, also when asked again fr
   assert.ok(!/60000/.test(auth), 'no 1-minute wait left');
   assert.match(auth, /tooSoonToResend\(email, db\.getMeta\('pendingEmail'\), db\.getMeta\('pendingAt'\)\)/);
 });
+
+test('code screen: shows when the latest code was sent, and says so when a new one goes out', async () => {
+  const { readFileSync } = await import('node:fs');
+  const auth = readFileSync(new URL('../js/screens/auth.js', import.meta.url), 'utf8');
+  assert.match(auth, /\$\{sentAtHTML\(\)\}/);
+  assert.match(auth, /آخر كود اتبعتلك الساعة/);
+  assert.equal((auth.match(/اكتب اللي في آخر إيميل بس/g) || []).length, 2, 'on resend and on a new request for the same email');
+  assert.ok(!/فيه ضغط على البرنامج دلوقتي، فالكود/.test(auth), 'the wait line no longer says the app is busy');
+});

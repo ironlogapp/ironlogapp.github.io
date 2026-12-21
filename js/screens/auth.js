@@ -50,10 +50,12 @@ async function send() {
   }
   st.sending = true; st.error = ''; render();
   try {
+    const again = email === db.getMeta('pendingEmail') && freshPendingCode(email, db.getMeta('pendingAt'));
     const r = await api.sendCode(email);
     st.email = email; st.code = ''; st.resendAt = Date.now() + RESEND_WAIT_MS; st.demoCode = r.demoCode || '';
     db.setMeta('pendingEmail', email);
     db.setMeta('pendingAt', Date.now());
+    if (again) toast(L('بعتنالك كود جديد.. اكتب اللي في آخر إيميل بس', 'We sent you a new code. Use the one in the latest email only'), 4000);
     go('/code');
   } catch (e) {
     // "Too many requests" for the email we already sent a code to: that code is still good,
@@ -140,6 +142,7 @@ export const code = {
       <div class="topbar"><button class="btn-ghost row gap4" data-a="change">${icon('chevL', 18)}${L('غيّر الإيميل', 'Change email')}</button></div>
       <h1 class="h1 mt16">${L('اكتب الكود', 'Enter the code')}</h1>
       <p class="muted2 mt8 big">${L('بعتنا كود من 6 أرقام على', 'We sent a 6-digit code to')} ${en(st.email)}</p>
+      ${sentAtHTML()}
       ${st.demoCode ? `<div class="demo-banner mt12">${L('نسخة تجربة: الكود هو', 'Demo: the code is')} ${en(st.demoCode)}</div>` : ''}
       <div class="code-boxes mt24">${boxes}
         <input class="code-input" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6"
@@ -168,11 +171,19 @@ export const code = {
         const r = await api.sendCode(st.email);
         st.resendAt = Date.now() + RESEND_WAIT_MS; st.demoCode = r.demoCode || ''; st.error = '';
         db.setMeta('pendingAt', Date.now());
-        toast(L('بعتنالك كود جديد', 'We sent you a new code')); render();
+        toast(L('بعتنالك كود جديد.. اكتب اللي في آخر إيميل بس', 'We sent you a new code. Use the one in the latest email only'), 4000); render();
       } catch (e) { st.error = () => errText(e); render(); }
     }
   }
 };
+// "Last code sent at 12:00 PM": so the person can match it with the newest email when more than one arrived.
+function sentAtHTML() {
+  const at = +db.getMeta('pendingAt') || 0;
+  if (!freshPendingCode(st.email, at)) return '';
+  const t = new Date(at), h = t.getHours() % 12 || 12, m = String(t.getMinutes()).padStart(2, '0');
+  const time = `${h}:${m} ${t.getHours() < 12 ? L('ص', 'AM') : L('م', 'PM')}`;
+  return `<p class="small mt8 sent-at">${L('آخر كود اتبعتلك الساعة', 'Latest code sent at')} <b>${en(time)}</b>${L('، اكتب اللي في الإيميل ده.', '. Use the one in that email.')}</p>`;
+}
 function resendHTML() {
   const left = Math.ceil((st.resendAt - Date.now()) / 1000);
   return left > 0
