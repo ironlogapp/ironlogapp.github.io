@@ -32,6 +32,7 @@ function errText(e) {
 }
 
 async function send() {
+  if (st.sending) return;   // a quick double tap sends one code, not two
   const email = cleanEmail(st.email);
   if (!email) { st.error = () => L('اكتب إيميلك الأول.', 'Type your email first.'); st.bad = true; render(); return; }
   if (!validEmail(email)) { st.error = () => L('اكتب إيميلك صح، زي name@gmail.com', 'Type a valid email, like name@gmail.com'); st.bad = true; render(); return; }
@@ -167,12 +168,14 @@ export const code = {
     change: () => { st.code = ''; st.error = ''; db.setMeta('pendingAt', null); go('/login'); },
     resend: async () => {
       if (Date.now() < st.resendAt) return;
+      const before = st.resendAt;
+      st.resendAt = Date.now() + RESEND_WAIT_MS;   // blocks a second tap while this one is on its way
       try {
         const r = await api.sendCode(st.email);
         st.resendAt = Date.now() + RESEND_WAIT_MS; st.demoCode = r.demoCode || ''; st.error = '';
         db.setMeta('pendingAt', Date.now());
         toast(L('بعتنالك كود جديد.. اكتب اللي في آخر إيميل بس', 'We sent you a new code. Use the one in the latest email only'), 4000); render();
-      } catch (e) { st.error = () => errText(e); render(); }
+      } catch (e) { st.resendAt = before; st.error = () => errText(e); render(); }
     }
   }
 };
