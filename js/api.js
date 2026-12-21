@@ -72,6 +72,13 @@ const toSession = (d) => ({
   expires_at: d.expires_at || Math.floor(Date.now() / 1000) + (d.expires_in || 3600),
   user: { id: d.user?.id, email: d.user?.email }
 });
+// "This account has a password": kept in the account itself (user_metadata), so the home card
+// doesn't come back on the next phone. Unknown (undefined) until we've asked once.
+function notePw(d) {
+  const has = d?.user?.user_metadata?.has_password;
+  if (has === true) db.setMeta('hasPw', true);
+  else if (d?.user && db.getMeta('hasPw') == null) db.setMeta('hasPw', false);
+}
 
 // ---------- auth ----------
 export async function sendCode(email) {
@@ -95,7 +102,49 @@ export async function verifyCode(email, token) {
   }
   const d = await call('/auth/v1/verify', { method: 'POST', auth: false, body: { type: 'email', email, token } });
   saveSession(toSession(d));
+  db.setMeta('hasPw', null); notePw(d);
   return session();
+}
+
+// Email + password: no email is sent, so it doesn't use up any of the app's daily emails.
+export async function signInPassword(email, password) {
+  if (DEMO) {
+    const d = db.getMeta('demoPw');
+    if (!d || d.email !== email || d.pw !== password) throw new ApiError('Invalid login credentials', 400, 'invalid_credentials');
+    saveSession({ demo: true, user: { id: 'local', email } });
+    db.setMeta('hasPw', true);
+    return session();
+  }
+  const d = await call('/auth/v1/token?grant_type=password', { method: 'POST', auth: false, body: { email, password } });
+  saveSession(toSession(d));
+  db.setMeta('hasPw', true);
+  return session();
+}
+
+// Make or change the password of the signed-in account. Nobody is signed out, and the code still works.
+export async function setPassword(password) {
+  if (DEMO || session()?.demo) {
+    db.setMeta('demoPw', { email: session()?.user?.email, pw: password });
+    db.setMeta('hasPw', true);
+    return;
+  }
+  try {
+    await call('/auth/v1/user', { method: 'PUT', body: { password, data: { has_password: true } } });
+  } catch (e) {
+    // The same password again: it's already the account's password, so that counts as saved.
+    if (String(e.code) !== 'same_password') throw e;
+    await call('/auth/v1/user', { method: 'PUT', body: { data: { has_password: true } } }).catch(() => {});
+  }
+  db.setMeta('hasPw', true);
+}
+
+// Ask the account once whether it has a password (people who were signed in before this update).
+export async function checkHasPassword() {
+  if (DEMO || session()?.demo) { if (db.getMeta('hasPw') == null) db.setMeta('hasPw', !!db.getMeta('demoPw')); return db.getMeta('hasPw'); }
+  if (db.getMeta('hasPw') != null || !session()) return db.getMeta('hasPw');
+  const u = await call('/auth/v1/user');
+  notePw({ user: u });
+  return db.getMeta('hasPw');
 }
 
 export async function signOut() {

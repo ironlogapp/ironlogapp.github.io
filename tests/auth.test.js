@@ -36,7 +36,7 @@ test('sign-in: the guard and the code screen use it', async () => {
   const auth = readFileSync(new URL('../js/screens/auth.js', import.meta.url), 'utf8');
   assert.match(app, /if \(freshPendingCode\(db\.getMeta\('pendingEmail'\), db\.getMeta\('pendingAt'\)\)\) return '\/code';/);
   assert.ok((auth.match(/setMeta\('pendingAt', Date\.now\(\)\)/g) || []).length >= 2, 'set on send and on resend');
-  assert.equal((auth.match(/setMeta\('pendingAt', null\)/g) || []).length, 2, 'cleared on success and on change email');
+  assert.equal((auth.match(/setMeta\('pendingAt', null\)/g) || []).length, 3, 'cleared on code success, on password sign-in and on change email');
 });
 
 test('sign-in: asking again too soon for the same email goes to the code screen, not a dead end', async () => {
@@ -121,4 +121,52 @@ test('sign-in: a mistyped provider never gets a code, pressing send again shows 
   const auth = readFileSync(new URL('../js/screens/auth.js', import.meta.url), 'utf8');
   assert.ok(!/typoOk/.test(auth), 'no way to send to gamil.com');
   assert.match(auth, /الإيميل ده فيه غلطة/);
+});
+
+// ---------- password sign-in (Dec 21) ----------
+const { pwOk, pwCardVisible, pwCardHidden, PW_CARD_WEEK, PW_CARD_MAX_HIDES } = await import('../js/core.js');
+
+test('password: 8 characters or more, Arabic letters count once each', () => {
+  assert.ok(!pwOk('1234567'));
+  assert.ok(pwOk('12345678'));
+  assert.ok(pwOk('كلمةسر12'));
+  assert.ok(!pwOk(''));
+  assert.ok(!pwOk(undefined));
+  assert.ok(!pwOk('x'.repeat(73)), 'Supabase takes 72 at most');
+});
+
+test('password: wrong email or password and a weak password get their own messages', () => {
+  assert.equal(authErrorKind({ status: 400, code: 'invalid_credentials', message: 'Invalid login credentials' }).kind, 'bad_login');
+  assert.equal(authErrorKind({ status: 400, code: '', message: 'Invalid login credentials' }).kind, 'bad_login');
+  assert.equal(authErrorKind({ status: 422, code: 'weak_password', message: 'Password should be at least 8 characters.' }).kind, 'weak_pw');
+  assert.equal(authErrorKind({ status: 400, code: 'reauthentication_needed', message: 'Password update requires reauthentication' }).kind, 'reauth');
+  // the code errors stay as they were
+  assert.equal(authErrorKind({ status: 403, code: 'otp_expired', message: 'Token has expired or is invalid' }).kind, 'bad_code');
+  assert.equal(authErrorKind({ status: 400, code: 'email_address_invalid' }).kind, 'bad_email');
+});
+
+test('home password card: only without a password, never during a workout, ✕ = a week, 3 times at most', () => {
+  const now = Date.parse('2026-12-21T12:00:00Z');
+  assert.ok(pwCardVisible({ hasPw: false }, now));
+  assert.ok(!pwCardVisible({ hasPw: true }, now), 'has a password');
+  assert.ok(!pwCardVisible({ hasPw: undefined }, now), 'not known yet: wait');
+  assert.ok(!pwCardVisible({ hasPw: null }, now), 'not known yet: wait');
+  assert.ok(!pwCardVisible({ hasPw: false, workoutOpen: true }, now), 'in the middle of a workout');
+  let h = pwCardHidden(0, now);
+  assert.equal(h.hides, 1);
+  assert.ok(!pwCardVisible({ hasPw: false, ...h }, now + 3 * 864e5), 'hidden for the week');
+  assert.ok(pwCardVisible({ hasPw: false, ...h }, now + PW_CARD_WEEK + 1), 'back after a week');
+  h = pwCardHidden(h.hides, now); h = pwCardHidden(h.hides, now);
+  assert.equal(h.hides, PW_CARD_MAX_HIDES);
+  assert.ok(!pwCardVisible({ hasPw: false, ...h }, now + 60 * 864e5), 'after the 3rd ✕: Settings only');
+});
+
+test('home password card: his wording, women get the feminine form', async () => {
+  const i18n = await import('../js/i18n.js');
+  const line = 'اعمل باسورد لحسابك. لو خرجت أو غيّرت موبايلك تدخل في ثانية، وبياناتك تفضل في أمان.';
+  i18n.setFem(true);
+  assert.equal(i18n.L(line, ''), 'اعملي باسورد لحسابك. لو خرجتي أو غيّرتي موبايلك تدخلي في ثانية، وبياناتك تفضل في أمان.');
+  assert.equal(i18n.L('غيّرت رأيي، يلا', ''), 'غيّرت رأيي، يلا', 'first person stays as it is');
+  i18n.setFem(false);
+  assert.equal(i18n.L(line, ''), line);
 });

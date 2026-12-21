@@ -545,3 +545,19 @@ body.ptr-snap #app > .screen > :not(.bottom-bar) { transition: transform .25s ea
 /* Sign-in: "did you mean gmail.com?" under the email field */
 .typo-fix { background: var(--surface2, rgba(255,255,255,.05)); border: 1px solid var(--border2); border-radius: 12px; padding: 12px 14px; font-size: 14px; }
 .typo-fix .btn-sm { flex: 1; }
+
+/* ---------- password sign-in (Dec 21) ---------- */
+.pwf { position: relative; }
+.pwf input { padding-inline-end: 52px; }
+.pwf .eye { position: absolute; top: 0; bottom: 0; left: 2px; width: 48px; color: var(--muted); display: flex; align-items: center; justify-content: center; }
+[dir=ltr] .pwf .eye { left: auto; right: 2px; }
+.pw-user { color: var(--muted); }
+.pw-hint { color: var(--muted3); display: flex; align-items: center; gap: 4px; }
+.pw-hint.ok { color: var(--ok); }
+.forgot { color: var(--muted2); padding: 10px 2px; }
+.orline { display: flex; align-items: center; gap: 12px; color: var(--muted3); font-size: 13px; }
+.orline::before, .orline::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+.hintbox { display: flex; gap: 10px; background: var(--tint); border: 1px solid var(--tint-border); color: var(--tint-text); border-radius: 12px; padding: 10px 12px; font-size: 13px; align-items: flex-start; }
+.hintbox svg { color: var(--accent); margin-top: 1px; }
+.badge-y { width: 64px; height: 64px; border-radius: 20px; background: var(--tint); border: 1px solid var(--tint-border); color: var(--accent); display: flex; align-items: center; justify-content: center; }
+.pw-card .pwf input, .pw-card .pw-user { height: 46px; }

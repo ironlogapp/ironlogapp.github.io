@@ -516,6 +516,9 @@ export function authErrorKind(e) {
     if (s) return { kind: 'wait', seconds: Math.min(600, Math.max(1, +s[1])) };
     return { kind: 'busy' };
   }
+  if (code === 'invalid_credentials' || /invalid login credentials/.test(msg)) return { kind: 'bad_login' };
+  if (code === 'weak_password' || /password should be at least|weak password/.test(msg)) return { kind: 'weak_pw' };
+  if (/reauthentication/.test(code + ' ' + msg)) return { kind: 'reauth' };
   if (code === 'email_address_invalid' || code === 'email_address_not_authorized' || (status === 400 && /email/.test(code))) return { kind: 'bad_email' };
   if (code === 'otp_expired' || /token has expired|invalid token|otp_expired/.test(msg) || status === 403) return { kind: 'bad_code' };
   if (/signup_disabled|email_provider_disabled|signups not allowed/.test(code + ' ' + msg)) return { kind: 'closed' };
@@ -549,3 +552,17 @@ export function emailTypoFix(email) {
   if (!best || (bestD === 2 && dom.slice(0, 2) !== best.slice(0, 2))) return null;
   return s.slice(0, at + 1) + best;
 }
+
+// ---------- password sign-in (Dec 21) ----------
+export const MIN_PW = 8;
+// A password the server will take: 8 characters or more (Supabase's own minimum is set to 8 too).
+export const pwOk = (pw) => typeof pw === 'string' && [...pw].length >= MIN_PW && [...pw].length <= 72;
+// The home card «أمّن حسابك وادخل أسرع»: for a signed-in account with no password yet, never during a workout.
+// ✕ hides it for a week; after the 3rd ✕ it stays in Settings only.
+export const PW_CARD_WEEK = 7 * 864e5, PW_CARD_MAX_HIDES = 3;
+export function pwCardVisible({ hasPw, workoutOpen, hideUntil, hides }, now = Date.now()) {
+  if (hasPw !== false || workoutOpen) return false;
+  if ((+hides || 0) >= PW_CARD_MAX_HIDES) return false;
+  return !(+hideUntil > now);
+}
+export const pwCardHidden = (hides, now = Date.now()) => ({ hideUntil: now + PW_CARD_WEEK, hides: (+hides || 0) + 1 });

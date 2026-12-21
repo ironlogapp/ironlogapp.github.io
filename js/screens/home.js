@@ -12,6 +12,9 @@ import { showWeighCard, latestWeight, weightPoints } from '../body.js';
 import { suggestPlan, PLAN_VERSION } from '../plan.js';
 import { showFeedback, feedbackCard, snoozed } from '../feedback.js';
 import * as api from '../api.js';
+import * as db from '../db.js';
+import { pwCardVisible, pwCardHidden } from '../core.js';
+import { pw, pwFields, setOnSaved, resetPw } from '../password.js';
 
 let chosenDay = null; // index override for today's card
 let nudgeBusy = false;
@@ -29,6 +32,34 @@ function planNotice() {
     <p class="small muted2 mt4">${L('البرنامج المقترح اتظبط على قواعد جديدة للتمارين والمجاميع. أوزانك المتسجّلة مش هتتمسح، والتمارين اللي فضلت هتكمّل من آخر وزن.', 'The suggested program now follows new rules for exercises and sets. Your logged weights stay, and exercises that remain carry on from your last weight.')}</p>
     <div class="grid2 mt12"><button class="btn btn-primary btn-sm" style="width:100%" data-a="planUpdate">${L('حدّث برنامجي', 'Update my program')}</button>
     <button class="btn btn-ghost btn-sm" style="width:100%" data-a="planLater">${L('بعدين', 'Later')}</button></div></section>`;
+}
+
+// «أمّن حسابك وادخل أسرع» (his wording, Dec 21): for accounts with no password yet, in the notifications card's
+// place and style. Tap opens the box right in the card; ✕ hides it a week, 3 times at most, then Settings only.
+const pwc = { open: false, saved: false };
+export function showPwCard(workoutOpen, now = Date.now()) {
+  if (pwc.saved) return true;
+  const h = db.getMeta('pwCard') || {};
+  return pwCardVisible({ hasPw: db.getMeta('hasPw'), workoutOpen, hideUntil: h.hideUntil, hides: h.hides }, now);
+}
+function pwCard() {
+  if (pwc.saved) {
+    return `<section class="card tint nudge mt16 pw-card"><div class="row" style="gap:12px;align-items:center">
+      <span class="nudge-ic" style="color:var(--ok)">${icon('check', 22, 2.6)}</span>
+      <div class="bold" style="font-size:17px;color:var(--text)">${L('حسابك متأمّن', 'Your account is secured')}</div></div></section>`;
+  }
+  const shut = `<button class="nudge-x" data-a="pwHide" aria-label="${L('إخفاء', 'Hide')}">${icon('close', 16)}</button>`;
+  const head = `<div class="row" style="gap:12px;padding-inline-end:36px;align-items:flex-start">
+      <span class="nudge-ic">${icon('shieldOk', 22)}</span>
+      <div class="col" style="gap:2px"><div class="bold" style="font-size:18px;color:var(--text)">${L('أمّن حسابك وادخل أسرع', 'Secure your account, log in faster')}</div>
+        <div class="small">${L('اعمل باسورد لحسابك. لو خرجت أو غيّرت موبايلك تدخل في ثانية، وبياناتك تفضل في أمان.', 'Make a password for your account. If you log out or change phones, you\'re back in a second, and your data stays safe.')}</div></div>
+    </div>`;
+  const body = pwc.open
+    ? `${pwFields({ email: api.session()?.user?.email || '', small: true })}
+      <button class="btn btn-primary btn-sm mt8" style="width:100%" data-a="pwSave" ${pw.busy ? 'disabled' : ''}>${pw.busy ? '<span class="spinner"></span>' : L('احفظ الباسورد', 'Save password')}</button>`
+    : `<div class="row gap8 mt12 wrap"><span class="nudge-chip">${icon('bolt', 14)}&nbsp;${L('دخول في ثانية', 'In within a second')}</span><span class="nudge-chip">${icon('lock', 14)}&nbsp;${L('حسابك متأمّن', 'Account secured')}</span></div>
+      <button class="btn btn-primary btn-sm mt12" style="width:100%" data-a="pwOpen">${L('اعمل باسورد', 'Make a password')}</button>`;
+  return `<section class="card tint nudge mt16 pw-card">${shut}${head}${body}</section>`;
 }
 
 // The "turn on notifications" card. Shows only to people who haven't turned them on. ✕ hides it for a week.
@@ -263,7 +294,7 @@ export const home = {
         ${streak ? `<span class="pill accent">${icon('flame', 16)}${cWeeks(streak)} ${L('ورا بعض', 'in a row')}</span>` : ''}
       </div>
       <p class="coach-line mt12">${coachLine(fin, streak, now)}</p>
-      ${nudgeCard(nudgeKind(push.state(), push.nudgeHidden()), isFem(), nudgeBusy)}
+      ${showPwCard(!!open_) ? pwCard() : nudgeCard(nudgeKind(push.state(), push.nudgeHidden()), isFem(), nudgeBusy)}
       <div class="week mt12" role="list" aria-label="${L('الأسبوع ده', 'This week')}">${week}</div>
       ${streakLine(sState)}
       ${!open_ && planIsOld(prog, s) ? planNotice() : ''}
@@ -293,6 +324,13 @@ export const home = {
     },
     planLater: () => { M.saveSettings({ planNoticeHidden: PLAN_VERSION }); toast(L('تقدر تحدّثه في أي وقت من الإعدادات، تحت «برامجي».', 'You can update it any time in Settings, under My programs.')); render(); },
     nudgeHide: () => { push.hideNudge(); render(); },
+    pwOpen: () => {
+      resetPw(); pwc.open = true;
+      setOnSaved(() => { pwc.open = false; pwc.saved = true; render(); setTimeout(() => { pwc.saved = false; render(); }, 2200); });
+      render();
+      setTimeout(() => document.getElementById('pw-new')?.focus(), 50);
+    },
+    pwHide: () => { const h = db.getMeta('pwCard') || {}; db.setMeta('pwCard', pwCardHidden(h.hides)); pwc.open = false; resetPw(); render(); },
     fbText: (el) => {
       fb.text = el.value.slice(0, 2000);
       const b = document.querySelector('[data-a="fbSend"]'); if (b && !fb.sending) b.disabled = fb.text.trim().length < 2;

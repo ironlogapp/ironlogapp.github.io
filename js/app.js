@@ -11,7 +11,8 @@ import * as intro from './intro.js';
 import { setLang, L } from './i18n.js';
 import { toast, n } from './ui.js';
 import { freshPendingCode } from './core.js';
-import { login, code, blocked } from './screens/auth.js';
+import { login, code, blocked, setPassword } from './screens/auth.js';
+import './password.js';
 import { welcome } from './screens/welcome.js';
 import { onboard } from './screens/onboard.js';
 import { home } from './screens/home.js';
@@ -29,6 +30,7 @@ import { leaderboard } from './screens/leaderboard.js';
 route('/login', login);
 route('/code', code);
 route('/blocked', blocked);
+route('/set-password', setPassword);
 route('/welcome', welcome);
 route('/onboard', onboard);
 route('/home', home);
@@ -59,6 +61,7 @@ setGuard((p) => {
   const s = api.session();
   if (!s) {
     if (base === '/code') return null;
+    if (base === '/set-password') return '/login';
     // Asked for a code less than an hour ago: always the code screen, also when the page reopens on
     // "#/login" (Safari can bring the old address back). "Change email" clears this, so it still works.
     if (freshPendingCode(db.getMeta('pendingEmail'), db.getMeta('pendingAt'))) return '/code';
@@ -68,6 +71,7 @@ setGuard((p) => {
   const prof = db.getMeta('profile');
   if (prof && prof.status === 'blocked') return base === '/blocked' ? null : '/blocked';
   if (base === '/blocked') return '/home';
+  if (base === '/set-password') return null;   // right after a code: make a password, then on to home or welcome
   if (base === '/admin' && !(prof?.is_admin || api.DEMO || s.demo)) return '/settings';
   if (!M.settings().programChosen && base !== '/welcome' && base !== '/onboard' && !PROGRAM_PAGES.test(base)) return '/welcome';
   if (base === '/' || base === '') return '/home';
@@ -75,15 +79,16 @@ setGuard((p) => {
 });
 
 // Called by the Code screen once the code is accepted.
-export async function afterLogin() {
+export async function afterLogin(opts = {}) {
   const s = api.session();
   const pending = db.getMeta('pendingPlan');
   const prevUser = db.getMeta('userId');
   if (prevUser && prevUser !== s.user.id) {
     // another account was used on this phone: its local copy goes, the new one syncs down
-    const keep = db.getMeta('session');
+    const keep = db.getMeta('session'), keepPw = db.getMeta('hasPw');
     await db.wipe();
     db.setMeta('session', keep);
+    db.setMeta('hasPw', keepPw);
   }
   db.setMeta('userId', s.user.id);
   if (!db.getMeta('createdAt')) db.setMeta('createdAt', new Date().toISOString());
@@ -99,6 +104,7 @@ export async function afterLogin() {
   // Notifications were on for this phone before: link it to this account too, without asking again.
   push.refresh(M.settings().profile?.gender === 'female', M.activeProgram()?.days.length || 3).then((ok) => { if (ok) render(); });
   if (await importPending()) return;
+  if (opts.next) { go(opts.next, true); return; }
   go(M.settings().programChosen ? '/home' : '/welcome', true);
 }
 
@@ -107,7 +113,9 @@ export async function logout(force = false) {
   if (!force) {
     const pending = db.dirtyCount();
     const demo = api.DEMO || api.session()?.demo;
-    let body = L('هتحتاج إيميلك وكود جديد عشان تدخل تاني.', 'You\'ll need your email and a new code to sign back in.');
+    let body = db.getMeta('hasPw') === true
+      ? L('هتدخل تاني بإيميلك والباسورد.', 'You\'ll sign back in with your email and password.')
+      : L('هتحتاج إيميلك وكود جديد عشان تدخل تاني.', 'You\'ll need your email and a new code to sign back in.');
     if (demo) body = L('دي نسخة تجربة، وكل تمارينك اللي على الموبايل ده هتتمسح.', 'This is a demo, and all your workouts on this phone will be deleted.');
     else if (pending) body = L(`فيه ${pending} تغيير لسه متبعتش لحسابك (مفيش نت). لو خرجت دلوقتي هيضيعوا.`, `${pending} changes haven't reached your account yet (no internet). If you sign out now they'll be lost.`);
     const ok = await confirm({ title: L('تخرج من حسابك؟', 'Sign out?'), body, ok: L('اخرج', 'Sign out'), danger: !!(pending || demo) });
@@ -152,6 +160,8 @@ async function boot() {
     });
     sync.refreshVideos();
     sync.syncSoon(300);
+    // People signed in before passwords existed: ask the account once, so the home card knows whether to show.
+    api.checkHasPassword().then((has) => { if (has === false) render(); }).catch(() => {});
     push.refresh(M.settings().profile?.gender === 'female', M.activeProgram()?.days.length || 3).then((ok) => { if (ok) render(); });
   }
   // Pull down to refresh: sync now and load the newest version if there is one.

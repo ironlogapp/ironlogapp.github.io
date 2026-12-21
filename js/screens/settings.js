@@ -15,6 +15,7 @@ import { logout } from '../app.js';
 import { restLabel, openPlateCalc } from './workout.js';
 import { openContact } from './help.js';
 import { avatarLetter, avatarInner, photoToDataURL } from '../avatar.js';
+import { pw, pwFields, setOnSaved, resetPw } from '../password.js';
 
 // Spreadsheet export: weights in the user's unit, and text that Excel could run as a formula made safe.
 const safeCell = (t) => (typeof t === 'string' && /^[=+\-@\t\r]/.test(t) ? "'" + t : t);
@@ -32,6 +33,7 @@ const CFG = window.IRONLOG_CONFIG || {};
 const RESTS = [30, 45, 60, 90, 120, 150, 180, 240, 300];
 const PLATE_SETS = { kg: [25, 20, 15, 10, 5, 2.5, 1.25, 0.5], lb: [45, 35, 25, 10, 5, 2.5] };
 const pasted = { v: '' };
+let pwFor = '';   // the Settings › Password form is on screen
 
 function syncLine() {
   const st = sync.status();
@@ -69,6 +71,7 @@ export const settings = {
       ['sound', L('صوت لما الراحة تخلص أو تكسر رقم', 'Sound when rest ends or you hit a PR'), L('والبرنامج مفتوح', 'While the app is open')],
       ['vibrate', L('اهتزاز لما الراحة تخلص', 'Vibrate when rest ends'), L('على الأندرويد بس', 'Android only')]
     ];
+    const hasPw = db.getMeta('hasPw') === true;
     const prof2 = s.profile;
     const shown = (prof2?.name || '').trim() || email.split('@')[0] || '';
     const initial = avatarLetter(prof2?.name, email);
@@ -116,9 +119,17 @@ export const settings = {
         <button class="btn btn-ghost btn-sm mt4" data-a="restore">${icon('upload', 18)}${L('استرجع من نسخة', 'Restore from a backup')}</button>
         <input type="file" accept=".json,application/json" id="restore-file" data-ch="file" hidden>
       </div>`],
+      password: [L('الباسورد', 'Password'), `      <div class="card">
+        <p class="small muted2">${hasPw ? L('حسابك عليه باسورد. تقدر تغيّره هنا، والكود على الإيميل لسه شغال لو نسيته.', 'Your account has a password. You can change it here, and the email code still works if you forget it.')
+          : L('اعمل باسورد لحسابك. لو خرجت أو غيّرت موبايلك تدخل في ثانية، وبياناتك تفضل في أمان.', 'Make a password for your account. If you log out or change phones, you\'re back in a second, and your data stays safe.')}</p>
+        ${pwFields({ email, label: hasPw ? L('الباسورد الجديد', 'New password') : '' })}
+        <button class="btn btn-primary btn-sm mt12" style="width:100%" data-a="pwSave" ${pw.busy ? 'disabled' : ''}>${pw.busy ? '<span class="spinner"></span>' : L('احفظ الباسورد', 'Save password')}</button>
+      </div>`],
       lang: [L('اللغة', 'Language'), `<div class="col gap8">${[['ar', 'العربية'], ['en', 'English']].map(([k, l]) => `<button class="option ${(k === 'en') === isEn() ? 'on' : ''}" data-a="setLang" data-l="${k}" lang="${k}" aria-pressed="${(k === 'en') === isEn()}"><span class="radio"></span><span class="bold">${l}</span></button>`).join('')}</div>`]
     };
     const sec = params?.sec;
+    if (sec === 'password' && pwFor !== 'settings') { resetPw(); pwFor = 'settings'; setOnSaved(() => { toast(L('حسابك متأمّن', 'Your account is secured')); go('/settings'); }); }
+    if (sec !== 'password' && pwFor) { pwFor = ''; setOnSaved(null); }
     if (sec && SUB[sec]) {
       return `<div class="screen with-nav">${topbar(SUB[sec][0], { back: '/settings' })}<div class="sub-body mt8">${SUB[sec][1]}</div></div>${nav('/settings')}`;
     }
@@ -151,6 +162,7 @@ export const settings = {
 
       <h2 class="gh">${L('أكتر', 'More')}</h2>
       <div class="grp">
+        ${mrow('href="#/settings/password"', 'key', L('الباسورد', 'Password'), hasPw ? L('متأمّن', 'Set') : L('اعمل باسورد', 'Make one'))}
         ${mrow('href="#/settings/lang"', 'globe', L('اللغة', 'Language'), isEn() ? 'English' : 'العربية')}
         ${mrow('href="#/leaderboard"', 'progress', L('لوحة الصدارة', 'Leaderboard'), L('اختياري', 'Optional'))}
         ${mrow('href="#/help"', 'info', L('مش في المود أو عندك مشكلة؟', 'Not in the mood or stuck?'))}
