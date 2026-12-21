@@ -561,3 +561,15 @@ body.ptr-snap #app > .screen > :not(.bottom-bar) { transition: transform .25s ea
 .hintbox svg { color: var(--accent); margin-top: 1px; }
 .badge-y { width: 64px; height: 64px; border-radius: 20px; background: var(--tint); border: 1px solid var(--tint-border); color: var(--accent); display: flex; align-items: center; justify-content: center; }
 .pw-card .pwf input, .pw-card .pw-user { height: 46px; }
+/* «حسابك متأمّن»: grows/shrinks from the form's height, text fades in, stays, fades out, then the card folds away */
+.pw-saved { overflow: hidden; animation: pwSaved 3s ease forwards; }
+.pw-saved .pw-ok { animation: pwOk 3s ease forwards; }
+@keyframes pwSaved {
+  0% { height: var(--h0); opacity: 1; }
+  12% { height: 78px; }
+  62% { height: 78px; opacity: 1; margin-top: 16px; padding-top: 16px; padding-bottom: 16px; border-width: 1px; }
+  80% { height: 78px; opacity: 0; margin-top: 16px; padding-top: 16px; padding-bottom: 16px; border-width: 1px; }
+  100% { height: 0; opacity: 0; margin-top: 0; padding-top: 0; padding-bottom: 0; border-width: 0; }
+}
+@keyframes pwOk { 0% { opacity: 0; transform: translateY(6px); } 14% { opacity: 1; transform: none; } 100% { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .pw-saved .pw-ok { animation: none; } }

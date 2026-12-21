@@ -170,3 +170,13 @@ test('home password card: his wording, women get the feminine form', async () =>
   i18n.setFem(false);
   assert.equal(i18n.L(line, ''), line);
 });
+
+test('home password card: «حسابك متأمّن» fades in, then out, then folds away (no jump), and survives a re-render', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  const home = readFileSync(new URL('../js/screens/home.js', import.meta.url), 'utf8');
+  assert.match(css, /\.pw-saved \{ overflow: hidden; animation: pwSaved 3s ease forwards; \}/);
+  assert.match(css, /100% \{ height: 0; opacity: 0; margin-top: 0;/, 'ends folded with no space left');
+  assert.match(home, /animation-delay:-\$\{t\}ms/, 'a re-render picks up where it was');
+  assert.match(home, /pwc\.done \? '' : nudgeCard/, 'the notifications card doesn\'t pop into its place right after');
+});

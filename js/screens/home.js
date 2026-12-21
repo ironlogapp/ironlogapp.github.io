@@ -36,7 +36,10 @@ function planNotice() {
 
 // «أمّن حسابك وادخل أسرع» (his wording, Dec 21): for accounts with no password yet, in the notifications card's
 // place and style. Tap opens the box right in the card; ✕ hides it a week, 3 times at most, then Settings only.
-const pwc = { open: false, saved: false };
+const pwc = { open: false, saved: false, at: 0, h0: 0, done: false };
+// After saving: «حسابك متأمّن» fades in, stays a moment, fades out, then the card folds up (his ask: smooth,
+// never a jump). One CSS animation; a re-render mid-way picks it up where it was (negative delay).
+const PW_SAVED_MS = 3000;
 export function showPwCard(workoutOpen, now = Date.now()) {
   if (pwc.saved) return true;
   const h = db.getMeta('pwCard') || {};
@@ -44,7 +47,8 @@ export function showPwCard(workoutOpen, now = Date.now()) {
 }
 function pwCard() {
   if (pwc.saved) {
-    return `<section class="card tint nudge mt16 pw-card"><div class="row" style="gap:12px;align-items:center">
+    const t = Math.min(PW_SAVED_MS, Date.now() - pwc.at);
+    return `<section class="card tint nudge mt16 pw-card pw-saved" aria-live="polite" style="--h0:${pwc.h0 || 78}px;animation-delay:-${t}ms"><div class="row pw-ok" style="gap:12px;align-items:center;animation-delay:-${t}ms">
       <span class="nudge-ic" style="color:var(--ok)">${icon('check', 22, 2.6)}</span>
       <div class="bold" style="font-size:17px;color:var(--text)">${L('حسابك متأمّن', 'Your account is secured')}</div></div></section>`;
   }
@@ -294,7 +298,7 @@ export const home = {
         ${streak ? `<span class="pill accent">${icon('flame', 16)}${cWeeks(streak)} ${L('ورا بعض', 'in a row')}</span>` : ''}
       </div>
       <p class="coach-line mt12">${coachLine(fin, streak, now)}</p>
-      ${showPwCard(!!open_) ? pwCard() : nudgeCard(nudgeKind(push.state(), push.nudgeHidden()), isFem(), nudgeBusy)}
+      ${showPwCard(!!open_) ? pwCard() : pwc.done ? '' : nudgeCard(nudgeKind(push.state(), push.nudgeHidden()), isFem(), nudgeBusy)}
       <div class="week mt12" role="list" aria-label="${L('الأسبوع ده', 'This week')}">${week}</div>
       ${streakLine(sState)}
       ${!open_ && planIsOld(prog, s) ? planNotice() : ''}
@@ -326,7 +330,11 @@ export const home = {
     nudgeHide: () => { push.hideNudge(); render(); },
     pwOpen: () => {
       resetPw(); pwc.open = true;
-      setOnSaved(() => { pwc.open = false; pwc.saved = true; render(); setTimeout(() => { pwc.saved = false; render(); }, 2200); });
+      setOnSaved(() => {
+        pwc.h0 = document.querySelector('.pw-card')?.offsetHeight || 0;   // the card folds from this height, no jump
+        pwc.open = false; pwc.saved = true; pwc.done = true; pwc.at = Date.now(); render();
+        setTimeout(() => { pwc.saved = false; render(); }, PW_SAVED_MS + 50);
+      });
       render();
       setTimeout(() => document.getElementById('pw-new')?.focus(), 50);
     },
