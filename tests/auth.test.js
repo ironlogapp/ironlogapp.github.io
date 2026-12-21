@@ -91,7 +91,7 @@ test('sign-in screen: shows the reason and asks about a typo before sending', as
   for (const kind of ['offline', 'wait', 'busy', 'mail_down', 'bad_email', 'bad_code', 'closed']) assert.match(auth, new RegExp(`case '${kind}'`), kind);
   assert.match(auth, /emailTypoFix\(email\)/);
   assert.match(auth, /data-a="useFix"/);
-  assert.match(auth, /data-a="keepEmail"/);
+  assert.ok(!/data-a="keepEmail"/.test(auth), 'one button only (his call)');
 });
 
 test('sign-in: «ابعته تاني» waits 3 minutes, also when asked again from the email screen', async () => {
@@ -111,7 +111,7 @@ test('code screen: shows when the latest code was sent, and says so when a new o
   const { readFileSync } = await import('node:fs');
   const auth = readFileSync(new URL('../js/screens/auth.js', import.meta.url), 'utf8');
   assert.match(auth, /\$\{sentAtHTML\(\)\}/);
-  assert.match(auth, /آخر كود اتبعتلك الساعة/);
+  assert.match(auth, /اكتب الكود اللي في الإيميل اللي وصلك الساعة/);
   assert.equal((auth.match(/اكتب اللي في آخر إيميل بس/g) || []).length, 2, 'on resend and on a new request for the same email');
   assert.ok(!/فيه ضغط على البرنامج دلوقتي، فالكود/.test(auth), 'the wait line no longer says the app is busy');
 });

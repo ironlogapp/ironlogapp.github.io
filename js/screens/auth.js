@@ -39,7 +39,8 @@ async function send() {
   st.bad = false;
   // gamil.com, gmail.con…: ask once before sending, since a code to a mistyped address never arrives.
   const fix = emailTypoFix(email);
-  if (fix && st.typoOk !== email) { st.email = email; st.suggest = fix; st.error = ''; render(); return; }
+  // Asked once: pressing «ابعتلي الكود» again with the same email sends it as typed (a real domain that looks like a typo).
+  if (fix && st.typoOk !== email) { st.email = email; st.suggest = fix; st.typoOk = email; st.error = ''; render(); return; }
   st.suggest = '';
   // Back on the email screen with the same email a minute later: the code is on its way, don't send another.
   if (tooSoonToResend(email, db.getMeta('pendingEmail'), db.getMeta('pendingAt'))) {
@@ -90,8 +91,7 @@ export const login = {
         placeholder="name@gmail.com" value="${esc(st.email)}" data-in="email" data-enter="send" data-keep="email" autofocus${st.error ? ' aria-describedby="err-login"' : ''}${st.bad ? ' aria-invalid="true"' : ''}>
       ${st.error ? `<p class="field-err" id="err-login" role="alert">${errMsg()}</p>` : ''}
       ${st.suggest ? `<div class="typo-fix mt8" role="alert"><div>${L('تقصد', 'Did you mean')} ${en(st.suggest)}${L('؟', '?')}</div>
-        <div class="row gap8 mt8"><button class="btn btn-sm btn-outline" data-a="useFix">${L('أيوه، صلّحه', 'Yes, fix it')}</button>
-        <button class="btn btn-sm btn-ghost" data-a="keepEmail">${L('لا، ده صح', 'No, it\'s right')}</button></div></div>` : ''}
+        <div class="row gap8 mt8"><button class="btn btn-sm btn-outline" data-a="useFix">${L('أيوه، صلّحه', 'Yes, fix it')}</button></div></div>` : ''}
       <button class="btn btn-primary mt12" data-a="send" ${st.sending ? 'disabled' : ''}>${st.sending ? '<span class="spinner"></span>' : L('ابعتلي الكود', 'Send me the code')}</button>
       <div class="col gap12 mt24">
         <div class="feat"><span class="dot">${icon('cloud', 17)}</span>${L('تمارينك محفوظة أونلاين، ولو غيّرت موبايلك ترجع', 'Your workouts are saved online, and come back if you change phones')}</div>
@@ -108,8 +108,7 @@ export const login = {
       if (st.bad && validEmail(cleanEmail(el.value))) { st.bad = false; st.error = ''; el.classList.remove('invalid'); el.removeAttribute('aria-invalid'); document.getElementById('err-login')?.remove(); }
     },
     send,
-    useFix: () => { st.email = st.suggest; st.suggest = ''; send(); },
-    keepEmail: () => { st.typoOk = cleanEmail(st.email); st.suggest = ''; send(); }
+    useFix: () => { st.email = st.suggest; st.suggest = ''; send(); }
   }
 };
 
@@ -151,7 +150,7 @@ export const code = {
       ${st.error ? `<p class="danger-t small mt12 center">${errMsg()}</p>` : ''}
       <button class="btn btn-primary mt20" data-a="verify" ${st.code.length !== 6 || st.verifying ? 'disabled' : ''}>${st.verifying ? '<span class="spinner"></span>' : L('ادخل', 'Log in')}</button>
       <p class="center mt16 muted2" id="resend">${resendHTML()}</p>
-      <p class="center muted3 small mt8">${L('الكود بيخلص بعد ساعة، ولو طلبت كود جديد اكتب آخر واحد وصلك.', 'The code expires after an hour. If you ask for a new one, use the latest.')}</p>
+      <p class="center muted3 small mt8">${L('الكود بيخلص بعد ساعة.', 'The code expires after an hour.')}</p>
     </div>`;
   },
   mount(root) { const i = root.querySelector('.code-input'); if (i && document.activeElement !== i) setTimeout(() => i.focus(), 50); },
@@ -186,7 +185,7 @@ function sentAtHTML() {
   const t = new Date(at), h = t.getHours() % 12 || 12, m = String(t.getMinutes()).padStart(2, '0');
   // The digits stay left-to-right; ص/م sits after them in the Arabic sentence.
   const time = `${en(`${h}:${m}`)} ${t.getHours() < 12 ? L('ص', 'AM') : L('م', 'PM')}`;
-  return `<p class="small mt8 sent-at">${L('آخر كود اتبعتلك الساعة', 'Latest code sent at')} <b>${time}</b>${L('، اكتب اللي في الإيميل ده.', '. Use the one in that email.')}</p>`;
+  return `<p class="small mt8 sent-at">${L('اكتب الكود اللي في الإيميل اللي وصلك الساعة', 'Type the code from the email sent at')} <b>${time}</b>${L('.', '.')}</p>`;
 }
 function resendHTML() {
   const left = Math.ceil((st.resendAt - Date.now()) / 1000);
