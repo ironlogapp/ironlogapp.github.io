@@ -36,5 +36,8 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           GMAIL_USER: ironlog21@gmail.com
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          # The inbox that sends the sign-in codes: its bounces are read too (optional).
+          CODES_GMAIL_USER: ${{ vars.CODES_GMAIL_USER }}
+          CODES_GMAIL_APP_PASSWORD: ${{ secrets.CODES_GMAIL_APP_PASSWORD }}
           BATCH_CODE: ${{ inputs.code }}
         run: node scripts/followup-mail.mjs

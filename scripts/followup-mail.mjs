@@ -5,7 +5,7 @@
 // The Actions log of a public repo is public, so this prints counts only, never emails.
 import { analyze, nextBatch, batchCode, BATCH, FOLLOWUP, sentToday } from '../js/unconfirmed.js';
 import { open, validAddress, mailExtras } from './smtp.mjs';
-import { findBounces, markBounces } from './bounces.mjs';
+import { findBouncesBoth, markBounces, codesAccount } from './bounces.mjs';
 
 const env = (k) => (process.env[k] || '').trim();
 
@@ -13,7 +13,7 @@ export async function run({
   url = env('SUPABASE_URL'), serviceKey = env('SUPABASE_SERVICE_KEY'),
   user = env('GMAIL_USER'), pass = env('GMAIL_APP_PASSWORD').replace(/\s+/g, ''), code = env('BATCH_CODE'),
   fetchFn = fetch, smtp = open, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), gapMs = 30000,
-  bounceFn = findBounces, afterWaitMs = 180000, now = Date.now(), log = console.log
+  bounceFn = (a) => findBouncesBoth({ ...a, log }), afterWaitMs = 180000, now = Date.now(), log = console.log
 } = {}) {
   if (!url || !serviceKey) { log('Supabase is not set up (SUPABASE_URL or SUPABASE_SERVICE_KEY missing). Nothing sent.'); return { sent: 0, stop: 'setup' }; }
   if (!user || !pass) { log('GMAIL_APP_PASSWORD is not in GitHub Secrets yet. Nothing sent.'); return { sent: 0, stop: 'setup' }; }
@@ -45,7 +45,7 @@ export async function run({
   }));
   const confirmed = all.filter((u) => u.email_confirmed_at && u.email).map((u) => String(u.email).toLowerCase());
   const sync = async () => {
-    try { const n = await markBounces({ bounces: await bounceFn({ user, pass }), users: un, self: user, base, headers: hdrs, fetchFn }); if (n) log(`Bounces found and marked: ${n}.`); return n; }
+    try { const n = await markBounces({ bounces: await bounceFn({ user, pass }), users: un, self: [user, ...codesAccount().map((a) => a.user)], base, headers: hdrs, fetchFn }); if (n) log(`Bounces found and marked: ${n}.`); return n; }
     catch (e) { log(`Could not read bounces: ${String(e.message || e).slice(0, 120)}`); return 0; }
   };
   const a = analyze({ unconfirmed: un, confirmed });

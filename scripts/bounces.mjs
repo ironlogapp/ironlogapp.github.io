@@ -74,12 +74,34 @@ export async function findBounces({ user, pass, days = 30, now = new Date(), con
 // account already marked. users: [{ id, email, bounced }]. Returns how many were marked.
 export async function markBounces({ bounces, users, self, base, headers, fetchFn }) {
   const byEmail = new Map(users.map((u) => [u.email, u]));
+  const selves = [].concat(self || []).map((a) => String(a).toLowerCase());   // the app's own inboxes
   let marked = 0;
   for (const b of bounces) {
     const u = byEmail.get(b.email);
-    if (!u || u.bounced || b.email === String(self || '').toLowerCase()) continue;
+    if (!u || u.bounced || selves.includes(b.email)) continue;
     const res = await fetchFn(`${base}/auth/v1/admin/users/${u.id}`, { method: 'PUT', headers, body: JSON.stringify({ app_metadata: { followup_bounced: new Date().toISOString(), bounce_reason: b.reason } }) });
     if (res.ok) { u.bounced = new Date().toISOString(); u.bounce_reason = b.reason; marked++; }
   }
   return marked;
+}
+
+// The inbox that sends the sign-in codes (Supabase), when it isn't ironlog21: GitHub Variable
+// CODES_GMAIL_USER + Secret CODES_GMAIL_APP_PASSWORD. Codes to mistyped emails come back there.
+export const codesAccount = (e = process.env) => {
+  const user = String(e.CODES_GMAIL_USER || '').trim().toLowerCase();
+  const pass = String(e.CODES_GMAIL_APP_PASSWORD || '').replace(/\s+/g, '');
+  return user && pass ? [{ user, pass }] : [];
+};
+
+// Bounces from the app's inbox and from the codes inbox, as one list. The codes inbox is a bonus:
+// if it can't be read, the batch still goes on with what the main inbox showed.
+export async function findBouncesBoth({ user, pass, extra = codesAccount(), fn = findBounces, log = () => {} }) {
+  const out = new Map();
+  const add = (list) => { for (const b of list) if (!out.has(b.email) || out.get(b.email) === 'other') out.set(b.email, b.reason); };
+  add(await fn({ user, pass }));
+  for (const a of extra) {
+    if (a.user === String(user).toLowerCase()) continue;
+    try { add(await fn(a)); } catch (e) { log(`Could not read the codes inbox: ${String(e.message || e).slice(0, 80)}`); }
+  }
+  return [...out].map(([email, reason]) => ({ email, reason }));
 }

@@ -77,3 +77,18 @@ test('sender: a bounce that came after the admin looked is marked and left out; 
   assert.equal(auth[0].app_metadata.bounce_reason, 'full');
   assert.ok(!auth[0].app_metadata.onboard_mail_sent_at);
 });
+
+test('bounces: both inboxes are read, the codes inbox is optional', async () => {
+  const { findBouncesBoth, codesAccount } = await import('../scripts/bounces.mjs');
+  assert.deepEqual(codesAccount({}), []);
+  assert.deepEqual(codesAccount({ CODES_GMAIL_USER: 'Codes@gmail.com ', CODES_GMAIL_APP_PASSWORD: 'abcd efgh ijkl mnop' }), [{ user: 'codes@gmail.com', pass: 'abcdefghijklmnop' }]);
+  const fn = async ({ user }) => user === 'ironlog21@gmail.com' ? [{ email: 'a@x.com', reason: 'other' }] : [{ email: 'a@x.com', reason: 'not_found' }, { email: 'b@gamil.com', reason: 'not_found' }];
+  const got = await findBouncesBoth({ user: 'ironlog21@gmail.com', pass: 'p', extra: [{ user: 'codes@gmail.com', pass: 'q' }], fn });
+  assert.deepEqual(got.sort((x, y) => x.email.localeCompare(y.email)), [{ email: 'a@x.com', reason: 'not_found' }, { email: 'b@gamil.com', reason: 'not_found' }]);
+  const broken = async ({ user }) => { if (user !== 'ironlog21@gmail.com') throw new Error('refused'); return [{ email: 'a@x.com', reason: 'full' }]; };
+  assert.deepEqual(await findBouncesBoth({ user: 'ironlog21@gmail.com', pass: 'p', extra: [{ user: 'codes@gmail.com', pass: 'q' }], fn: broken }), [{ email: 'a@x.com', reason: 'full' }]);
+  const users = [{ id: '1', email: 'codes@gmail.com' }];
+  let calls = 0;
+  const n = await markBounces({ bounces: [{ email: 'codes@gmail.com', reason: 'other' }], users, self: ['ironlog21@gmail.com', 'codes@gmail.com'], base: 'https://s', headers: {}, fetchFn: async () => { calls++; return { ok: true }; } });
+  assert.equal(n, 0); assert.equal(calls, 0, 'the app\'s own inboxes are never marked');
+});

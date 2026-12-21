@@ -4,7 +4,7 @@
 // own mailbox only. The Actions log of a public repo is public: counts only, never emails.
 import { batchCode, sentToday } from '../js/unconfirmed.js';
 import { open, validAddress, mailExtras } from './smtp.mjs';
-import { findBounces, markBounces } from './bounces.mjs';
+import { findBouncesBoth, markBounces, codesAccount } from './bounces.mjs';
 
 const env = (k) => (process.env[k] || '').trim();
 
@@ -51,7 +51,7 @@ export async function sendBatch(cfg, {
   url = env('SUPABASE_URL'), serviceKey = env('SUPABASE_SERVICE_KEY'),
   user = env('GMAIL_USER'), pass = env('GMAIL_APP_PASSWORD').replace(/\s+/g, ''), code = env('BATCH_CODE'),
   fetchFn = fetch, smtp = open, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), gapMs = 20000,
-  bounceFn = findBounces, afterWaitMs = 180000, now = Date.now(), log = console.log
+  bounceFn = (a) => findBouncesBoth({ ...a, log }), afterWaitMs = 180000, now = Date.now(), log = console.log
 } = {}) {
   if (!url || !serviceKey) { log('Supabase is not set up (SUPABASE_URL or SUPABASE_SERVICE_KEY missing). Nothing sent.'); return { sent: 0, stop: 'setup' }; }
   if (!user || !pass) { log('GMAIL_APP_PASSWORD is not in GitHub Secrets yet. Nothing sent.'); return { sent: 0, stop: 'setup' }; }
@@ -74,7 +74,7 @@ export async function sendBatch(cfg, {
   const users = await loadUsers({ base, headers, fetchFn });
   // Mail that came back: marked, so it is never sent again.
   const sync = async () => {
-    try { const n = await markBounces({ bounces: await bounceFn({ user, pass }), users, self: user, base, headers, fetchFn }); if (n) log(`Bounces found and marked: ${n}.`); return n; }
+    try { const n = await markBounces({ bounces: await bounceFn({ user, pass }), users, self: [user, ...codesAccount().map((a) => a.user)], base, headers, fetchFn }); if (n) log(`Bounces found and marked: ${n}.`); return n; }
     catch (e) { log(`Could not read bounces: ${String(e.message || e).slice(0, 120)}`); return 0; }
   };
   const st = cfg.stats(users);
