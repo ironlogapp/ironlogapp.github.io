@@ -541,3 +541,7 @@ body.ptr-snap #app > .screen > :not(.bottom-bar) { transition: transform .25s ea
 .danger-row, .danger-row .tl-ic { color: var(--danger); }
 .sub-body > .sec:first-child { display: none; }   /* the page title already says it */
 .tiles > .tl:last-child:nth-child(odd) { grid-column: span 2; min-height: 0; flex-direction: row; align-items: center; }
+
+/* Sign-in: "did you mean gmail.com?" under the email field */
+.typo-fix { background: var(--surface2, rgba(255,255,255,.05)); border: 1px solid var(--border2); border-radius: 12px; padding: 12px 14px; font-size: 14px; }
+.typo-fix .btn-sm { flex: 1; }

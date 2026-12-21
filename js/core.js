@@ -496,3 +496,50 @@ export const CODE_LIFE_MS = 3600e3;
 export function freshPendingCode(email, at, now = Date.now()) {
   return email && Number.isFinite(+at) && +at > 0 && now - +at >= 0 && now - +at < CODE_LIFE_MS ? email : null;
 }
+
+// Why a sign-in request failed, from what Supabase answered. Pure, so it can be tested.
+// kinds: offline · wait (seconds) · busy (too many codes for everyone this hour) · mail_down (the
+// code email couldn't go out, e.g. the sending account hit its daily limit) · bad_email · bad_code · closed · other
+export function authErrorKind(e) {
+  const status = +(e && e.status) || 0;
+  const code = String((e && e.code) || '').toLowerCase();
+  const msg = String((e && e.message) || '').toLowerCase();
+  if (code === 'offline' || code === 'network') return { kind: 'offline' };
+  if (status === 429 || /rate_limit|over_.*limit/.test(code) || /rate limit/.test(msg)) {
+    const s = msg.match(/after (\d+) seconds?/);
+    if (s) return { kind: 'wait', seconds: Math.min(600, Math.max(1, +s[1])) };
+    return { kind: 'busy' };
+  }
+  if (code === 'email_address_invalid' || code === 'email_address_not_authorized' || (status === 400 && /email/.test(code))) return { kind: 'bad_email' };
+  if (code === 'otp_expired' || /token has expired|invalid token|otp_expired/.test(msg) || status === 403) return { kind: 'bad_code' };
+  if (/signup_disabled|email_provider_disabled|signups not allowed/.test(code + ' ' + msg)) return { kind: 'closed' };
+  if (status >= 500 || /sending|smtp|gomail|mail/.test(msg)) return { kind: 'mail_down', status };
+  return { kind: 'other', status };
+}
+
+// "Did you mean gmail.com?": a domain one or two letters away from a common one (gamil.com, gmail.con).
+// Mistyped addresses never get the code, and every one of them still uses up one of the app's daily emails.
+const COMMON_DOMAINS = ['gmail.com', 'hotmail.com', 'yahoo.com', 'outlook.com', 'icloud.com', 'live.com', 'msn.com', 'me.com', 'aol.com', 'outlook.sa', 'hotmail.co.uk', 'yahoo.co.uk'];
+// Real providers that look close to a common one: never "corrected".
+const REAL_DOMAINS = ['mail.com', 'gmx.com', 'ymail.com', 'mac.com', 'email.com', 'aim.com', 'zoho.com', 'proton.me', 'hey.com', 'yandex.com', 'live.fr', 'live.co.uk', 'outlook.fr', 'hotmail.fr', 'yahoo.fr', 'gmx.de', 'web.de', 'mail.ru', 'inbox.com', 'live.ca', 'hotmail.it', 'yahoo.ca'];
+function editDistance(a, b) {
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+  }
+  return d[a.length][b.length];
+}
+export function emailTypoFix(email) {
+  const s = String(email || ''); const at = s.lastIndexOf('@');
+  if (at < 1) return null;
+  const dom = s.slice(at + 1);
+  if (!dom || COMMON_DOMAINS.includes(dom) || REAL_DOMAINS.includes(dom)) return null;
+  let best = null, bestD = 3;
+  for (const c of COMMON_DOMAINS) { const dist = editDistance(dom, c); if (dist < bestD) { bestD = dist; best = c; } }
+  // One letter off for any of them; two letters off only when it starts like the real one (gmaill.co → gmail.com).
+  if (!best || (bestD === 2 && dom.slice(0, 2) !== best.slice(0, 2))) return null;
+  return s.slice(0, at + 1) + best;
+}

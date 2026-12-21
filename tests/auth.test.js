@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-const { cleanEmail, validEmail, latinDigits, freshPendingCode } = await import('../js/core.js');
+const { cleanEmail, validEmail, latinDigits, freshPendingCode, authErrorKind, emailTypoFix } = await import('../js/core.js');
 
 test('email: invisible marks and Arabic digits from the phone keyboard are cleaned', () => {
   const plain = 'ahmedglal216246@gmail.com';
@@ -61,4 +61,35 @@ test('sign-in guard: with a fresh code, every signed-out address (login included
   assert.equal(guard(null, '/login', db, freshPendingCode), null);
   assert.equal(guard(null, '/home', db, freshPendingCode), '/login');
   assert.equal(guard({}, '/home', db, freshPendingCode), 'SIGNED_IN');
+});
+
+test('sign-in errors: each Supabase answer gets its own reason', () => {
+  const k = (status, code, message) => authErrorKind({ status, code, message }).kind;
+  assert.equal(k(500, 'unexpected_failure', 'Error sending magic link email'), 'mail_down', 'Gmail refused (daily limit)');
+  assert.equal(k(504, '', 'HTTP 504'), 'mail_down');
+  assert.deepEqual(authErrorKind({ status: 429, code: 'over_email_send_rate_limit', message: 'For security purposes, you can only request this after 37 seconds.' }), { kind: 'wait', seconds: 37 });
+  assert.equal(k(429, 'over_email_send_rate_limit', 'email rate limit exceeded'), 'busy');
+  assert.equal(k(400, 'email_address_invalid', 'Email address "x@test.com" is invalid'), 'bad_email');
+  assert.equal(k(403, 'otp_expired', 'Token has expired or is invalid'), 'bad_code');
+  assert.equal(k(422, 'signup_disabled', 'Signups not allowed for otp'), 'closed');
+  assert.equal(k(0, 'network', 'network'), 'offline');
+  assert.equal(k(400, 'validation_failed', 'something new'), 'other');
+});
+
+test('sign-in: common domain typos are caught, real domains are left alone', () => {
+  for (const [typed, fixed] of [['a@gamil.com', 'a@gmail.com'], ['a@gmial.com', 'a@gmail.com'], ['a@gmail.con', 'a@gmail.com'], ['a@gmail.co', 'a@gmail.com'],
+    ['a@gmai.com', 'a@gmail.com'], ['a@gmaill.com', 'a@gmail.com'], ['a@hotmial.com', 'a@hotmail.com'], ['a@yaho.com', 'a@yahoo.com'], ['a@outlok.com', 'a@outlook.com'], ['a@icloud.co', 'a@icloud.com']]) {
+    assert.equal(emailTypoFix(typed), fixed, typed);
+  }
+  for (const ok of ['a@gmail.com', 'a@hotmail.com', 'a@mail.com', 'a@gmx.com', 'a@company.com', 'a@stc.com.sa', 'a@yandex.ru', 'a@hey.com', 'a@ymail.com']) assert.equal(emailTypoFix(ok), null, ok);
+});
+
+test('sign-in screen: shows the reason and asks about a typo before sending', async () => {
+  const { readFileSync } = await import('node:fs');
+  const auth = readFileSync(new URL('../js/screens/auth.js', import.meta.url), 'utf8');
+  assert.match(auth, /authErrorKind\(e\)/);
+  for (const kind of ['offline', 'wait', 'busy', 'mail_down', 'bad_email', 'bad_code', 'closed']) assert.match(auth, new RegExp(`case '${kind}'`), kind);
+  assert.match(auth, /emailTypoFix\(email\)/);
+  assert.match(auth, /data-a="useFix"/);
+  assert.match(auth, /data-a="keepEmail"/);
 });

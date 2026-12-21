@@ -6,20 +6,29 @@ import { langSwitch } from '../ui.js';
 import * as api from '../api.js';
 import * as db from '../db.js';
 import { afterLogin, logout } from '../app.js';
-import { cleanEmail, validEmail, latinDigits, freshPendingCode } from '../core.js';
+import { cleanEmail, validEmail, latinDigits, freshPendingCode, authErrorKind, emailTypoFix } from '../core.js';
 export { validEmail };
 
 const CFG = window.IRONLOG_CONFIG || {};
-const st = { email: '', sending: false, code: '', verifying: false, error: '', resendAt: 0, demoCode: '' };
+const st = { email: '', sending: false, code: '', verifying: false, error: '', resendAt: 0, demoCode: '', suggest: '', typoOk: '' };
 let tick = null;
 
 const errMsg = () => (typeof st.error === 'function' ? st.error() : st.error);
+// What went wrong, in words the person can act on (feminine wording comes from L() when she picked أنثى).
 function errText(e) {
-  if (e.code === 'offline' || e.code === 'network') return L('محتاج نت أول مرة بس عشان تدخل.. اتأكد إن النت شغال.', 'You need internet the first time only. Check your connection.');
-  if (rateLimited(e)) return L('طلبت الكود كتير.. استنى شوية وجرب تاني.', 'Too many code requests. Wait a bit and try again.');
-  if (/otp_expired|invalid|expired/i.test(e.code + e.message) || e.status === 403) return L('الكود غلط أو خلص.. اتأكد منه أو اطلب كود جديد.', 'The code is wrong or expired. Check it or ask for a new one.');
-  if (/email/i.test(e.code) && e.status === 400) return L('الإيميل ده مش مظبوط.', 'This email isn\'t valid.');
-  return L('حصلت مشكلة.. جرب تاني كمان شوية.', 'Something went wrong. Try again in a bit.');
+  const k = authErrorKind(e);
+  const ig = esc(CFG.INSTAGRAM_URL || 'https://instagram.com/ahmedgalal.fit');
+  switch (k.kind) {
+    case 'offline': return L('محتاج نت أول مرة بس عشان تدخل.. اتأكد إن النت شغال.', 'You need internet the first time only. Check your connection.');
+    case 'wait': return L(`استنى ${en(k.seconds)} ثانية وبعدين اطلب الكود تاني.`, `Wait ${k.seconds} seconds, then ask for the code again.`);
+    case 'busy': return L('ناس كتير بتطلب أكواد دلوقتي.. استنى ربع ساعة وجرب تاني.', 'Lots of people are asking for codes right now. Wait 15 minutes and try again.');
+    case 'mail_down': return L('مش قادرين نبعت أكواد دلوقتي من كتر الضغط.. جرب تاني بعد ساعة.', 'We can\'t send codes right now because of high demand. Try again in an hour.')
+      + ` <a class="footer-link" href="${ig}" target="_blank" rel="noopener">${L('مستعجل؟ كلّمنا على', 'In a hurry? Message us on')} ${en('Instagram')}</a>`;
+    case 'bad_email': return L('الإيميل ده مش مظبوط.. اتأكد من الكتابة.', 'This email isn\'t valid. Check the spelling.');
+    case 'bad_code': return L('الكود غلط أو خلص.. اتأكد منه أو اطلب كود جديد.', 'The code is wrong or expired. Check it or ask for a new one.');
+    case 'closed': return L('الدخول واقف دلوقتي.. جرب تاني بعد شوية.', 'Sign-in is paused right now. Try again in a bit.');
+    default: return L('حصلت مشكلة.. جرب تاني كمان شوية.', 'Something went wrong. Try again in a bit.') + (k.status ? ` <span class="muted3">${en('#' + k.status)}</span>` : '');
+  }
 }
 
 async function send() {
@@ -27,6 +36,10 @@ async function send() {
   if (!email) { st.error = () => L('اكتب إيميلك الأول.', 'Type your email first.'); st.bad = true; render(); return; }
   if (!validEmail(email)) { st.error = () => L('اكتب إيميلك صح، زي name@gmail.com', 'Type a valid email, like name@gmail.com'); st.bad = true; render(); return; }
   st.bad = false;
+  // gamil.com, gmail.con…: ask once before sending, since a code to a mistyped address never arrives.
+  const fix = emailTypoFix(email);
+  if (fix && st.typoOk !== email) { st.email = email; st.suggest = fix; st.error = ''; render(); return; }
+  st.suggest = '';
   st.sending = true; st.error = ''; render();
   try {
     const r = await api.sendCode(email);
@@ -65,6 +78,9 @@ export const login = {
       <input id="login-email" class="mt8 ltr${st.bad ? ' invalid' : ''}" style="text-align:left" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false"
         placeholder="name@gmail.com" value="${esc(st.email)}" data-in="email" data-enter="send" data-keep="email" autofocus${st.error ? ' aria-describedby="err-login"' : ''}${st.bad ? ' aria-invalid="true"' : ''}>
       ${st.error ? `<p class="field-err" id="err-login" role="alert">${errMsg()}</p>` : ''}
+      ${st.suggest ? `<div class="typo-fix mt8" role="alert"><div>${L('تقصد', 'Did you mean')} ${en(st.suggest)}${L('؟', '?')}</div>
+        <div class="row gap8 mt8"><button class="btn btn-sm btn-outline" data-a="useFix">${L('أيوه، صلّحه', 'Yes, fix it')}</button>
+        <button class="btn btn-sm btn-ghost" data-a="keepEmail">${L('لا، ده صح', 'No, it\'s right')}</button></div></div>` : ''}
       <button class="btn btn-primary mt12" data-a="send" ${st.sending ? 'disabled' : ''}>${st.sending ? '<span class="spinner"></span>' : L('ابعتلي الكود', 'Send me the code')}</button>
       <div class="col gap12 mt24">
         <div class="feat"><span class="dot">${icon('cloud', 17)}</span>${L('تمارينك محفوظة أونلاين، ولو غيّرت موبايلك ترجع', 'Your workouts are saved online, and come back if you change phones')}</div>
@@ -77,9 +93,12 @@ export const login = {
   actions: {
     email: (el) => {
       st.email = el.value;
+      if (st.suggest) { st.suggest = ''; document.querySelector('.typo-fix')?.remove(); }
       if (st.bad && validEmail(cleanEmail(el.value))) { st.bad = false; st.error = ''; el.classList.remove('invalid'); el.removeAttribute('aria-invalid'); document.getElementById('err-login')?.remove(); }
     },
-    send
+    send,
+    useFix: () => { st.email = st.suggest; st.suggest = ''; send(); },
+    keepEmail: () => { st.typoOk = cleanEmail(st.email); st.suggest = ''; send(); }
   }
 };
 
