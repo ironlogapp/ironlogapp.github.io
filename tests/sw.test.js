@@ -39,3 +39,9 @@ test('every app file is in the shell, so the phone always has one matching set',
   for (const f of js) assert.ok(code.includes(`'js/${f}'`), `js/${f} is missing from SHELL in sw.js`);
   for (const f of screens) assert.ok(code.includes(`'${f.replace(/\.js$/, '')}'`), `js/screens/${f} is missing from SHELL in sw.js`);
 });
+
+test('Android: every notification rings, also when one is still in the tray (renotify), and vibrates', () => {
+  assert.match(code, /renotify: true,/);
+  assert.match(code, /silent: false,/);
+  assert.match(code, /vibrate: \[200, 100, 200\],/);
+});

@@ -48,6 +48,11 @@ self.addEventListener('push', (e) => {
       body: String(d.body || '').slice(0, 240),
       icon: 'icons/icon-192.png',
       tag: typeof d.tag === 'string' ? d.tag.slice(0, 20) : 'ironlog',
+      // Android: a notification with the same tag as one still in the tray replaces it SILENTLY unless
+      // renotify is on, so every message after the first made no sound (his report, Dec 21). iPhone ignores these.
+      renotify: true,
+      silent: false,
+      vibrate: [200, 100, 200],
       dir: 'auto',
       data: { url: safeUrl(d.url) }
     }),
