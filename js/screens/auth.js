@@ -6,7 +6,7 @@ import { langSwitch } from '../ui.js';
 import * as api from '../api.js';
 import * as db from '../db.js';
 import { afterLogin, logout } from '../app.js';
-import { cleanEmail, validEmail, latinDigits, freshPendingCode, authErrorKind, emailTypoFix } from '../core.js';
+import { cleanEmail, validEmail, latinDigits, freshPendingCode, authErrorKind, emailTypoFix, RESEND_WAIT_MS, tooSoonToResend } from '../core.js';
 export { validEmail };
 
 const CFG = window.IRONLOG_CONFIG || {};
@@ -40,10 +40,18 @@ async function send() {
   const fix = emailTypoFix(email);
   if (fix && st.typoOk !== email) { st.email = email; st.suggest = fix; st.error = ''; render(); return; }
   st.suggest = '';
+  // Back on the email screen with the same email a minute later: the code is on its way, don't send another.
+  if (tooSoonToResend(email, db.getMeta('pendingEmail'), db.getMeta('pendingAt'))) {
+    st.email = email; st.code = ''; st.error = '';
+    st.resendAt = Math.max(st.resendAt, +db.getMeta('pendingAt') + RESEND_WAIT_MS);
+    toast(L('بعتنالك الكود من شوية.. بص في الإيميل والـ Spam', 'We just sent you a code. Check your email and Spam'));
+    go('/code');
+    return;
+  }
   st.sending = true; st.error = ''; render();
   try {
     const r = await api.sendCode(email);
-    st.email = email; st.code = ''; st.resendAt = Date.now() + 60000; st.demoCode = r.demoCode || '';
+    st.email = email; st.code = ''; st.resendAt = Date.now() + RESEND_WAIT_MS; st.demoCode = r.demoCode || '';
     db.setMeta('pendingEmail', email);
     db.setMeta('pendingAt', Date.now());
     go('/code');
@@ -51,7 +59,7 @@ async function send() {
     // "Too many requests" for the email we already sent a code to: that code is still good,
     // so take them to the code screen instead of a dead end (the page may have reloaded meanwhile).
     if (rateLimited(e) && email === db.getMeta('pendingEmail')) {
-      st.email = email; st.code = ''; st.error = ''; st.resendAt = Date.now() + 60000;
+      st.email = email; st.code = ''; st.error = ''; st.resendAt = Date.now() + RESEND_WAIT_MS;
       if (!freshPendingCode(email, db.getMeta('pendingAt'))) db.setMeta('pendingAt', Date.now());
       st.sending = false;
       toast(L('الكود اللي بعتناهولك قبل كده لسه شغال.. اكتبه هنا', 'The code we already sent you still works. Type it here'));
@@ -121,7 +129,7 @@ export const code = {
     if (!st.email) { go('/login', true); return; }
     // Back after a reload: the 1-minute wait before "send it again" still counts from the last request.
     const at = +db.getMeta('pendingAt') || 0;
-    if (freshPendingCode(st.email, at)) st.resendAt = Math.max(st.resendAt, at + 60000);
+    if (freshPendingCode(st.email, at)) st.resendAt = Math.max(st.resendAt, at + RESEND_WAIT_MS);
     clearInterval(tick);
     tick = setInterval(() => { const el = document.getElementById('resend'); if (el) el.innerHTML = resendHTML(); }, 1000);
   },
@@ -139,7 +147,7 @@ export const code = {
       ${st.error ? `<p class="danger-t small mt12 center">${errMsg()}</p>` : ''}
       <button class="btn btn-primary mt20" data-a="verify" ${st.code.length !== 6 || st.verifying ? 'disabled' : ''}>${st.verifying ? '<span class="spinner"></span>' : L('ادخل', 'Log in')}</button>
       <p class="center mt16 muted2" id="resend">${resendHTML()}</p>
-      <p class="center muted3 small mt8">${L('بص في الـ Spam كمان. والكود بيخلص بعد ساعة.', 'Check Spam too. The code expires after an hour.')}</p>
+      <p class="center muted3 small mt8">${L('الكود بيخلص بعد ساعة، ولو طلبت كود جديد اكتب آخر واحد وصلك.', 'The code expires after an hour. If you ask for a new one, use the latest.')}</p>
     </div>`;
   },
   mount(root) { const i = root.querySelector('.code-input'); if (i && document.activeElement !== i) setTimeout(() => i.focus(), 50); },
@@ -158,7 +166,7 @@ export const code = {
       if (Date.now() < st.resendAt) return;
       try {
         const r = await api.sendCode(st.email);
-        st.resendAt = Date.now() + 60000; st.demoCode = r.demoCode || ''; st.error = '';
+        st.resendAt = Date.now() + RESEND_WAIT_MS; st.demoCode = r.demoCode || ''; st.error = '';
         db.setMeta('pendingAt', Date.now());
         toast(L('بعتنالك كود جديد', 'We sent you a new code')); render();
       } catch (e) { st.error = () => errText(e); render(); }
@@ -168,7 +176,7 @@ export const code = {
 function resendHTML() {
   const left = Math.ceil((st.resendAt - Date.now()) / 1000);
   return left > 0
-    ? `${L('مجاش؟ تقدر تطلبه تاني بعد', 'Didn\'t get it? You can ask again in')} ${en(`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`)}`
+    ? `${L('الكود ممكن ياخد دقيقة أو اتنين، وساعات بيروح Spam أو Promotions.', 'The code can take a minute or two, and sometimes lands in Spam or Promotions.')}<br>${L('مجاش؟ تقدر تطلبه تاني بعد', 'Didn\'t get it? You can ask again in')} ${en(`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`)}`
     : `${L('مجاش؟', 'Didn\'t get it?')} <button class="link" data-a="resend">${L('ابعته تاني', 'Send it again')}</button>`;
 }
 

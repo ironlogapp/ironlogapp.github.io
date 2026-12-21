@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-const { cleanEmail, validEmail, latinDigits, freshPendingCode, authErrorKind, emailTypoFix } = await import('../js/core.js');
+const { cleanEmail, validEmail, latinDigits, freshPendingCode, authErrorKind, emailTypoFix, RESEND_WAIT_MS, tooSoonToResend } = await import('../js/core.js');
 
 test('email: invisible marks and Arabic digits from the phone keyboard are cleaned', () => {
   const plain = 'ahmedglal216246@gmail.com';
@@ -92,4 +92,17 @@ test('sign-in screen: shows the reason and asks about a typo before sending', as
   assert.match(auth, /emailTypoFix\(email\)/);
   assert.match(auth, /data-a="useFix"/);
   assert.match(auth, /data-a="keepEmail"/);
+});
+
+test('sign-in: «ابعته تاني» waits 3 minutes, also when asked again from the email screen', async () => {
+  assert.equal(RESEND_WAIT_MS, 180e3);
+  const now = Date.parse('2026-12-21T08:00:00Z');
+  assert.equal(tooSoonToResend('a@gmail.com', 'a@gmail.com', now - 60e3, now), true);
+  assert.equal(tooSoonToResend('a@gmail.com', 'a@gmail.com', now - 181e3, now), false);
+  assert.equal(tooSoonToResend('b@gmail.com', 'a@gmail.com', now - 60e3, now), false, 'another email sends');
+  assert.equal(tooSoonToResend('a@gmail.com', 'a@gmail.com', null, now), false);
+  const { readFileSync } = await import('node:fs');
+  const auth = readFileSync(new URL('../js/screens/auth.js', import.meta.url), 'utf8');
+  assert.ok(!/60000/.test(auth), 'no 1-minute wait left');
+  assert.match(auth, /tooSoonToResend\(email, db\.getMeta\('pendingEmail'\), db\.getMeta\('pendingAt'\)\)/);
 });

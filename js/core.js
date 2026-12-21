@@ -493,6 +493,12 @@ export const validEmail = (e) => {
 // Sign-in: a code asked for in the last hour is still usable, so a page that reloads while the
 // person fetches it from their mail opens on the code screen again, not on "type your email".
 export const CODE_LIFE_MS = 3600e3;
+// How long before «ابعته تاني» works. Most extra codes were asked for again within minutes while the
+// first one was still on its way (or in Spam), and each one uses up one of the app's daily emails.
+export const RESEND_WAIT_MS = 180e3;
+// The same email asked again from the email screen within the wait: show the code screen, send nothing.
+export const tooSoonToResend = (email, pendingEmail, pendingAt, now = Date.now()) =>
+  !!email && email === pendingEmail && Number.isFinite(+pendingAt) && +pendingAt > 0 && now - +pendingAt >= 0 && now - +pendingAt < RESEND_WAIT_MS;
 export function freshPendingCode(email, at, now = Date.now()) {
   return email && Number.isFinite(+at) && +at > 0 && now - +at >= 0 && now - +at < CODE_LIFE_MS ? email : null;
 }
