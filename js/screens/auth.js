@@ -44,7 +44,7 @@ async function send() {
   if (tooSoonToResend(email, db.getMeta('pendingEmail'), db.getMeta('pendingAt'))) {
     st.email = email; st.code = ''; st.error = '';
     st.resendAt = Math.max(st.resendAt, +db.getMeta('pendingAt') + RESEND_WAIT_MS);
-    toast(L('الكود في الطريق.. فيه ضغط على البرنامج، استنى شوية', 'Your code is on its way. The app is busy, so give it a few minutes'));
+    toast(L('الكود في الطريق.. ممكن ياخد لحد 3 دقايق', 'Your code is on its way. It can take up to 3 minutes'));
     go('/code');
     return;
   }
@@ -176,7 +176,7 @@ export const code = {
 function resendHTML() {
   const left = Math.ceil((st.resendAt - Date.now()) / 1000);
   return left > 0
-    ? `${L('فيه ضغط على البرنامج دلوقتي، فالكود ممكن ياخد لحد 3 دقايق.', 'The app is busy right now, so the code can take up to 3 minutes.')}<br>${L('مجاش؟ تقدر تطلبه تاني بعد', 'Didn\'t get it? You can ask again in')} ${en(`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`)}`
+    ? `${L('الكود ممكن ياخد لحد 3 دقايق عشان يوصل.', 'The code can take up to 3 minutes to arrive.')}<br>${L('مجاش؟ تقدر تطلبه تاني بعد', 'Didn\'t get it? You can ask again in')} ${en(`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`)}`
     : `${L('مجاش؟', 'Didn\'t get it?')} <button class="link" data-a="resend">${L('ابعته تاني', 'Send it again')}</button>`;
 }
 
