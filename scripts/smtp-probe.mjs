@@ -16,7 +16,11 @@ const a = await say('AUTH PLAIN ' + b64(`\0${user}\0${pass}`), 'Login');
 if (a.startsWith('235')) {
   await say(`MAIL FROM:<${user}>`, 'From');
   await say(`RCPT TO:<${user}>`, 'To');
-  await say('RSET', 'Cancel (nothing sent)');
+  if (process.env.SELF_SEND === '1') {
+    // One short note to the app's OWN inbox, to see whether Gmail takes a full email right now.
+    await say('DATA', 'Data');
+    await say(`From: <${user}>\r\nTo: <${user}>\r\nSubject: Iron Log sending check\r\n\r\nSending check from the app, safe to delete.\r\n.`, 'Sent?');
+  } else await say('RSET', 'Cancel (nothing sent)');
 }
 await say('QUIT', 'Bye');
 sock.destroy();
