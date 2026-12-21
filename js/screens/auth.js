@@ -190,7 +190,7 @@ function sentAtHTML() {
 function resendHTML() {
   const left = Math.ceil((st.resendAt - Date.now()) / 1000);
   return left > 0
-    ? `${L('الكود ممكن ياخد لحد 3 دقايق عشان يوصل.', 'The code can take up to 3 minutes to arrive.')}<br>${L('مجاش؟ تقدر تطلبه تاني بعد', 'Didn\'t get it? You can ask again in')} ${en(`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`)}`
+    ? `${L('مجاش؟ تقدر تطلبه تاني بعد', 'Didn\'t get it? You can ask again in')} ${en(`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`)}`
     : `${L('مجاش؟', 'Didn\'t get it?')} <button class="link" data-a="resend">${L('ابعته تاني', 'Send it again')}</button>`;
 }
 
