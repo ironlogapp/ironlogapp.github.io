@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -48,8 +48,11 @@ jobs:
           cp app/build/outputs/apk/release/*.apk ../out/
           ls -la ../out
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: iron-log-android-unsigned
-          path: out/
-          retention-days: 14
+      - name: Keep the files on the android-out branch
+        run: |
+          cd out
+          git init -q -b android-out
+          git config user.name "Iron Log"; git config user.email "ironlog21@users.noreply.github.com"
+          cp ../android/twa-manifest.json .
+          git add -A && git commit -qm "Android build ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" android-out
