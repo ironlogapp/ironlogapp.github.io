@@ -57,12 +57,33 @@ self.addEventListener('push', (e) => {
       data: { url: safeUrl(d.url) }
     }),
     badgeCount().then((n) => setBadge(n + 1)),
+    noteLate(d.at, d.tag),
     // Tell the open app (if any): «جرّب إشعار» waits for this to say «وصل ✅» by itself.
     self.clients.matchAll({ type: 'window', includeUncontrolled: true })
       .then((wins) => wins.forEach((w) => { try { w.postMessage({ type: 'ironlog-push', tag: typeof d.tag === 'string' ? d.tag.slice(0, 20) : '' }); } catch { /* window gone */ } }))
       .catch(() => {})
   ]));
 });
+
+// ---------- notifications that came late ----------
+// Android can hold a notification back while it saves battery and hand it over only when the app is
+// opened (his report, Dec 22). Each message carries the time it left the server (at); one that shows
+// more than 15 minutes later is counted here, so the app can show the steps that stop it.
+// The time a test notification showed is kept too, so «جرّب إشعار» knows it came while the screen was off.
+const LATE_MS = 15 * 60 * 1000;
+async function noteLate(at, tag) {
+  try {
+    const c = await caches.open(BADGE);
+    if (tag === 'test') await c.put('test-shown', new Response(String(Date.now())));
+    const t = Number(at), late = Date.now() - t;
+    if (!t || late < LATE_MS || late > 3 * 86400000) return;
+    const r = await c.match('late-push');
+    let o = { n: 0 };
+    try { o = r ? JSON.parse(await r.text()) || o : o; } catch { /* start again */ }
+    o.n = (Number(o.n) || 0) + 1; o.min = Math.round(late / 60000); o.last = Date.now();
+    await c.put('late-push', new Response(JSON.stringify(o)));
+  } catch { /* no storage: nothing to count */ }
+}
 
 // ---------- the number on the app icon ----------
 // Each notification adds one; opening the app (or tapping a notification) clears it.

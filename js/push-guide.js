@@ -13,10 +13,53 @@ export function guideFor(b = { name: 'chrome' }, opts = {}) {
   const g = guideBase(b, opts);
   // The last step everywhere: try it.
   const en = isEn(); const fem = !!opts.fem;
-  g.steps.push(en ? 'Then tap "Send a test notification". If it shows up, notifications are working ✅'
-    : fem ? 'بعدها دوسي «جرّبي إشعار»، ولو وصلك يبقى الإشعارات شغالة ✅' : 'بعدها دوس «جرّب إشعار»، ولو وصلك يبقى الإشعارات شغالة ✅');
+  g.steps.push(lastStep(b, en, fem));
   return g;
 }
+// Android can hold a notification until the app is opened, so there the test is done with the screen off.
+function lastStep(b, en, fem) {
+  if (b && b.android && b.name !== 'inapp') {
+    return en ? 'Then tap "Send a test notification" and lock your phone right away. If it shows up with the screen locked, everything works ✅'
+      : fem ? 'بعدها دوسي «جرّبي إشعار» واقفلي شاشة الموبايل على طول. لو الإشعار ظهر والشاشة مقفولة، يبقى كله تمام ✅'
+        : 'بعدها دوس «جرّب إشعار» واقفل شاشة الموبايل على طول. لو الإشعار ظهر والشاشة مقفولة، يبقى كله تمام ✅';
+  }
+  return en ? 'Then tap "Send a test notification". If it shows up, notifications are working ✅'
+    : fem ? 'بعدها دوسي «جرّبي إشعار»، ولو وصلك يبقى الإشعارات شغالة ✅' : 'بعدها دوس «جرّب إشعار»، ولو وصلك يبقى الإشعارات شغالة ✅';
+}
+
+// Android stops a browser in the background to save battery, and its notifications wait until the app
+// is opened. These steps let it run. app = the browser the app runs in.
+export function batterySteps(b = { name: 'chrome' }, { fem = false } = {}) {
+  const en = isEn();
+  const T = (ar, arF, english) => (en ? english : fem ? arF : ar);
+  const app = b.name === 'samsung' ? 'Samsung Internet' : b.name === 'edge' ? 'Edge' : b.name === 'opera' ? 'Opera' : b.name === 'firefox' ? 'Firefox' : 'Chrome';
+  return [
+    T(`افتح إعدادات الموبايل ← التطبيقات ← ${app} ← البطارية، واختار «غير مقيّد».`, `افتحي إعدادات الموبايل ← التطبيقات ← ${app} ← البطارية، واختاري «غير مقيّد».`, `Open your phone's Settings → Apps → ${app} → Battery, and choose "Unrestricted".`),
+    T(`لو موبايلك سامسونج: الإعدادات ← البطارية ← حدود الاستخدام في الخلفية، واتأكد إن ${app} مش في «التطبيقات النايمة».`, `لو موبايلك سامسونج: الإعدادات ← البطارية ← حدود الاستخدام في الخلفية، واتأكدي إن ${app} مش في «التطبيقات النايمة».`, `On Samsung: Settings → Battery → Background usage limits, and make sure ${app} isn't in "Sleeping apps".`),
+    T(`لو موبايلك شاومي أو أوبو أو ريلمي أو هواوي: شغّل «التشغيل التلقائي» لـ ${app}.`, `لو موبايلك شاومي أو أوبو أو ريلمي أو هواوي: شغّلي «التشغيل التلقائي» لـ ${app}.`, `On Xiaomi, Oppo, Realme or Huawei: turn on "Autostart" for ${app}.`),
+    T('اقفل وضع توفير البطارية لو شغال.', 'اقفلي وضع توفير البطارية لو شغال.', 'Turn off battery saver if it\'s on.')
+  ];
+}
+
+// The sheet that shows when a notification came late (sw.js counted it). min = how late the last one was.
+export function lateGuideFor(b, { fem = false, min = 0 } = {}) {
+  const en = isEn();
+  const T = (ar, arF, english) => (en ? english : fem ? arF : ar);
+  const mins = min >= 60 ? (en ? `${Math.round(min / 60)} hour(s)` : `${Math.round(min / 60)} ساعة`) : (en ? `${min} minutes` : `${min} دقيقة`);
+  return {
+    kind: 'late',
+    title: T('الإشعارات بتوصلك متأخر', 'الإشعارات بتوصلك متأخر', 'Your notifications are arriving late'),
+    reason: min ? T(`آخر إشعار وصلك بعد ما اتبعت بحوالي ${mins}. ده بيحصل لما الموبايل يوقف المتصفح في الخلفية عشان يوفّر البطارية.`,
+      `آخر إشعار وصلك بعد ما اتبعت بحوالي ${mins}. ده بيحصل لما الموبايل يوقف المتصفح في الخلفية عشان يوفّر البطارية.`,
+      `Your last notification arrived about ${mins} after it was sent. This happens when the phone stops the browser in the background to save battery.`) : '',
+    steps: [...batterySteps(b, { fem }), lastStep(b, en, fem)]
+  };
+}
+export function openLateGuide(b, opts = {}, onTest = null) {
+  const g = lateGuideFor(b, opts);
+  open({ render: () => guideSheet(g, g.reason, { canTest: !!onTest, fem: opts.fem }), actions: { ok: () => close(), test: () => { close(); onTest && onTest(); } } });
+}
+
 function guideBase(b, { standalone = false, fem = false } = {}) {
   const en = isEn();
   const F = (m, f) => (fem ? f : m);
@@ -90,8 +133,10 @@ function guideBase(b, { standalone = false, fem = false } = {}) {
         T('دوس «شغّل الإشعارات» واختار «سماح».', 'دوسي «شغّلي الإشعارات» واختاري «سماح».', 'Tap "Turn on notifications" and choose "Allow".'),
         T('لو ما ظهرش طلب الإذن: افتح إعدادات الموبايل ← التطبيقات ← Iron Log (أو Chrome) ← الإشعارات، وشغّلها.', 'لو ما ظهرش طلب الإذن: افتحي إعدادات الموبايل ← التطبيقات ← Iron Log (أو Chrome) ← الإشعارات، وشغّليها.', 'If no prompt shows: open your phone\'s Settings → Apps → Iron Log (or Chrome) → Notifications, and turn them on.'),
         T(`وفي Chrome: ⋮ ← الإعدادات ← إعدادات المواقع ← الإشعارات، واتأكد إن ${SITE} مش ممنوع.`, `وفي Chrome: ⋮ ← الإعدادات ← إعدادات المواقع ← الإشعارات، واتأكدي إن ${SITE} مش ممنوع.`, `In Chrome: ⋮ → Settings → Site settings → Notifications, and make sure ${SITE} isn't blocked.`),
-        T('اقفل وضع توفير البطارية أو «عدم الإزعاج» لو شغالين.', 'اقفلي وضع توفير البطارية أو «عدم الإزعاج» لو شغالين.', 'Turn off battery saver or Do Not Disturb if they\'re on.'),
-        T('ارجع Iron Log ودوس «شغّل الإشعارات» تاني.', 'ارجعي Iron Log ودوسي «شغّلي الإشعارات» تاني.', 'Come back to Iron Log and tap "Turn on notifications" again.')
+        T('ارجع Iron Log ودوس «شغّل الإشعارات» تاني.', 'ارجعي Iron Log ودوسي «شغّلي الإشعارات» تاني.', 'Come back to Iron Log and tap "Turn on notifications" again.'),
+        // Without this, a notification can wait until the app is opened (his report, Dec 22).
+        T('وعشان الإشعار يوصلك والموبايل مقفول:', 'وعشان الإشعار يوصلك والموبايل مقفول:', 'So notifications reach you while the phone is locked:'),
+        ...batterySteps(b, { fem })
       ]
     };
   }
@@ -138,14 +183,19 @@ export function testWaitSheet(st, fem = false) {
   }
   const pct = Math.max(0, Math.min(100, Math.round((st.left / st.total) * 100)));
   return `<div class="h3">${en ? 'Test notification on its way' : 'إشعار التجربة في الطريق'}</div>
-    <p class="small muted mt8">${en ? 'It comes the same way as your reminders. Stay here, it should arrive before the timer ends.' : fem ? 'جاي بنفس طريقة التذكير. خليكي هنا، المفروض يوصل قبل ما العداد يخلص.' : 'جاي بنفس طريقة التذكير. خليك هنا، المفروض يوصل قبل ما العداد يخلص.'}</p>
+    <p class="small muted mt8">${st.android
+      ? (en ? 'Lock your phone now and wait. It should show up with the screen locked, the same way your reminders will.' : fem ? 'اقفلي شاشة الموبايل دلوقتي واستني. المفروض يظهر والشاشة مقفولة، زي التذكير بالظبط.' : 'اقفل شاشة الموبايل دلوقتي واستنى. المفروض يظهر والشاشة مقفولة، زي التذكير بالظبط.')
+      : (en ? 'It comes the same way as your reminders. Stay here, it should arrive before the timer ends.' : fem ? 'جاي بنفس طريقة التذكير. خليكي هنا، المفروض يوصل قبل ما العداد يخلص.' : 'جاي بنفس طريقة التذكير. خليك هنا، المفروض يوصل قبل ما العداد يخلص.')}</p>
     <div class="bold mt16" style="font-size:28px;text-align:center" aria-live="polite">${mmss(st.left)}</div>
     <div class="mt8" style="height:6px;border-radius:3px;background:var(--surface2);overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--accent, #c8e66b)"></div></div>
     <button class="btn btn-outline mt20" data-a="got">${en ? 'It arrived' : fem ? 'وصلني' : 'وصلني'}</button>`;
 }
 // onArrivedHook(cb) -> stop: push.onArrived. onTimeout: open the steps. rerender: kit.rerenderOverlays.
-export function openTestWait({ fem = false, seconds = TEST_WAIT_S, listen, onTimeout, rerender, now = () => Date.now() }) {
-  const st = { phase: 'wait', total: seconds, left: seconds };
+// shownAt: optional async () => ms, the time sw.js last showed a test (the app can't hear it while the
+// screen is locked, so this is checked too). android: the sheet asks to lock the screen.
+export function openTestWait({ fem = false, seconds = TEST_WAIT_S, listen, onTimeout, rerender, now = () => Date.now(), shownAt = null, android = false }) {
+  const st = { phase: 'wait', total: seconds, left: seconds, android };
+  const began = now();
   const end = now() + seconds * 1000;
   let timer = null; let stop = () => {};
   const finish = () => { clearInterval(timer); stop(); };
@@ -156,9 +206,17 @@ export function openTestWait({ fem = false, seconds = TEST_WAIT_S, listen, onTim
     onClose: () => finish()
   });
   stop = listen ? listen((tag) => { if (tag === 'test') arrived(); }) : () => {};
-  timer = setInterval(() => {
-    if (st.phase !== 'wait') return;
+  let checking = false;
+  timer = setInterval(async () => {
+    if (st.phase !== 'wait' || checking) return;
     st.left = Math.max(0, Math.ceil((end - now()) / 1000));
+    if (shownAt) {
+      checking = true;
+      let at = 0; try { at = await shownAt(); } catch { at = 0; }
+      checking = false;
+      if (st.phase !== 'wait') return;
+      if (at >= began) { arrived(); return; }
+    }
     if (st.left > 0) { rerender(); return; }
     st.phase = 'timeout'; finish(); close(); onTimeout && onTimeout();
   }, 1000);
