@@ -65,7 +65,7 @@ export const ANNOUNCEMENTS = [
     en: { title: 'New in Iron Log 🔐', body: 'Because your time and your data matter to us, you can now make a password for your account and log in within a second, without waiting for a code. Open the app and you\'ll find the card first thing.' }
   },
   {
-    id: 'exercise-photos-2026-12-22', at: '2026-12-22T10:28:00Z', // the exercise photos release · his words (spelling tidied), approved Dec 22 «اه ابعت» · same text for men and women
+    id: 'exercise-photos-2026-12-22', at: '2026-12-22T10:28:00Z', sent: true, // the exercise photos release · his words (spelling tidied), approved Dec 22 «اه ابعت» · same text for men and women · went out 10:29Z to 159 phones (138 men, 21 women), never again
     ar: { title: 'جديد في Iron Log 📸', m: 'ولأنك غالي علينا وبنهتم بأدق تفاصيلك ورأيك عندنا مهم 🤍 ضفنا صورة لكل تمرين في مكتبة التمارين، عشان تمرينتك تبقى أسهل 💪', f: 'ولأنك غالي علينا وبنهتم بأدق تفاصيلك ورأيك عندنا مهم 🤍 ضفنا صورة لكل تمرين في مكتبة التمارين، عشان تمرينتك تبقى أسهل 💪' },
     en: { title: 'New in Iron Log 📸', body: 'Because you matter to us and we care about every detail and your opinion 🤍 we added a photo for every exercise in the exercise library, to make your workouts easier 💪' }
   }
