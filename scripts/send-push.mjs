@@ -76,7 +76,8 @@ export async function run({
       if (goneSet.has(j.s.endpoint)) continue;
       const msg = buildMessage(j.kind, j.data, { lang: j.s.prefs?.lang, fem: j.s.prefs?.fem === true });
       if (!msg) continue;
-      const r = await sendPush(j.s, { ...msg, tag: j.data?.id || j.kind }, keys, subject || 'https://ironlogapp.github.io', { fetchFn });
+      // at = when it left, so the phone can tell if Android held it back (see sw.js noteLate).
+      const r = await sendPush(j.s, { ...msg, tag: j.data?.id || j.kind, at: Date.now() }, keys, subject || 'https://ironlogapp.github.io', { fetchFn });
       // The admin numbers table only knows remind/weekly/announce/test: the rest-day message and the one-off
       // reminder are filed as 'remind' with a label, so no database change is needed.
       const [logKind, label] = j.kind === 'announce' ? ['announce', j.data.id] : j.kind === 'rest' ? ['remind', 'rest-day'] : j.data?.any ? ['remind', 'remind-all'] : [j.kind, null];

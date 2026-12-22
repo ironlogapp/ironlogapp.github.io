@@ -86,9 +86,12 @@ test('guide: the right steps for each phone and browser, for men, women and in E
 test('guide: the last step is always to try a test notification; the sheet can carry the test button', () => {
   setLang('ar');
   for (const k of Object.keys(UA)) {
-    const g = G.guideFor(C.browserOf(UA[k]));
-    assert.match(g.steps.at(-1), /دوس «جرّب إشعار»، ولو وصلك يبقى الإشعارات شغالة/, k);
-    assert.match(G.guideFor(C.browserOf(UA[k]), { fem: true }).steps.at(-1), /دوسي «جرّبي إشعار»/, k);
+    const b = C.browserOf(UA[k]);
+    const g = G.guideFor(b);
+    // Android tests with the screen locked: that's where a held-back notification shows up.
+    if (b.android && b.name !== 'inapp') assert.match(g.steps.at(-1), /دوس «جرّب إشعار» واقفل شاشة الموبايل على طول/, k);
+    else assert.match(g.steps.at(-1), /دوس «جرّب إشعار»، ولو وصلك يبقى الإشعارات شغالة/, k);
+    assert.match(G.guideFor(b, { fem: true }).steps.at(-1), /دوسي «جرّبي إشعار»/, k);
   }
   const g = G.guideFor(C.browserOf(UA.chrome));
   assert.match(G.guideSheet(g, '', { canTest: true }), /data-a="test"[^>]*>جرّب إشعار</);
@@ -118,4 +121,39 @@ test('test countdown: closes with «وصل ✅» when the notification arrives, 
   const st2 = G.openTestWait({ seconds: 1, listen: () => () => {}, rerender: () => {}, onTimeout: () => { timedOut = true; } });
   await new Promise((r) => setTimeout(r, 2300));
   assert.equal(st2.phase, 'timeout'); assert.equal(timedOut, true);
+});
+
+test('Android: steps that stop the phone holding notifications until the app is opened (his report, Dec 22)', () => {
+  setLang('ar');
+  const chrome = C.browserOf(UA.chrome), samsung = C.browserOf(UA.samsung);
+  const g = G.guideFor(chrome).steps.join(' ');
+  assert.match(g, /التطبيقات ← Chrome ← البطارية، واختار «غير مقيّد»/);
+  assert.match(g, /حدود الاستخدام في الخلفية/);
+  assert.match(g, /التشغيل التلقائي/);
+  assert.match(G.batterySteps(samsung).join(' '), /التطبيقات ← Samsung Internet ← البطارية/);
+  assert.ok(!/ دوس | افتح | اختار | اتأكد /.test(' ' + G.batterySteps(chrome, { fem: true }).join(' ') + ' '), 'women get feminine orders');
+  const late = G.lateGuideFor(chrome, { min: 47 });
+  assert.equal(late.kind, 'late');
+  assert.match(late.title, /الإشعارات بتوصلك متأخر/);
+  assert.match(late.reason, /بحوالي 47 دقيقة/);
+  assert.match(G.lateGuideFor(chrome, { min: 130 }).reason, /بحوالي 2 ساعة/);
+  assert.match(late.steps.join(' '), /غير مقيّد/);
+  assert.match(late.steps.at(-1), /والشاشة مقفولة/);
+  assert.match(G.testWaitSheet({ phase: 'wait', total: 60, left: 50, android: true }), /اقفل شاشة الموبايل دلوقتي/);
+  assert.match(G.testWaitSheet({ phase: 'wait', total: 60, left: 50, android: true }, true), /اقفلي شاشة الموبايل دلوقتي/);
+  assert.ok(!/اقفل شاشة/.test(G.testWaitSheet({ phase: 'wait', total: 60, left: 50 })), 'iPhone: no lock-screen line');
+  setLang('en');
+  assert.match(G.lateGuideFor(chrome, { min: 20 }).steps[0], /Unrestricted/);
+  setLang('ar');
+});
+
+test('test countdown: a test that showed while the screen was locked still counts (sw.js keeps the time)', async () => {
+  setLang('ar');
+  let at = 0;
+  const st = G.openTestWait({ seconds: 30, listen: () => () => {}, rerender: () => {}, shownAt: async () => at, android: true, onTimeout: () => { throw new Error('no timeout expected'); } });
+  await new Promise((r) => setTimeout(r, 1200));
+  assert.equal(st.phase, 'wait', 'an older test does not count');
+  at = Date.now();
+  await new Promise((r) => setTimeout(r, 1200));
+  assert.equal(st.phase, 'arrived');
 });

@@ -244,6 +244,33 @@ export function onArrived(cb) {
   return () => { try { navigator.serviceWorker.removeEventListener('message', h); } catch { /* ok */ } };
 }
 
+// Late notifications (counted by sw.js): { n, min } once, then cleared. null when none came late.
+export async function lateDelivery() {
+  try {
+    if (!window.caches) return null;
+    const c = await caches.open('ironlog-badge');
+    const r = await c.match('late-push');
+    if (!r) return null;
+    await c.delete('late-push');
+    const o = JSON.parse(await r.text());
+    return o && Number(o.n) > 0 ? { n: Number(o.n), min: Number(o.min) || 0 } : null;
+  } catch { return null; }
+}
+// Android only, notifications on, at most once a week: true when the late steps should show now.
+export async function lateCheck() {
+  if (state() !== 'on' || !browser().android) return null;
+  const late = await lateDelivery();
+  if (!late) return null;
+  const last = Number(db.getMeta('pushLateShown')) || 0;
+  if (Date.now() - last < 7 * 86400000) return null;
+  db.setMeta('pushLateShown', Date.now());
+  return late;
+}
+// The time a test notification last showed on this phone (sw.js keeps it), or 0.
+export async function testShownAt() {
+  try { const r = await (await caches.open('ironlog-badge')).match('test-shown'); return r ? Number(await r.text()) || 0 : 0; } catch { return 0; }
+}
+
 // «جرّب إشعار»: asks the server for a real test notification to this account's phones. It goes the
 // same way as the reminders (Google or Apple), so if it arrives, the reminders arrive too.
 // Returns 'ok' | 'too-many' | 'no-phone' | 'not-ready' | 'offline' | 'error'.

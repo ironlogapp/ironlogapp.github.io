@@ -311,7 +311,7 @@ async function runTest() {
   const r = await push.requestTest();
   setTimeout(() => { testBusy = false; render(); }, 8000);
   if (r === 'ok') {
-    openTestWait({ fem, listen: push.onArrived, rerender: rerenderOverlays,
+    openTestWait({ fem, listen: push.onArrived, rerender: rerenderOverlays, shownAt: push.testShownAt, android: !!push.browser().android,
       onTimeout: () => steps(L(fem ? 'الإشعار ما وصلش في الوقت ده، يبقى في حاجة مانعاه. جرّبي الخطوات دي.' : 'الإشعار ما وصلش في الوقت ده، يبقى في حاجة مانعاه. جرّب الخطوات دي.', 'The test didn\'t arrive in time, so something is blocking it. Try these steps.')) });
   } else if (r === 'too-many') {
     toast(L(fem ? 'جرّبتي كذا مرة الساعة دي. استني شوية وجرّبي تاني.' : 'جرّبت كذا مرة الساعة دي. استنى شوية وجرّب تاني.', 'You\'ve tried a few times this hour. Wait a bit and try again.'), 5000);

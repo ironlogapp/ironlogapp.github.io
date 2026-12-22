@@ -45,3 +45,12 @@ test('Android: every notification rings, also when one is still in the tray (ren
   assert.match(code, /silent: false,/);
   assert.match(code, /vibrate: \[200, 100, 200\],/);
 });
+
+test('late notifications: the phone counts one that shows 15+ minutes after it was sent, and keeps when a test showed', () => {
+  assert.match(code, /const LATE_MS = 15 \* 60 \* 1000;/);
+  assert.match(code, /noteLate\(d\.at, d\.tag\),/);
+  assert.match(code, /c\.put\('late-push'/);
+  assert.match(code, /c\.put\('test-shown'/);
+  const sender = readFileSync(new URL('../scripts/send-push.mjs', import.meta.url), 'utf8');
+  assert.match(sender, /tag: j\.data\?\.id \|\| j\.kind, at: Date\.now\(\)/);
+});

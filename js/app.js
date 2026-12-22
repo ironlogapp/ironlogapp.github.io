@@ -5,6 +5,7 @@ import * as sync from './sync.js';
 import * as M from './model.js';
 import * as push from './push.js';
 import * as update from './update.js';
+import { openLateGuide } from './push-guide.js';
 import { route, setGuard, resolve, render, startEvents, go, confirm, closeAll, globalAction, rerenderOverlays, setTapHook } from './kit.js';
 import { sfx, haptic } from './fx.js';
 import * as intro from './intro.js';
@@ -163,6 +164,8 @@ async function boot() {
     // People signed in before passwords existed: ask the account once, so the home card knows whether to show.
     api.checkHasPassword().then((has) => { if (has === false) render(); }).catch(() => {});
     push.refresh(M.settings().profile?.gender === 'female', M.activeProgram()?.days.length || 3).then(() => render());   // on, or the turn-on card can show now
+    lateSoon();
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') lateSoon(); });
   }
   // Pull down to refresh: sync now and load the newest version if there is one.
   update.start({
@@ -179,3 +182,16 @@ async function boot() {
   if (db.isMemoryOnly()) toast(L('المتصفح ده مش بيحفظ البيانات (وضع خاص؟).. تمارينك هتضيع لما تقفله.', 'This browser doesn\'t save data (private mode?).. your workouts will be lost when you close it.'), 6000);
 }
 boot();
+
+// Android held a notification back until the app was opened (sw.js counts these): show the steps that
+// stop it, once a week at most. Waits a few seconds, because the held notifications arrive as the app opens,
+// and never over a workout or another open sheet.
+let lateTimer = null;
+function lateSoon() {
+  clearTimeout(lateTimer);
+  lateTimer = setTimeout(async () => {
+    if (document.querySelector('#overlay [data-ov]') || /^#\/workout/.test(location.hash)) return;
+    const late = await push.lateCheck();
+    if (late) openLateGuide(push.browser(), { fem: M.settings().profile?.gender === 'female', min: late.min });
+  }, 6000);
+}
