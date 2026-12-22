@@ -2,6 +2,7 @@
 import { icon, esc, en, n, fmtW, toDisp, fromDisp, unitWord, mmss, toast, cSets, cReps } from '../ui.js';
 import { L, isEn, A } from '../i18n.js';
 import { muscleCard } from '../muscles.js';
+import { machineThumb, machineSheet } from '../machines.js';
 import { go, render, open, close, rerenderOverlays, confirm, topbar } from '../kit.js';
 import { incFor, quickSteps, plateBreakdown, round2, isWorking, weightLabel, setE1rm, warmupAny, RPE_VALUES, rpeToEffort, rirOf } from '../core.js';
 import * as M from '../model.js';
@@ -412,6 +413,7 @@ export const workoutScreen = {
       ${!w.podOff && !w.items.some((x) => x.logs.some((s) => s.done)) ? podcastCard(w.pod, M.settings().profile?.gender) : ''}
       <section class="ex-card mt12">
         <div class="row between" style="align-items:flex-start">
+          ${machineThumb(ex) ? `<button class="mc-btn" data-a="machine" aria-label="${L('كبّر رسمة الجهاز', 'Enlarge the machine drawing')}">${machineThumb(ex, 72)}</button>` : ''}
           <div class="col grow" style="gap:4px">
             <h2 class="h3">${esc(M.exName(ex))}</h2>
             ${!isEn() && ex.name_en && !ex.custom ? `<span class="xs muted3">${en(ex.name_en)}</span>` : ''}
@@ -453,6 +455,10 @@ export const workoutScreen = {
       afterLiveSave(w, { wasDone: false, i, j });
     },
     edit: (el) => { unlockAudio(); const w = M.openWorkout(); openSetSheet({ w, i: Number(el.dataset.i), j: Number(el.dataset.j), live: true, onSaved: afterLiveSave }); },
+    machine: () => {
+      const w = M.openWorkout(); const ex = M.exById(w.items[w.cur || 0].ex);
+      open({ render: () => machineSheet(ex, M.exName(ex)) });
+    },
     addSet: () => {
       const w = M.openWorkout(); const it = w.items[w.cur || 0];
       const last = [...it.logs].reverse().find((s) => s.type !== 'warmup') || it.logs[it.logs.length - 1];
