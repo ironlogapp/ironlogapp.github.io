@@ -42,3 +42,13 @@ test('custom exercises and unknown ids get no photo; the big view uses the large
   assert.equal(machineSheet({ id: 'nope' }, 'x'), '');
   assert.match(machineSheet(exMap.leg_press, 'Leg Press'), /img\/machines\/l\/\d+\.webp/);
 });
+
+test('the site build copies the photo folder (deploy and preview)', async () => {
+  const { readFileSync } = await import('node:fs');
+  for (const f of ['deploy.yml', 'preview.yml']) {
+    const y = readFileSync(new URL(`../.github/workflows/${f}`, import.meta.url), 'utf8');
+    const cp = y.split('\n').filter((line) => /cp -r index\.html/.test(line));
+    assert.ok(cp.length, `${f}: has the copy line`);
+    for (const line of cp) assert.match(line, /\bimg\b/, `${f}: copies img/`);
+  }
+});

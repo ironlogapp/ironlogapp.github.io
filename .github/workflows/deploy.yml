@@ -46,7 +46,7 @@ jobs:
           VAPID_PUBLIC_KEY: ${{ vars.VAPID_PUBLIC_KEY }}
         run: |
           mkdir -p _site
-          cp -r index.html privacy.html styles.css manifest.webmanifest sw.js fonts icons js _site/
+          cp -r index.html privacy.html styles.css manifest.webmanifest sw.js fonts icons img js _site/
           node -e '
             const c = {
               SUPABASE_URL: process.env.SUPABASE_URL || "",

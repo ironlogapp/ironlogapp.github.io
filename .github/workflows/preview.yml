@@ -69,7 +69,7 @@ jobs:
           CSP="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' ${SUPABASE_URL}; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
           build() {  # build <source> <out> <vapid key> <cache name> <og base>
             mkdir -p "$2"
-            (cd "$1" && cp -r index.html privacy.html styles.css manifest.webmanifest sw.js fonts icons js "$2/")
+            (cd "$1" && cp -r index.html privacy.html styles.css manifest.webmanifest sw.js fonts icons img js "$2/")
             VAPID="$3" node -e '
               const c = { SUPABASE_URL: process.env.SUPABASE_URL || "", SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY || "",
                 INSTAGRAM_URL: "https://instagram.com/ahmedgalal.fit", FACEBOOK_URL: process.env.FACEBOOK_URL || "", VAPID_PUBLIC_KEY: process.env.VAPID || "" };
