@@ -1,0 +1,46 @@
+# One-off helper for the exercise photos: downloads the generated photos listed in
+# tools/machine-photo-sources.json, makes a small (192 px) and a large (720 px) WebP of each,
+# and commits them to this branch. Runs only on this branch; removed before merging to main.
+name: Fetch machine photos
+on:
+  push:
+    branches: [exercise-machine-pics]
+    paths: [tools/machine-photo-sources.json]
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pillow
+      - name: Download and convert
+        run: |
+          python - <<'PY'
+          import json, io, os, urllib.request
+          from PIL import Image
+          src = json.load(open('tools/machine-photo-sources.json'))
+          os.makedirs('img/machines/s', exist_ok=True); os.makedirs('img/machines/l', exist_ok=True)
+          bad = []
+          for n, url in src.items():
+              if not url.startswith('https://d8j0ntlcm91z4.cloudfront.net/'):
+                  bad.append(n); continue
+              try:
+                  data = urllib.request.urlopen(url, timeout=60).read()
+                  im = Image.open(io.BytesIO(data)).convert('RGB')
+                  for size, d, q in ((192, 's', 80), (720, 'l', 82)):
+                      im.resize((size, size), Image.LANCZOS).save(f'img/machines/{d}/{n}.webp', 'WEBP', quality=q, method=6)
+              except Exception as e:
+                  print('failed', n, e); bad.append(n)
+          print('done', len(src) - len(bad), 'failed', bad)
+          PY
+      - name: Commit
+        run: |
+          git config user.name "Claude"
+          git config user.email "noreply@anthropic.com"
+          git add img/machines
+          git diff --cached --quiet || git commit -m "Exercise photos: small and large WebP of each machine and equipment photo"
+          git push
