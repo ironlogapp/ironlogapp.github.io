@@ -1,0 +1,43 @@
+{
+  "packageId": "io.github.ironlogapp",
+  "host": "ironlogapp.github.io",
+  "name": "Iron Log",
+  "launcherName": "Iron Log",
+  "display": "standalone",
+  "orientation": "portrait",
+  "themeColor": "#0B0B0C",
+  "themeColorDark": "#0B0B0C",
+  "navigationColor": "#0B0B0C",
+  "navigationColorDark": "#0B0B0C",
+  "navigationDividerColor": "#0B0B0C",
+  "navigationDividerColorDark": "#0B0B0C",
+  "backgroundColor": "#0B0B0C",
+  "enableNotifications": true,
+  "startUrl": "/",
+  "iconUrl": "https://ironlogapp.github.io/icons/icon-512.png",
+  "maskableIconUrl": "https://ironlogapp.github.io/icons/icon-maskable-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./upload.keystore",
+    "alias": "upload"
+  },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://ironlogapp.github.io/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://ironlogapp.github.io/",
+  "minSdkVersion": 21,
+  "fingerprints": [],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": [],
+  "appVersion": "1.0.0"
+}

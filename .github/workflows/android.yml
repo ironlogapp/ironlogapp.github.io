@@ -1,0 +1,52 @@
+# Builds the Google Play app (Android App Bundle) from android/twa-manifest.json.
+# Runs only on the android-build branch, so the live site is never touched.
+# The bundle comes out unsigned; it is signed with the upload key outside GitHub.
+name: Build Android app
+
+on:
+  push:
+    branches: [android-build]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Generate the Android project
+        run: |
+          npm install -g @bubblewrap/cli@1.28.1
+          mkdir -p ~/.bubblewrap
+          echo "{\"jdkPath\":\"$JAVA_HOME\",\"androidSdkPath\":\"$ANDROID_HOME\"}" > ~/.bubblewrap/config.json
+          cd android
+          yes "" | bubblewrap update --skipVersionUpgrade --manifest=./twa-manifest.json
+          grep -E "targetSdkVersion|compileSdkVersion|minSdkVersion" app/build.gradle
+
+      - name: Build the bundle and a test APK (unsigned)
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew --no-daemon bundleRelease assembleRelease
+          mkdir -p ../out
+          cp app/build/outputs/bundle/release/*.aab ../out/
+          cp app/build/outputs/apk/release/*.apk ../out/
+          ls -la ../out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iron-log-android-unsigned
+          path: out/
+          retention-days: 14
