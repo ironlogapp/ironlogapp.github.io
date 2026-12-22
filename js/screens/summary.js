@@ -84,7 +84,7 @@ function askNotifications(id) {
   setTimeout(() => {
     if (!location.hash.startsWith(`#/summary/${id}`) || topOverlay()) return;
     open({
-      render: () => askSheet(kind, fem, busy),
+      render: () => askSheet(kind, fem, busy, push.browser()),
       actions: {
         askLater: () => close(),
         askOk: () => close(),

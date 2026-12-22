@@ -68,7 +68,7 @@ test('guide: the right steps for each phone and browser, for men, women and in E
   assert.match(g('fbIos').steps.join(' '), /فتح في Safari/);
   assert.equal(g('safari').kind, 'ios-install');
   assert.match(g('safari').steps.join(' '), /إضافة إلى الشاشة الرئيسية/);
-  assert.match(g('chromeIos').steps[0], /افتح Safari/);
+  assert.match(g('chromeIos').steps[0], /في Chrome، دوس زرار المشاركة فوق/);
   assert.equal(g('safari', { standalone: true }).kind, 'ios');
   assert.match(g('safari', { standalone: true, fem: true }).steps.join(' '), /افتحي الإعدادات ← الإشعارات ← Iron Log/);
   assert.equal(g('desktop').kind, 'desktop');
@@ -156,4 +156,16 @@ test('test countdown: a test that showed while the screen was locked still count
   at = Date.now();
   await new Promise((r) => setTimeout(r, 1200));
   assert.equal(st.phase, 'arrived');
+});
+
+test('iPhone: Chrome gets its own Share step (top, next to the address); Safari keeps the bottom one', () => {
+  setLang('ar');
+  const ci = C.browserOf(UA.chromeIos);
+  assert.equal(ci.app, 'chrome'); assert.equal(ci.name, 'ios-other');
+  assert.equal(C.browserOf(UA.safari).app, 'safari');
+  assert.match(G.guideFor(ci).steps[0], /في Chrome، دوس زرار المشاركة فوق جنب العنوان/);
+  assert.match(G.guideFor(C.browserOf(UA.safari)).steps[0], /في Safari، دوس زرار المشاركة تحت/);
+  assert.match(G.guideFor(ci).steps.join(' '), /ينفع من Safari أو Chrome/);
+  assert.match(G.iosShareStep(ci, { fem: true }), /دوسي زرار المشاركة/);
+  setLang('ar');
 });

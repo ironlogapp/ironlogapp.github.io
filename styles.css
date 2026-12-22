@@ -425,6 +425,8 @@ ul.guide-list li svg { flex: none; margin-top: 5px; color: var(--danger, #e5484d
 .ask-pic .hl { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
 .ask-safari { direction: ltr; justify-content: space-between; color: #0A84FF; font-family: -apple-system, system-ui, sans-serif; }
 .ask-safari span { width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; }
+.ask-chrome { justify-content: flex-start; gap: 8px; }
+.ask-chrome .ask-url { width: auto; flex: 1; justify-content: center; background: #2C2C2E; border-radius: 999px; padding: 3px 10px; color: #ddd; font-size: 12px; }
 .ask-row { display: flex; align-items: center; gap: 8px; padding: 2px 4px; }
 .ask-app img { width: 44px; height: 44px; border-radius: 11px; }
 .ask-go { margin-top: 14px; }

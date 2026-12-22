@@ -96,7 +96,12 @@ export function browserOf(ua = '') {
   const ios = /iP(hone|ad|od)/.test(u);
   const android = /Android/.test(u);
   if (/FBAN|FBAV|FB_IAB|FBIOS|Instagram|WhatsApp|Snapchat|musical_ly|BytedanceWebview|TikTok|Twitter|LinkedInApp|\bLine\/|MicroMessenger/.test(u) || (android && /; wv\)/.test(u))) return { name: 'inapp', ios, android };
-  if (ios) return { name: /CriOS|FxiOS|EdgiOS|OPiOS|OPT\//.test(u) ? 'ios-other' : 'safari', ios, android: false };
+  // app: the iPhone browser by name. Since iOS 16.4 Chrome, Edge and Firefox can add the app to the Home
+  // Screen too (Share → Add to Home Screen), and notifications work from there just like from Safari.
+  if (ios) {
+    const app = /CriOS/.test(u) ? 'chrome' : /EdgiOS/.test(u) ? 'edge' : /FxiOS/.test(u) ? 'firefox' : /OPiOS|OPT\//.test(u) ? 'opera' : 'safari';
+    return { name: app === 'safari' ? 'safari' : 'ios-other', app, ios, android: false };
+  }
   if (/SamsungBrowser/.test(u)) return { name: 'samsung', ios, android };
   if (/EdgA\/|Edg\//.test(u)) return { name: 'edge', ios, android };
   if (/OPR\/|Opera|OPT\//.test(u)) return { name: 'opera', ios, android };

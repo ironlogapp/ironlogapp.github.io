@@ -5,7 +5,7 @@ import { L } from '../i18n.js';
 import * as M from '../model.js';
 import * as push from '../push.js';
 import { nudgeKind } from '../push-core.js';
-import { openGuide, guideFor } from '../push-guide.js';
+import { openGuide, guideFor, iosShareStep } from '../push-guide.js';
 import { COACH, pick } from '../coach.js';
 import { nextDayIndex, streakWeeks, streakState, weekStart, addDays, dayKey, fmtInt, fmtNum, isWorking } from '../core.js';
 import { showWeighCard, latestWeight, weightPoints } from '../body.js';
@@ -87,7 +87,7 @@ export function nudgeCard(kind, fem = false, busy = false) {
     return `<section class="card tint nudge mt16">${shut}
       ${head(L(F('عايز توصلك الإشعارات؟', 'عايزة توصلك الإشعارات؟'), 'Want notifications?'), L(F('على الآيفون لازم تضيف البرنامج للشاشة الرئيسية', 'على الآيفون لازم تضيفي البرنامج للشاشة الرئيسية'), 'On iPhone, add the app to your Home Screen first'))}
       <ol class="nudge-steps">
-        <li>${L(F('دوس زرار المشاركة', 'دوسي زرار المشاركة'), 'Tap the Share button')} <span class="accent">${icon('share', 16)}</span> ${L('تحت في Safari', 'in Safari')}</li>
+        <li>${esc(iosShareStep(push.browser(), { fem }))} <span class="accent">${icon('share', 16)}</span></li>
         <li>${L(F('اختار', 'اختاري'), 'Choose')} ${L('«إضافة إلى الشاشة الرئيسية»', '"Add to Home Screen"')}</li>
         <li>${L(F('افتح Iron Log من الأيقونة وشغّل الإشعارات', 'افتحي Iron Log من الأيقونة وشغّلي الإشعارات'), 'Open Iron Log from the icon and turn notifications on')}</li>
       </ol>

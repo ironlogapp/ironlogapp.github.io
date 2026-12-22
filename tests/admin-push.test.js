@@ -105,12 +105,18 @@ test('after-workout screen: the iPhone Safari version with 3 steps', async () =>
   const { setLang } = await import('../js/i18n.js');
   setLang('ar');
   const h = askSheet('install', false), m = text(h);
-  for (const s of ['عايز توصلك الإشعارات؟', 'على الآيفون، ضيف Iron Log للشاشة الرئيسية الأول. 3 خطوات بس:', 'دوس زرار المشاركة تحت في Safari', 'اختار «إضافة إلى الشاشة الرئيسية»', 'افتح Iron Log من الأيقونة ودوس «شغّل الإشعارات»', 'تمام، هعملها', 'مش دلوقتي']) assert.ok(m.includes(s), s);
+  for (const s of ['عايز توصلك الإشعارات؟', 'على الآيفون، ضيف Iron Log للشاشة الرئيسية الأول. 3 خطوات بس:', 'في Safari، دوس زرار المشاركة تحت.', 'اختار «إضافة إلى الشاشة الرئيسية»', 'افتح Iron Log من الأيقونة ودوس «شغّل الإشعارات»', 'تمام، هعملها', 'مش دلوقتي']) assert.ok(m.includes(s), s);
   assert.equal((h.match(/class="ask-step"/g) || []).length, 3);
   assert.match(h, /icons\/icon-192\.png/);
   assert.doesNotMatch(h, /data-a="askOn"/, 'Safari can\'t turn them on, so no button that tries');
   const f = text(askSheet('install', true));
   for (const s of ['عايزة توصلك الإشعارات؟', 'ضيفي Iron Log', 'دوسي زرار المشاركة', 'اختاري «إضافة', 'افتحي Iron Log من الأيقونة ودوسي «شغّلي الإشعارات»']) assert.ok(f.includes(s), s);
+  // Chrome on iPhone: the Share button is at the top next to the address (iOS 16.4+ adds to the Home Screen from Chrome too).
+  const c = askSheet('install', false, false, { name: 'ios-other', app: 'chrome', ios: true });
+  assert.ok(text(c).includes('في Chrome، دوس زرار المشاركة فوق جنب العنوان.'));
+  assert.match(c, /ask-chrome/); assert.doesNotMatch(c, /‹/);
+  assert.ok(text(askSheet('install', true, false, { name: 'ios-other', app: 'chrome', ios: true })).includes('في Chrome، دوسي زرار المشاركة'));
+  assert.ok(text(askSheet('install', false, false, { name: 'ios-other', app: 'edge', ios: true })).includes('في Edge، دوس زرار المشاركة.'));
   setLang('en');
   assert.ok(text(askSheet('install', false)).includes('Add to Home Screen'));
   setLang('ar');

@@ -60,6 +60,18 @@ export function openLateGuide(b, opts = {}, onTest = null) {
   open({ render: () => guideSheet(g, g.reason, { canTest: !!onTest, fem: opts.fem }), actions: { ok: () => close(), test: () => { close(); onTest && onTest(); } } });
 }
 
+// iPhone, step 1 of adding to the Home Screen: where the Share button is in this browser.
+// Chrome on iPhone has it at the top, next to the address; Safari at the bottom.
+export function iosShareStep(b = {}, { fem = false } = {}) {
+  const en = isEn();
+  const T = (ar, arF, english) => (en ? english : fem ? arF : ar);
+  const app = b.app || (b.name === 'ios-other' ? 'other' : 'safari');
+  if (app === 'chrome') return T('في Chrome، دوس زرار المشاركة فوق جنب العنوان.', 'في Chrome، دوسي زرار المشاركة فوق جنب العنوان.', 'In Chrome, tap the Share button at the top, next to the address.');
+  if (app === 'safari') return T('في Safari، دوس زرار المشاركة تحت.', 'في Safari، دوسي زرار المشاركة تحت.', 'In Safari, tap the Share button at the bottom.');
+  const name = app === 'edge' ? 'Edge' : app === 'firefox' ? 'Firefox' : app === 'opera' ? 'Opera' : T('المتصفح', 'المتصفح', 'your browser');
+  return T(`في ${name}، دوس زرار المشاركة.`, `في ${name}، دوسي زرار المشاركة.`, `In ${name}, tap the Share button.`);
+}
+
 function guideBase(b, { standalone = false, fem = false } = {}) {
   const en = isEn();
   const F = (m, f) => (fem ? f : m);
@@ -87,13 +99,11 @@ function guideBase(b, { standalone = false, fem = false } = {}) {
       kind: 'ios-install',
       title: T('على الآيفون: ضيف البرنامج للشاشة الرئيسية الأول', 'على الآيفون: ضيفي البرنامج للشاشة الرئيسية الأول', 'On iPhone: add the app to your Home Screen first'),
       steps: [
-        b.name === 'ios-other'
-          ? T(`افتح Safari واكتب ${SITE} (الأضمن من Safari).`, `افتحي Safari واكتبي ${SITE} (الأضمن من Safari).`, `Open Safari and go to ${SITE} (Safari works best).`)
-          : T('في Safari، دوس زرار المشاركة تحت.', 'في Safari، دوسي زرار المشاركة تحت.', 'In Safari, tap the Share button at the bottom.'),
+        iosShareStep(b, { fem }),
         T('اختار «إضافة إلى الشاشة الرئيسية» وبعدين «إضافة».', 'اختاري «إضافة إلى الشاشة الرئيسية» وبعدين «إضافة».', 'Choose "Add to Home Screen", then "Add".'),
         T('افتح Iron Log من الأيقونة الجديدة على الشاشة.', 'افتحي Iron Log من الأيقونة الجديدة على الشاشة.', 'Open Iron Log from the new icon on your Home Screen.'),
         T('دوس «شغّل الإشعارات» واختار «سماح».', 'دوسي «شغّلي الإشعارات» واختاري «سماح».', 'Tap "Turn on notifications" and choose "Allow".'),
-        T('محتاج iOS 16.4 أو أحدث.', 'محتاجة iOS 16.4 أو أحدث.', 'This needs iOS 16.4 or newer.')
+        T('محتاج iOS 16.4 أو أحدث. ينفع من Safari أو Chrome.', 'محتاجة iOS 16.4 أو أحدث. ينفع من Safari أو Chrome.', 'This needs iOS 16.4 or newer. Safari or Chrome both work.')
       ]
     };
   }
