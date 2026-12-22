@@ -39,7 +39,10 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew --no-daemon bundleRelease assembleRelease
+          # jcenter is retired and often answers "too many requests"; Maven Central serves the same files.
+          sed -i 's/jcenter()/mavenCentral()/g' build.gradle app/build.gradle || true
+          for i in 1 2 3; do ./gradlew --no-daemon bundleRelease assembleRelease && break; echo "retry $i"; sleep 30; done
+          test -n "$(ls app/build/outputs/bundle/release/*.aab)"
           mkdir -p ../out
           cp app/build/outputs/bundle/release/*.aab ../out/
           cp app/build/outputs/apk/release/*.apk ../out/
