@@ -289,6 +289,10 @@ body.resting .screen { padding-bottom: calc(150px + var(--safe-b)); }
 .mmap .mp { fill: var(--accent); }
 .mmap path { stroke: var(--bg); stroke-width: .6; }
 .mmap.thumb { flex-shrink: 0; border-radius: 10px; background: var(--surface2); padding: 3px 4px; box-sizing: content-box; }
+.mc { flex-shrink: 0; display: block; border-radius: 12px; object-fit: cover; background: #1a1a1c; }
+.mc-btn { flex-shrink: 0; border-radius: 13px; }
+.mc-big { display: flex; justify-content: center; }
+.mc-big .mc { width: min(320px, 80vw); height: auto; aspect-ratio: 1; border-radius: 16px; }
 .mmap-card { display: flex; gap: 14px; align-items: center; padding: 10px 12px; border-radius: 14px; background: var(--surface2); }
 .mmap-figs { display: flex; gap: 6px; flex-shrink: 0; }
 .mmap-fig { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; }

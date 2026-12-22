@@ -4,6 +4,7 @@ import { open, close, rerenderOverlays, topOverlay } from '../kit.js';
 import { searchExercises, normalizeAr } from '../core.js';
 import { MUSCLES, EQUIPMENT } from '../seed.js';
 import { muscleThumb } from '../muscles.js';
+import { machineThumb } from '../machines.js';
 import { L, isEn } from '../i18n.js';
 import * as M from '../model.js';
 
@@ -24,7 +25,7 @@ export function openPicker(opts) {
     return `<button class="ex-row ${on ? 'on' : ''}" data-a="tog" data-id="${esc(ex.id)}">
       ${muscleThumb(ex, 48)}
       <span class="grow col" style="gap:2px;text-align:start"><span class="bold">${esc(M.exName(ex))}</span><span class="xs muted3">${esc(MUSCLES[ex.muscle] || '')}${other ? ` · ${isEn() || ex.custom ? esc(other) : en(other)}` : ''}${last}</span></span>
-      ${opts.multi ? `<span class="check">${on ? icon('check', 18, 2.8) : ''}</span>` : `<span class="muted3">${icon('chevR', 18)}</span>`}</button>`;
+      ${machineThumb(ex, 52)}${opts.multi ? `<span class="check">${on ? icon('check', 18, 2.8) : ''}</span>` : machineThumb(ex) ? '' : `<span class="muted3">${icon('chevR', 18)}</span>`}</button>`;
   };
   // Always offered at the end of the list: an exercise that isn't in the library can be added by hand.
   const addCard = () => (opts.onlyWithHistory ? '' : `<button class="card tap row gap12 mt16" data-a="new" style="width:100%;text-align:start;border-style:dashed">
