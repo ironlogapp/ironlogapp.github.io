@@ -131,12 +131,22 @@ export async function logout(force = false) {
 }
 
 // ---------- boot ----------
+// The phone's own storage (IndexedDB) answers in a moment, but sometimes not at all: seen on Android when the
+// app came back from the background and the page had to start again (Dec 22). Waiting forever left the app
+// on the logo. After STORAGE_WAIT boot-guard.js starts the app over once (that gets an answer), and shows a
+// button if it's still stuck. The wait goes on underneath, so a late answer still opens the app normally.
+export const STORAGE_WAIT = 5000;
+async function storageReady() {
+  const late = setTimeout(() => { if (window.IronLogBoot) window.IronLogBoot.stuck('storage'); }, STORAGE_WAIT);
+  try { await db.init(); } finally { clearTimeout(late); }
+}
+
 async function boot() {
   // The opening intro plays over the app while it loads underneath (fresh opens only, see intro.js).
   const nav0 = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
   let loaded = false;
   intro.play({ navType: nav0 && nav0.type, sound: (k) => { if (loaded && M.settings().uiSound !== false) sfx(k, { onlyNow: true }); } });
-  await db.init();
+  await storageReady();
   loaded = true;
   // Tap sounds (Settings › Tap sounds): a soft tick on every button, its own sound on the big actions.
   setTapHook((kind) => { if (M.settings().uiSound === false) return; sfx(kind); haptic(kind === 'tap' || kind === 'toggle' ? 6 : 12); });
@@ -151,6 +161,7 @@ async function boot() {
   db.onChange((src) => { if (src === 'remote') M.recomputePRs(); render(); });
   sync.onStatus(() => { if (location.hash.startsWith('#/settings')) render(); });
   resolve();
+  if (window.IronLogBoot) window.IronLogBoot.up();   // the first screen is up: nothing left for boot-guard.js to watch
   sync.start();
   if (api.session() && !api.session().demo) {
     sync.refreshProfile().then(() => {
@@ -178,4 +189,8 @@ async function boot() {
   });
   if (db.isMemoryOnly()) toast(L('المتصفح ده مش بيحفظ البيانات (وضع خاص؟).. تمارينك هتضيع لما تقفله.', 'This browser doesn\'t save data (private mode?).. your workouts will be lost when you close it.'), 6000);
 }
-boot();
+// Anything that stops the app before its first screen is drawn: start over (once) instead of staying on the logo.
+boot().catch((e) => {
+  console.error('Iron Log could not start', e);
+  if (window.IronLogBoot) window.IronLogBoot.stuck('error');
+});
