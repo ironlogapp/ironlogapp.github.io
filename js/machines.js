@@ -1,7 +1,7 @@
-// Iron Log — a small drawing of the machine or cable set-up for each machine and cable exercise,
-// so people can tell which machine to look for in the gym. No person in any drawing, so men and
+// Iron Log — a small drawing of the machine, cable set-up or equipment for each built-in exercise,
+// so people can tell which machine, bench or bar to look for in the gym. No person in any drawing, so men and
 // women see the same picture. The yellow part is the part you move.
-// Drawn on a 100 x 100 grid, floor at y = 88. Free-weight and bodyweight exercises get none.
+// Drawn on a 100 x 100 grid, floor at y = 88. Exercises people add themselves get none.
 import { L, isEn } from './i18n.js';
 import { esc, en } from './ui.js';
 
@@ -118,6 +118,43 @@ const crunchM = () => [FLOOR, k(74, 22, 88, 86), l([[70, 14], [70, 88]], 3), l([
 const captain = () => [FLOOR, l([[66, 10], [66, 88]], 3.2), l([[56, 88], [76, 88]], 4), l([[60, 24], [60, 60]], 8), l([[40, 30], [58, 30]], 6, 'y'), l([[40, 30], [40, 24]], 3), l([[62, 72], [76, 72]], 3)];
 const dipsM = () => [FLOOR, k(74, 22, 88, 86), l([[28, 36], [30, 64]], 8), l([[30, 66], [50, 66]], 6), l([[40, 67], [40, 88]], 3), c(66, 40, 2.6, 2.2), l([[66, 40], [54, 58]], 3), l([[48, 60], [58, 60]], 4, 'y')];
 
+// ---------- free weights and bodyweight: the tool, and the bench or bar the exercise needs ----------
+const db1 = (x, y, s = 1) => [l([[x - 6 * s, y], [x + 6 * s, y]], 2.6, 'y'), r(x - 10 * s, y - 5 * s, x - 5.5 * s, y + 5 * s, 1.2, 'y', 0, true), r(x + 5.5 * s, y - 5 * s, x + 10 * s, y + 5 * s, 1.2, 'y', 0, true)];
+const plate = (x, y, rad = 8) => [c(x, y, rad, 2.6, 'y'), c(x, y, 2, 0, 'y', true)];
+const bbFront = (y, x0 = 8, x1 = 92) => [l([[x0, y], [x1, y]], 3.6, 'y'), r(x0 + 2, y - 10, x0 + 7, y + 10, 2, 'y', 0, true), r(x1 - 7, y - 10, x1 - 2, y + 10, 2, 'y', 0, true)];
+function bench(angle = 'flat') {
+  if (angle === 'incline') return [l([[24, 42], [40, 70]], 7), l([[40, 72], [62, 72]], 6), l([[30, 73], [30, 88]], 2.5), l([[56, 73], [56, 88]], 2.5)];
+  if (angle === 'decline') return [l([[22, 58], [70, 72]], 7), l([[30, 62], [30, 88]], 2.5), l([[62, 74], [62, 88]], 2.5), c(16, 62, 3.4, 2.4)];
+  if (angle === 'upright') return [l([[34, 34], [36, 68]], 7), l([[36, 70], [56, 70]], 6), l([[44, 71], [44, 88]], 2.5)];
+  return [l([[20, 68], [72, 68]], 7), l([[26, 69], [26, 88]], 2.5), l([[66, 69], [66, 88]], 2.5)];
+}
+const bbBench = (angle) => [FLOOR, ...bench(angle), l([[76, 26], [76, 88]], 3), l([[72, 30], [76, 34]], 2.4), ...plate(70, angle === 'incline' ? 36 : 44)];
+const dbBench = (angle) => [FLOOR, ...bench(angle), ...db1(angle === 'incline' ? 60 : angle === 'upright' ? 48 : 46, angle === 'upright' ? 22 : 38, 1.4)];
+const bbSeat = () => [FLOOR, ...bench('upright'), l([[70, 20], [70, 88]], 3), ...plate(64, 26)];
+const ezBench = () => [FLOOR, ...bench('flat'), l([[24, 40], [34, 40], [40, 36], [46, 44], [52, 36], [58, 44], [64, 40], [74, 40]], 3, 'y'), r(18, 32, 23, 48, 2, 'y', 0, true), r(75, 32, 80, 48, 2, 'y', 0, true)];
+const dbPair = () => [FLOOR, ...db1(30, 66, 1.6), ...db1(70, 66, 1.6)];
+const dbOne = () => [FLOOR, l([[50, 36], [50, 64]], 3.4, 'y'), r(38, 28, 62, 36, 2, 'y', 0, true), r(38, 64, 62, 72, 2, 'y', 0, true)];
+const bbFloor = () => [FLOOR, ...bbFront(72)];
+const rack = (barY = 38) => [FLOOR, l([[22, 10], [22, 88]], 3.5), l([[78, 10], [78, 88]], 3.5), l([[18, 10], [82, 10]], 3), l([[22, barY + 4], [28, barY + 4]], 2.4), l([[78, barY + 4], [72, barY + 4]], 2.4), ...bbFront(barY)];
+const rackBox = () => [...rack(34), r(38, 70, 62, 88, 2, 'f', 0, true)];
+const lowBar = () => [...rack(56)];
+const ezStand = () => [FLOOR, l([[14, 66], [26, 66], [34, 60], [42, 72], [50, 60], [58, 72], [66, 60], [74, 66], [86, 66]], 3, 'y'), r(10, 56, 15, 76, 2, 'y', 0, true), r(85, 56, 90, 76, 2, 'y', 0, true)];
+const trapBar = () => [FLOOR, l([[30, 64], [40, 54], [60, 54], [70, 64], [60, 74], [40, 74], [30, 64]], 3, 'y'), l([[40, 60], [40, 68]], 3, 'y'), l([[60, 60], [60, 68]], 3, 'y'), l([[12, 64], [30, 64]], 3, 'y'), l([[70, 64], [88, 64]], 3, 'y'), r(10, 54, 15, 74, 2, 'y', 0, true), r(85, 54, 90, 74, 2, 'y', 0, true)];
+const landmine = () => [FLOOR, r(10, 80, 22, 88, 2, 'f', 0, true), c(16, 80, 2.6, 2.2), l([[16, 80], [72, 36]], 3.4, 'y'), ...plate(76, 33, 9)];
+const pullBar = () => [FLOOR, l([[20, 20], [20, 88]], 3.5), l([[80, 20], [80, 88]], 3.5), l([[14, 20], [86, 20]], 4, 'y')];
+const dipBars = () => [FLOOR, l([[24, 50], [24, 88]], 3), l([[76, 50], [76, 88]], 3), l([[34, 56], [34, 88]], 3), l([[66, 56], [66, 88]], 3),
+  l([[20, 50], [44, 50]], 4, 'y'), l([[56, 50], [80, 50]], 4, 'y'), l([[30, 56], [42, 56]], 2.4, 's'), l([[58, 56], [70, 56]], 2.4, 's')];
+const mat = () => [FLOOR, r(14, 80, 86, 86, 3, 'y', 0, true)];
+const matDb = () => [...mat(), ...db1(32, 68, 1.4), ...db1(68, 68, 1.4)];
+const benchBw = (angle = 'flat') => [FLOOR, ...bench(angle).map((op, i) => (i === 0 ? l(op[1], op[2], 'y') : op))];
+const box = () => [FLOOR, r(32, 62, 68, 88, 3, 'f', 0, true), l([[32, 62], [68, 62]], 4, 'y')];
+const step = () => [FLOOR, r(30, 74, 70, 88, 3, 'f', 0, true), l([[30, 74], [70, 74]], 4, 'y')];
+const hipThrustBench = () => [FLOOR, l([[14, 60], [40, 60]], 7), l([[20, 61], [20, 88]], 2.5), l([[36, 61], [36, 88]], 2.5), ...plate(60, 76, 10)];
+const romanChair = () => [FLOOR, l([[22, 88], [70, 40]], 3.4), l([[70, 40], [80, 88]], 3), l([[56, 46], [70, 34]], 7, 'y'), l([[26, 80], [34, 74]], 5), c(30, 84, 3, 2.2)];
+const abWheel = () => [FLOOR, c(50, 72, 14, 3.4, 'y'), c(50, 72, 3, 0, 'y', true), l([[32, 72], [68, 72]], 3.4, 'f')];
+const wall = () => [FLOOR, r(70, 8, 82, 88, 1, 'y', 0, true), l([[22, 66], [64, 66]], 2, 's'), l([[60, 62], [64, 66], [60, 70]], 2, 's')];
+const dbPreacher = () => [FLOOR, l([[30, 88], [30, 66]], 3), l([[20, 66], [40, 66]], 6), l([[40, 40], [58, 58]], 9), l([[58, 60], [58, 88]], 3), ...db1(66, 36, 0.8)];
+
 // exercise id -> [drawing, gym name of the machine (English), Arabic]
 const NAMES = {
   chest: ['Chest Press', 'جهاز ضغط الصدر'], shoulder: ['Shoulder Press', 'جهاز ضغط الكتف'], hammer: ['Plate-Loaded Chest Press', 'جهاز الهمر'],
@@ -130,7 +167,16 @@ const NAMES = {
   calfstand: ['Standing Calf Raise', 'جهاز السمانة واقف'], calfseat: ['Seated Calf Raise', 'جهاز السمانة جالس'], donkey: ['Donkey Calf Raise', 'جهاز سمانة الدونكي'],
   preacher: ['Preacher Curl Bench', 'دكة الباي الارتكاز'], mcurl: ['Biceps Curl Machine', 'جهاز الباي'], backext: ['Back Extension Machine', 'جهاز القطنية'],
   hipthrust: ['Hip Thrust Machine', 'جهاز الهيب ثراست'], latraise: ['Lateral Raise Machine', 'جهاز الرفرفة الجانبي'], crunch: ['Ab Crunch Machine', 'جهاز البطن'],
-  captain: ["Captain's Chair", 'الكرسي الروماني'], dips: ['Seated Dip Machine', 'جهاز المتوازي'], cable: ['Cable Station', 'برج الكابل']
+  captain: ["Captain's Chair", 'الكرسي الروماني'], dips: ['Seated Dip Machine', 'جهاز المتوازي'], cable: ['Cable Station', 'برج الكابل'],
+  bbflat: ['Flat Bench + Barbell', 'دكة مستوية وبار', 1], bbincline: ['Incline Bench + Barbell', 'دكة عالية وبار', 1], bbdecline: ['Decline Bench + Barbell', 'دكة مايلة لتحت وبار', 1],
+  dbflat: ['Flat Bench + Dumbbells', 'دكة مستوية ودمبل', 1], dbincline: ['Incline Bench + Dumbbells', 'دكة عالية ودمبل', 1], dbdecline: ['Decline Bench + Dumbbells', 'دكة مايلة لتحت ودمبل', 1],
+  dbseat: ['Upright Bench + Dumbbells', 'دكة بضهر واقف ودمبل', 1], bbseat: ['Upright Bench + Barbell', 'دكة بضهر واقف وبار', 1], ezbench: ['Flat Bench + EZ Bar', 'دكة مستوية وبار زجزاج (EZ)', 1],
+  dbpair: ['Dumbbells', 'دمبل', 1], dbone: ['One Dumbbell', 'دمبل واحد', 1], barbell: ['Barbell', 'بار', 1], rack: ['Squat Rack + Barbell', 'راك السكوات وبار', 1],
+  rackbox: ['Squat Rack + Box', 'راك وبوكس', 1], lowbar: ['Bar in a Rack (low)', 'بار واطي على الراك', 1], ez: ['EZ Bar', 'بار زجزاج (EZ)', 1], trap: ['Trap Bar (Hex Bar)', 'التراب بار (البار السداسي)', 1],
+  landmine: ['Landmine', 'اللاند ماين', 1], pullbar: ['Pull-up Bar', 'بار العقلة', 1], dipbars: ['Dip Bars', 'المتوازي', 1], mat: ['Mat (no equipment)', 'مات، من غير أدوات', 1],
+  matdb: ['Mat + Dumbbells', 'مات ودمبل', 1], benchbw: ['Flat Bench', 'دكة مستوية', 1], declinebw: ['Decline Bench', 'دكة مايلة لتحت', 1], box: ['Box', 'بوكس', 1], step: ['Step', 'سلمة (ستيب)', 1],
+  hipbench: ['Bench + Barbell', 'دكة وبار', 1], roman: ['Roman Chair (45°)', 'الكرسي الروماني 45 درجة', 1], abwheel: ['Ab Wheel', 'عجلة البطن', 1], wall: ['Wall', 'حيطة', 1],
+  dbpreacher: ['Preacher Bench + Dumbbell', 'دكة الارتكاز ودمبل', 1]
 };
 // [drawing ops, name key, cable details: [pulley position, attachment]]
 const X = {
@@ -159,6 +205,26 @@ const X = {
   machine_hip_thrust: [hipThrustM(), 'hipthrust'], machine_lateral_raise: [latRaiseM(), 'latraise'], machine_crunch: [crunchM(), 'crunch'],
   captains_chair_raise: [captain(), 'captain'], machine_dips: [dipsM(), 'dips']
 };
+const F = (ops, key) => [ops, key];
+const FREE = {
+  bbflat: [bbBench('flat'), 'barbell_bench_press close_grip_bench_press reverse_grip_bench'], bbincline: [bbBench('incline'), 'incline_barbell_bench_press'],
+  bbdecline: [bbBench('decline'), 'decline_barbell_bench'], ezbench: [ezBench(), 'skull_crushers'],
+  dbflat: [dbBench('flat'), 'db_bench_press db_fly hex_press db_skull_crushers db_pullover single_arm_db_row db_hip_thrust'],
+  dbincline: [dbBench('incline'), 'incline_db_press incline_db_curl incline_db_fly incline_db_row incline_rear_delt_raise spider_curl y_raise'],
+  dbdecline: [dbBench('decline'), 'decline_db_press'], dbseat: [dbBench('upright'), 'db_shoulder_press arnold_press seated_db_lateral_raise concentration_curl db_overhead_ext'],
+  bbseat: [bbSeat(), 'seated_barbell_press'],
+  dbpair: [dbPair(), 'db_shrugs db_lateral_raise walking_lunges db_romanian_deadlift db_bicep_curl hammer_curl standing_db_press single_arm_db_press db_front_raise bent_over_rear_delt_raise db_upright_row db_squat reverse_lunge single_leg_rdl zottman_curl cross_body_hammer db_kickback db_bent_over_row'],
+  dbone: [dbOne(), 'goblet_squat sumo_squat wrist_curl reverse_wrist_curl db_side_bend'],
+  barbell: [bbFloor(), 'barbell_row conventional_deadlift romanian_deadlift barbell_bicep_curl pendlay_row reverse_grip_row barbell_shrugs barbell_front_raise barbell_upright_row sumo_deadlift drag_curl reverse_curl'],
+  rack: [rack(), 'back_squat front_squat overhead_barbell_press push_press good_morning rack_pull z_press barbell_lunge'], rackbox: [rackBox(), 'box_squat'], lowbar: [lowBar(), 'inverted_row'],
+  ez: [ezStand(), 'ez_overhead_ext'], trap: [trapBar(), 'trap_bar_deadlift'], landmine: [landmine(), 'landmine_press meadows_row'],
+  pullbar: [pullBar(), 'pull_ups chin_ups neutral_grip_pull_ups hanging_leg_raise hanging_knee_raise dead_hang'], dipbars: [dipBars(), 'chest_dips tricep_dips'],
+  mat: [mat(), 'push_ups plank floor_crunch wide_push_ups knee_push_ups diamond_push_ups superman bodyweight_squat jump_squat glute_bridge nordic_curl bicycle_crunch reverse_crunch lying_leg_raise v_ups dead_bug hollow_hold side_plank mountain_climbers russian_twist sissy_squat'],
+  matdb: [matDb(), 'db_floor_press'], benchbw: [benchBw(), 'bench_dips bulgarian_split_squat incline_push_ups decline_push_ups'], declinebw: [benchBw('decline'), 'decline_crunch'],
+  box: [box(), 'step_ups'], step: [step(), 'single_leg_calf_raise'], hipbench: [hipThrustBench(), 'hip_thrust'], roman: [romanChair(), 'back_extension glute_ham_raise'],
+  abwheel: [abWheel(), 'ab_wheel_rollout'], wall: [wall(), 'wall_sit'], dbpreacher: [dbPreacher(), 'db_preacher_curl']
+};
+for (const [key, [ops, ids]] of Object.entries(FREE)) for (const id of ids.split(' ')) X[id] = [ops, key];
 const C1 = (pos, kind) => [cable(pos, kind), 'cable', [pos, kind]];
 Object.assign(X, {
   straight_arm_pulldown: C1('high', 'long'), rope_pullover: C1('high', 'rope'), face_pull: C1('high', 'rope'), tricep_pushdown: C1('high', 'bar'),
@@ -173,13 +239,13 @@ export const machineOps = (id) => X[id]?.[0] || null;
 
 const POS = { high: ['البكرة فوق', 'Pulley high'], mid: ['البكرة في النص', 'Pulley in the middle'], low: ['البكرة تحت', 'Pulley low'] };
 const ATT = { bar: ['مسطرة', 'Straight bar'], long: ['مسطرة طويلة', 'Long bar'], rope: ['حبل', 'Rope'], d: ['مسكة إيد واحدة', 'Single handle'], v: ['مسكة V', 'V-handle'], ankle: ['حزام كاحل', 'Ankle strap'] };
-// { en, ar, setup } for an exercise with a drawing, else null. setup is the cable set-up in the current language.
+// { en, ar, setup, tool } for an exercise with a drawing, else null. setup is the cable set-up in the current language.
 export function machineInfo(ex) {
   const x = ex && X[ex.id];
   if (!x) return null;
-  const [enName, arName] = NAMES[x[1]];
+  const [enName, arName, tool] = NAMES[x[1]];
   const setup = x[2] ? [POS[x[2][0]], ATT[x[2][1]]].map((p) => (isEn() ? p[1] : p[0])).join(' · ') : '';
-  return { en: enName, ar: arName, setup };
+  return { en: enName, ar: arName, setup, tool: !!tool };
 }
 
 // ---------- SVG ----------
@@ -220,7 +286,7 @@ export function machineSheet(ex, name) {
   return `<div class="h3">${esc(name)}</div>
     <div class="mc-big mt16">${machineThumb(ex, 240)}</div>
     <div class="col mt16" style="gap:4px">
-      <span class="small muted">${L('اسم الجهاز في الجيم', 'Name in the gym')}</span>
+      <span class="small muted">${info.tool ? L('الأدوات', 'Equipment') : L('اسم الجهاز في الجيم', 'Name in the gym')}</span>
       <span class="bold">${en(info.en)}${isEn() ? '' : ` · ${esc(info.ar)}`}</span>
       ${info.setup ? `<span class="small muted2">${esc(info.setup)}</span>` : ''}
     </div>

@@ -75,7 +75,7 @@ export const exercise = {
       ${!isEn() && ex.name_en && !ex.custom ? `<span class="xs muted3">${en(ex.name_en)}</span>` : ''}
       ${anim}
       <div class="mt12">${muscleCard(ex)}</div>
-      ${machineInfo(ex) ? `<div class="card row gap12 mt12">${machineThumb(ex, 76)}<div class="col grow" style="gap:2px"><span class="small muted">${L('اسم الجهاز في الجيم', 'Name in the gym')}</span><span class="bold">${en(machineInfo(ex).en)}</span>${isEn() ? '' : `<span class="small muted2">${esc(machineInfo(ex).ar)}</span>`}${machineInfo(ex).setup ? `<span class="xs muted3">${esc(machineInfo(ex).setup)}</span>` : ''}</div></div>` : ''}
+      ${machineInfo(ex) ? `<div class="card row gap12 mt12">${machineThumb(ex, 76)}<div class="col grow" style="gap:2px"><span class="small muted">${machineInfo(ex).tool ? L('الأدوات', 'Equipment') : L('اسم الجهاز في الجيم', 'Name in the gym')}</span><span class="bold">${en(machineInfo(ex).en)}</span>${isEn() ? '' : `<span class="small muted2">${esc(machineInfo(ex).ar)}</span>`}${machineInfo(ex).setup ? `<span class="xs muted3">${esc(machineInfo(ex).setup)}</span>` : ''}</div></div>` : ''}
       ${guide ? `<div class="sec">${L('الخطوات', 'Steps')}</div>
       <ol class="guide-list card">${guide.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
       <div class="sec">${L('أخطاء شائعة', 'Common mistakes')}</div>
