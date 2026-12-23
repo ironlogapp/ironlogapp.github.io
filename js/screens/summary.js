@@ -38,7 +38,7 @@ export function kcalCard(w) {
   const sub = known
     ? L(`رقم تقريبي، محسوب من وزنك (${kgTxt}) ووقت التمرين.`, `A rough number, from your weight (${Math.round(toDisp(kg, s.unit))} ${unitWord(s.unit)}) and workout time.`)
     : L(`رقم تقريبي على وزن ${kgTxt}. ${fem ? 'سجّلي' : 'سجّل'} وزنك في الإعدادات عشان يبقى أدق.`, `A rough number for ${Math.round(toDisp(kg, s.unit))} ${unitWord(s.unit)}. Add your weight in Settings for a closer one.`);
-  return `<div class="card row gap8 mt12 kcal-card" style="padding:10px 14px">${icon('flame', 22, 2.2)}<div class="col" style="gap:0">
+  return `<div class="card row gap8 mt12 kcal-card" style="padding:10px 14px"><span style="color:var(--accent);display:flex">${icon('flame', 22, 2.2)}</span><div class="col" style="gap:0">
     <span class="bold">${L(`${fem ? 'حرقتي' : 'حرقت'} حوالي ${n(r.kcal)} سعرة`, `You burned about ${r.kcal} kcal`)}</span>
     <span class="xs muted">${sub}</span></div></div>`;
 }
