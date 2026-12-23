@@ -68,6 +68,11 @@ export const ANNOUNCEMENTS = [
     id: 'exercise-photos-2026-12-22', at: '2026-12-22T10:28:00Z', sent: true, // the exercise photos release · his words (spelling tidied), approved Dec 22 «اه ابعت» · same text for men and women · went out 10:29Z to 159 phones (138 men, 21 women), never again
     ar: { title: 'جديد في Iron Log 📸', m: 'ولأنك غالي علينا وبنهتم بأدق تفاصيلك ورأيك عندنا مهم 🤍 ضفنا صورة لكل تمرين في مكتبة التمارين، عشان تمرينتك تبقى أسهل 💪', f: 'ولأنك غالي علينا وبنهتم بأدق تفاصيلك ورأيك عندنا مهم 🤍 ضفنا صورة لكل تمرين في مكتبة التمارين، عشان تمرينتك تبقى أسهل 💪' },
     en: { title: 'New in Iron Log 📸', body: 'Because you matter to us and we care about every detail and your opinion 🤍 we added a photo for every exercise in the exercise library, to make your workouts easier 💪' }
+  },
+  {
+    id: 'whats-new-2026-12-23', at: '2026-12-23T12:00:00Z', // undo/redo, calories, men's leaderboard photo · his approval Dec 23 «ابعته» · men and women get different news (no photo line for women)
+    ar: { title: 'جديد في Iron Log ✨', m: '↩ Undo وRedo وانت بتسجّل، 🔥 السعرات اللي حرقتها في آخر التمرينة، وصورتك بقت بتظهر في لوحة الصدارة 📸', f: '↩ Undo وRedo وانتي بتسجّلي، 🔥 السعرات اللي حرقتيها في آخر التمرينة، وكتابة الأوزان بقت أسهل وأسرع' },
+    en: { title: 'New in Iron Log ✨', body: '↩ Undo and Redo while you log, 🔥 the calories you burned at the end of your workout, and your photo now shows on the leaderboard 📸', bodyF: '↩ Undo and Redo while you log, 🔥 the calories you burned at the end of your workout, and typing weights is now easier and faster' }
   }
 ];
 
@@ -318,7 +323,8 @@ export function buildMessage(kind, data = {}, { lang = 'ar', fem = false } = {})
   if (kind === 'announce') {
     const a = ANNOUNCEMENTS.find((x) => x.id === data.id);
     if (!a) return null;
-    if (en) return { title: a.en.title, body: a.en.body, url: '#/home' };
+    // en.bodyF: an English text of its own for women, when the men's and women's news differ.
+    if (en) return { title: a.en.title, body: g(a.en.body, a.en.bodyF || a.en.body), url: '#/home' };
     return { title: g(a.ar.title, a.ar.titleF || a.ar.title), body: g(a.ar.m, a.ar.f), url: '#/home' };
   }
   if (kind === 'test') {

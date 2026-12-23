@@ -430,3 +430,13 @@ test('sign-in on a phone that already allowed notifications: the turn-on card wa
   assert.match(home, /push\.relinkPending\(\) \? '' : nudgeCard/);
   assert.equal((app.match(/push\.refresh\([^)]*\)[^;]*\.then\(\(\) => render\(\)\)/g) || []).length, 2, 'home redraws once the try is over');
 });
+
+test('announcement whats-new-2026-12-23: women get their own text in Arabic and English (no leaderboard photo line)', async () => {
+  const P = await import('../js/push-core.js');
+  const m = P.buildMessage('announce', { id: 'whats-new-2026-12-23' }, { lang: 'ar', fem: false });
+  const f = P.buildMessage('announce', { id: 'whats-new-2026-12-23' }, { lang: 'ar', fem: true });
+  assert.match(m.body, /صورتك بقت بتظهر في لوحة الصدارة/); assert.doesNotMatch(f.body, /صورتك|لوحة الصدارة/);
+  assert.match(f.body, /وانتي بتسجّلي/);
+  assert.match(P.buildMessage('announce', { id: 'whats-new-2026-12-23' }, { lang: 'en', fem: false }).body, /leaderboard/);
+  assert.doesNotMatch(P.buildMessage('announce', { id: 'whats-new-2026-12-23' }, { lang: 'en', fem: true }).body, /leaderboard|photo/);
+});
