@@ -5,6 +5,7 @@ import { L } from '../i18n.js';
 import { lbScores } from '../core.js';
 import * as M from '../model.js';
 import * as api from '../api.js';
+import { lbAvatar } from '../avatar.js';
 
 const METRICS = () => [['days', L('أيام تمرين', 'Training days')], ['prs', L('أرقام قياسية', 'PRs')], ['sets', L('مجاميع', 'Sets')]];
 const PERIODS = () => [['month', L('الشهر ده', 'This month')], ['all', L('من الأول', 'All time')]];
@@ -56,7 +57,7 @@ function board() {
   if (!st.rows) return `<div class="card mt16 center muted2">${L('بيحمّل...', 'Loading...')}</div>`;
   const unit = st.metric === 'days' ? L('يوم', 'days') : st.metric === 'prs' ? L('رقم', 'PRs') : L('مجموعة', 'sets');
   if (!st.rows.length) return `<div class="card mt16 center muted2">${L('لسه محدش هنا.. انت أول واحد.', 'Nobody here yet.. you\'re the first.')}</div>`;
-  return `<ol class="lb-list card mt16">${st.rows.map((r) => `<li class="${r.is_me ? 'me' : ''}"><span class="lb-rank">${n(r.rank)}</span>
+  return `<ol class="lb-list card mt16">${st.rows.map((r) => `<li class="${r.is_me ? 'me' : ''}"><span class="lb-rank">${n(r.rank)}</span>${lbAvatar(r)}
     <span class="grow ellipsis"><bdi>${esc(r.display_name)}</bdi>${r.is_me ? ` <span class="tag">${L('انت', 'You')}</span>` : ''}</span>
     <span class="bold">${n(r.score)} <span class="xs muted">${unit}</span></span></li>`).join('')}</ol>`;
 }

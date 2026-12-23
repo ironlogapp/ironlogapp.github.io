@@ -49,3 +49,10 @@ export async function photoToDataURL(file) {
 
 // The circle itself: the photo, or the letter.
 export const avatarInner = (avatar, letter) => (validAvatar(avatar) ? `<img src="${avatar}" alt="" draggable="false">` : `<span>${letter}</span>`);
+
+// The circle next to a name on the leaderboard: the man's small photo when the server sent one
+// (the server never sends a woman's photo), else the first letter of the display name.
+export const lbAvatar = (r) => {
+  const ph = validAvatarSm(r?.photo);
+  return `<span class="lb-av" aria-hidden="true">${ph ? `<img src="${ph}" alt="" loading="lazy" draggable="false">` : `<span>${avatarLetter(r?.display_name)}</span>`}</span>`;
+};

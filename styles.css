@@ -367,6 +367,9 @@ ul.guide-list li svg { flex: none; margin-top: 5px; color: var(--danger, #e5484d
 .lb-list li:first-child { border-top: 0; }
 .lb-list li.me { color: var(--accent); }
 .lb-rank { width: 28px; text-align: center; font-weight: 800; color: var(--muted); }
+.lb-av { width: 34px; height: 34px; border-radius: 50%; background: var(--tint); color: var(--accent); display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 900; flex-shrink: 0; overflow: hidden; }
+.lb-av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.lb-list li.me .lb-av { box-shadow: 0 0 0 2px var(--accent); }
 
 /* Rest bar on very small phones (320px): keep the skip button on screen. */
 @media (max-width: 359px) {

@@ -7,6 +7,9 @@
 --   days   = days with at least one finished workout
 --   prs    = personal records (at most 20 counted per workout)
 --   sets   = working sets logged (at most 60 counted per workout)
+-- Profile photos (Dec 23 2026, his rule): a man's small profile photo shows next to his name.
+-- A woman's photo never shows, to anyone. No gender set = no photo. Only the tiny copy
+-- (avatarSm, a small JPEG) leaves the settings record; nothing else in that record is read out.
 -- Safe to run again.
 
 create table if not exists public.leaderboard_members (
@@ -61,9 +64,26 @@ language sql stable security definer set search_path = public as $$
   select m.display_name from leaderboard_members m where m.user_id = auth.uid();
 $$;
 
+-- The small photo shown next to a member's name: men only, a checked small JPEG only, else null.
+create or replace function public.lb_photo(uid uuid)
+returns text language sql stable security definer set search_path = public as $$
+  select case
+    when s.data->'profile'->>'gender' = 'male'
+     and s.data->>'avatar' is not null
+     and char_length(s.data->>'avatarSm') <= 9000
+     and s.data->>'avatarSm' ~ '^data:image/jpeg;base64,[A-Za-z0-9+/]+=*$'
+    then s.data->>'avatarSm' end
+  from records s
+  where s.user_id = uid and s.kind = 'settings' and s.id = 'main' and s.deleted_at is null;
+$$;
+revoke all on function public.lb_photo(uuid) from public, anon, authenticated;
+
 -- Top 50 for a metric and period, plus my own row when I'm a member outside the top 50.
-create or replace function public.lb_top(metric text, period text)
-returns table (rank int, display_name text, score int, is_me boolean)
+-- photo: see lb_photo (men only). Adding that column needs the old function dropped first.
+begin;
+drop function if exists public.lb_top(text, text);
+create function public.lb_top(metric text, period text)
+returns table (rank int, display_name text, score int, is_me boolean, photo text)
 language plpgsql stable security definer set search_path = public as $$
 #variable_conflict use_column
 declare since timestamptz;
@@ -104,13 +124,15 @@ begin
   ), ranked as (
     select (rank() over (order by sc.score desc))::int as rank, sc.display_name, sc.score,
       (sc.user_id = auth.uid()) as is_me,
-      row_number() over (order by sc.score desc, sc.display_name) as rn
+      row_number() over (order by sc.score desc, sc.display_name) as rn,
+      sc.user_id
     from sc
   )
-  select ranked.rank, ranked.display_name, ranked.score, ranked.is_me
+  select ranked.rank, ranked.display_name, ranked.score, ranked.is_me, public.lb_photo(ranked.user_id)
   from ranked where ranked.rn <= 50 or ranked.is_me
   order by ranked.rn;
 end $$;
+commit;
 
 revoke all on function public.lb_join(text), public.lb_leave(), public.lb_me(), public.lb_top(text, text) from public, anon;
 grant execute on function public.lb_join(text), public.lb_leave(), public.lb_me(), public.lb_top(text, text) to authenticated;
