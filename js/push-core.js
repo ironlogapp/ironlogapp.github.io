@@ -70,7 +70,7 @@ export const ANNOUNCEMENTS = [
     en: { title: 'New in Iron Log 📸', body: 'Because you matter to us and we care about every detail and your opinion 🤍 we added a photo for every exercise in the exercise library, to make your workouts easier 💪' }
   },
   {
-    id: 'whats-new-2026-12-23', at: '2026-12-23T12:00:00Z', // undo/redo, calories, men's leaderboard photo · his approval Dec 23 «ابعته» · men and women get different news (no photo line for women)
+    id: 'whats-new-2026-12-23', at: '2026-12-23T12:00:00Z', sent: true, // undo/redo, calories, men's leaderboard photo · his approval Dec 23 «ابعته» · men and women get different news (no photo line for women) · went out 12:04Z to 205 phones (169 men, 36 women), never again
     ar: { title: 'جديد في Iron Log ✨', m: '↩ Undo وRedo وانت بتسجّل، 🔥 السعرات اللي حرقتها في آخر التمرينة، وصورتك بقت بتظهر في لوحة الصدارة 📸', f: '↩ Undo وRedo وانتي بتسجّلي، 🔥 السعرات اللي حرقتيها في آخر التمرينة، وكتابة الأوزان بقت أسهل وأسرع' },
     en: { title: 'New in Iron Log ✨', body: '↩ Undo and Redo while you log, 🔥 the calories you burned at the end of your workout, and your photo now shows on the leaderboard 📸', bodyF: '↩ Undo and Redo while you log, 🔥 the calories you burned at the end of your workout, and typing weights is now easier and faster' }
   }
