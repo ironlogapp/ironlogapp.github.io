@@ -396,7 +396,7 @@ function numberSheet({ title, sub = '', value, unit, min, max, placeholder, onSa
   let v = value == null ? '' : String(value), err = '';
   open({
     render: () => `<div class="h3">${title}</div>${sub ? `<p class="small muted mt4">${sub}</p>` : ''}
-      <div class="row mt16"><input type="number" inputmode="decimal" step="any" min="${min}" max="${max}" class="ltr${err ? ' invalid' : ''}" style="text-align:center;font-size:22px;font-weight:800" placeholder="${placeholder}" value="${esc(v)}" data-in="v" data-enter="ok" data-keep="numsheet" autofocus aria-label="${esc(title)}"${err ? ' aria-invalid="true" aria-describedby="err-num"' : ''}><span class="muted bold" style="min-width:36px">${unit}</span></div>
+      <div class="row mt16"><input type="text" inputmode="decimal" data-num="dec" autocomplete="off" step="any" min="${min}" max="${max}" class="ltr${err ? ' invalid' : ''}" style="text-align:center;font-size:22px;font-weight:800" placeholder="${placeholder}" value="${esc(v)}" data-in="v" data-enter="ok" data-keep="numsheet" autofocus aria-label="${esc(title)}"${err ? ' aria-invalid="true" aria-describedby="err-num"' : ''}><span class="muted bold" style="min-width:36px">${unit}</span></div>
       ${err ? `<p class="field-err" id="err-num" role="alert">${esc(err)}</p>` : ''}
       <button class="btn btn-primary mt16" data-a="ok" data-sfx="none">${L('احفظ', 'Save')}</button>${clearable && value != null ? `<button class="btn btn-ghost mt4" data-a="clear">${L('امسحه', 'Clear it')}</button>` : ''}`,
     actions: {
@@ -454,7 +454,7 @@ function incSheet() {
   const bad = new Set();
   open({
     render: () => `<div class="h3">${L('الزيادة حسب الأداة', 'Increase by equipment')}</div><p class="small muted mt4">${L('أقل زيادة البرنامج هيقترحها لما تكمّل العدّات.', 'The smallest increase the app suggests when you hit your reps.')}</p>
-      ${LBL.map(([k, l]) => `<div class="row between mt12"><span>${l}</span><div class="row gap6" style="width:150px"><input type="number" inputmode="decimal" step="any" min="0" max="50" class="ltr${bad.has(k) ? ' invalid' : ''}" style="text-align:center;height:44px" value="${esc(v[k])}" data-in="v" data-k="${k}" data-keep="inc-${k}" aria-label="${L(`أقل زيادة ${l} ب${unitWord(s.unit)}`, `Smallest ${l} increase in ${unitWord(s.unit)}`)}"${bad.has(k) ? ' aria-invalid="true"' : ''}><span class="small muted">${unitWord(s.unit)}</span></div></div>`).join('')}
+      ${LBL.map(([k, l]) => `<div class="row between mt12"><span>${l}</span><div class="row gap6" style="width:150px"><input type="text" inputmode="decimal" data-num="dec" autocomplete="off" step="any" min="0" max="50" class="ltr${bad.has(k) ? ' invalid' : ''}" style="text-align:center;height:44px" value="${esc(v[k])}" data-in="v" data-k="${k}" data-keep="inc-${k}" aria-label="${L(`أقل زيادة ${l} ب${unitWord(s.unit)}`, `Smallest ${l} increase in ${unitWord(s.unit)}`)}"${bad.has(k) ? ' aria-invalid="true"' : ''}><span class="small muted">${unitWord(s.unit)}</span></div></div>`).join('')}
       ${bad.size ? `<p class="field-err" role="alert">${L('كل خانة لازم يكون فيها رقم أكبر من صفر ولحد 50.', 'Each box needs a number above 0 and up to 50.')}</p>` : ''}
       <button class="btn btn-primary mt20" data-a="ok">${L('احفظ', 'Save')}</button><button class="btn btn-ghost mt4" data-a="reset">${L('رجّع الافتراضي', 'Reset to defaults')}</button>`,
     actions: {

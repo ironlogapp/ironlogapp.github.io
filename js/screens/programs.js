@@ -150,15 +150,27 @@ export const programDetail = {
 };
 
 // ---------------- program editor ----------------
-const ed = { id: null, draft: null, day: 0, open: -1, dirty: false };
+const ed = { id: null, draft: null, day: 0, open: -1, dirty: false, swaps: [] };
+// Every change in the editor is kept right away (Dec 23: people changed an exercise, went back without «احفظ»,
+// and the change was lost). A draft with no name or no exercise waits until it is valid.
+function persist() {
+  const d = ed.draft;
+  if (!d || !ed.dirty || !(d.name || '').trim() || !d.days.some((x) => x.items.length)) return false;
+  M.saveProgram({ ...d, name: d.name.trim(), perWeek: d.days.length });
+  M.applySwapsToOpenWorkout(d.id, ed.swaps);
+  ed.dirty = false;
+  return true;
+}
+function touch() { ed.dirty = true; persist(); }
 const RESTS = [30, 45, 60, 90, 120, 150, 180, 240, 300];
 export const programEdit = {
   enter(p) {
     const prog = M.program(p.id);
-    ed.id = p.id; ed.draft = prog ? JSON.parse(JSON.stringify(prog)) : null; ed.day = 0; ed.open = -1; ed.dirty = false; ed.err = null;
+    ed.id = p.id; ed.draft = prog ? JSON.parse(JSON.stringify(prog)) : null; ed.day = 0; ed.open = -1; ed.dirty = false; ed.err = null; ed.swaps = [];
     if (!ed.draft) go('/settings/programs', true);
   },
   leave() {
+    persist();
     // a brand-new program that never got an exercise is dropped
     const p = M.program(ed.id);
     if (p && !p.days.some((d) => d.items.length)) M.deleteProgram(p.id);
@@ -176,6 +188,7 @@ export const programEdit = {
           <div class="row between"><span class="bold">${esc(M.exName(ex))}</span><div class="row gap4">
             <button class="icon-btn" style="width:36px;height:36px;transform:rotate(180deg)" data-a="mv" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="${L('طلّعه فوق', 'Move up')}">${icon('chevD', 16)}</button>
             <button class="icon-btn" style="width:36px;height:36px" data-a="mv" data-d="1" ${i === day.items.length - 1 ? 'disabled' : ''} aria-label="${L('نزّله تحت', 'Move down')}">${icon('chevD', 16)}</button>
+            <button class="btn btn-soft btn-xs" data-a="swapRow">${icon('swap', 14)}${L('بدّل', 'Swap')}</button>
             <button class="btn btn-soft btn-xs" style="color:var(--danger)" data-a="rm">${L('شيل', 'Remove')}</button></div></div>
           <div class="grid3 mt12" style="gap:8px">
             <div class="col" style="gap:4px"><span class="xs muted">${L('المجاميع', 'Sets')}</span>${mini('sets', it.sets)}</div>
@@ -207,24 +220,38 @@ export const programEdit = {
   actions: {
     name: (el) => { ed.draft.name = el.value; ed.dirty = true; if (ed.err === 'name' && el.value.trim()) { ed.err = null; el.classList.remove('invalid'); el.removeAttribute('aria-invalid'); document.getElementById('err-pname')?.remove(); } },
     day: (el) => { ed.day = Number(el.dataset.i); ed.open = -1; render(); },
-    addDay: () => { const d = ed.draft; d.days.push({ id: `d_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, name: L(`يوم ${d.days.length + 1}`, `Day ${d.days.length + 1}`), items: [] }); ed.day = d.days.length - 1; ed.open = -1; ed.dirty = true; render(); },
+    addDay: () => { const d = ed.draft; d.days.push({ id: `d_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, name: L(`يوم ${d.days.length + 1}`, `Day ${d.days.length + 1}`), items: [] }); ed.day = d.days.length - 1; ed.open = -1; touch(); render(); },
     renameDay: () => {
       const day = ed.draft.days[ed.day]; let v = day.name, bad = false;
       open({
         render: () => `<div class="h3">${L('اسم اليوم', 'Day name')}</div><input class="mt12${bad ? ' invalid' : ''}" maxlength="40" value="${esc(v)}" data-in="v" data-enter="ok" data-keep="dayname" autofocus aria-label="${L('اسم اليوم', 'Day name')}"${bad ? ' aria-invalid="true"' : ''}>
           ${bad ? `<p class="field-err" role="alert">${L('اكتب اسم لليوم.', 'Type a name for the day.')}</p>` : ''}<button class="btn btn-primary mt12" data-a="ok">${L('تمام', 'OK')}</button>`,
-        actions: { v: (el) => { v = el.value; }, ok: () => { if (!v.trim()) { bad = true; rerenderOverlays(); return; } day.name = v.trim(); ed.dirty = true; close(); render(); } }
+        actions: { v: (el) => { v = el.value; }, ok: () => { if (!v.trim()) { bad = true; rerenderOverlays(); return; } day.name = v.trim(); touch(); close(); render(); } }
       });
     },
     delDay: async () => {
       const day = ed.draft.days[ed.day];
       const ok = await confirm({ title: L(`تمسح ${esc(day.name)}؟`, `Delete ${esc(day.name)}?`), ok: L('امسحه', 'Delete'), danger: true });
-      if (ok) { ed.draft.days.splice(ed.day, 1); ed.day = 0; ed.dirty = true; render(); }
+      if (ok) { ed.draft.days.splice(ed.day, 1); ed.day = 0; touch(); render(); }
     },
     openRow: (el) => { ed.open = Number(el.dataset.i); render(); },
-    mv: (el) => { const items = ed.draft.days[ed.day].items; const i = ed.open, j = i + Number(el.dataset.d); [items[i], items[j]] = [items[j], items[i]]; ed.open = j; ed.dirty = true; render(); },
-    rm: () => { ed.draft.days[ed.day].items.splice(ed.open, 1); ed.open = -1; ed.dirty = true; render(); },
-    step: (el) => { const it = ed.draft.days[ed.day].items[ed.open]; it[el.dataset.k] = Math.max(1, Math.min(10, it[el.dataset.k] + Number(el.dataset.d))); ed.dirty = true; render(); },
+    mv: (el) => { const items = ed.draft.days[ed.day].items; const i = ed.open, j = i + Number(el.dataset.d); [items[i], items[j]] = [items[j], items[i]]; ed.open = j; touch(); render(); },
+    // Swap keeps the place, sets, reps and rest; the program uses the new exercise from now on.
+    swapRow: () => {
+      const day = ed.draft.days[ed.day], it = day.items[ed.open], ex = M.exById(it.ex);
+      openPicker({
+        title: L('بدّل التمرين في البرنامج', 'Swap the exercise in the program'), muscle: ex.muscle, exclude: day.items.map((x) => x.ex),
+        onDone: ([id]) => {
+          const from = it.ex; if (!id || id === from) return;
+          it.ex = id; delete it.orig;
+          ed.swaps.push({ dayId: day.id, from, to: id });
+          touch(); render();
+          toast(L('اتبدّل في برنامجك، وهيظهر في تمرينتك الجاية', 'Swapped in your program; you\'ll see it in your next workout'));
+        }
+      });
+    },
+    rm: () => { ed.draft.days[ed.day].items.splice(ed.open, 1); ed.open = -1; touch(); render(); },
+    step: (el) => { const it = ed.draft.days[ed.day].items[ed.open]; it[el.dataset.k] = Math.max(1, Math.min(10, it[el.dataset.k] + Number(el.dataset.d))); touch(); render(); },
     reps: () => {
       const it = ed.draft.days[ed.day].items[ed.open]; const ex = M.exById(it.ex); const s = { min: it.min, max: it.max };
       const big = ex.mode === 'time' ? 5 : 1;
@@ -236,7 +263,7 @@ export const programEdit = {
           <button class="btn btn-primary mt16" data-a="ok">${L('تمام', 'OK')}</button>`,
         actions: {
           st: (el) => { const k = el.dataset.k; s[k] = Math.max(1, Math.min(ex.mode === 'time' ? 600 : 100, s[k] + Number(el.dataset.d) * big)); if (k === 'min' && s.max < s.min) s.max = s.min; if (k === 'max' && s.min > s.max) s.min = s.max; rerenderOverlays(); },
-          ok: () => { it.min = s.min; it.max = s.max; ed.dirty = true; close(); render(); }
+          ok: () => { it.min = s.min; it.max = s.max; touch(); close(); render(); }
         }
       });
     },
@@ -244,12 +271,12 @@ export const programEdit = {
       const it = ed.draft.days[ed.day].items[ed.open];
       open({
         render: () => `<div class="h3">${L('الراحة بين المجاميع', 'Rest between sets')}</div><div class="col mt12" style="gap:8px">${RESTS.map((r) => `<button class="option ${it.rest === r ? 'on' : ''}" data-a="pick" data-v="${r}"><span class="radio"></span><span>${restLabel(r)}</span></button>`).join('')}</div>`,
-        actions: { pick: (el) => { it.rest = Number(el.dataset.v); ed.dirty = true; close(); render(); } }
+        actions: { pick: (el) => { it.rest = Number(el.dataset.v); touch(); close(); render(); } }
       });
     },
     addEx: () => openPicker({
       multi: true, exclude: ed.draft.days[ed.day].items.map((x) => x.ex),
-      onDone: (ids) => { const rest = M.settings().rest || 90; for (const id of ids) ed.draft.days[ed.day].items.push({ ex: id, sets: 3, min: 8, max: 12, rest }); ed.dirty = true; render(); }
+      onDone: (ids) => { const rest = M.settings().rest || 90; for (const id of ids) ed.draft.days[ed.day].items.push({ ex: id, sets: 3, min: 8, max: 12, rest }); touch(); render(); }
     }),
     save: () => {
       const d = ed.draft;
@@ -258,13 +285,13 @@ export const programEdit = {
       if (!d.days.some((x) => x.items.length)) { ed.err = 'empty'; render(); toast(L('ضيف تمرين واحد على الأقل', 'Add at least one exercise')); return; }
       ed.err = null;
       d.perWeek = d.days.length;
-      M.saveProgram(d);
+      ed.dirty = true; persist();
       if (!M.settings().programChosen) M.activate(d);
       toast(L('اتحفظ البرنامج', 'Program saved'));
       go(params().q?.first === '1' ? '/home' : `/program/${d.id}`, true);
     },
     share: async () => {
-      if (ed.dirty) { ed.draft.perWeek = ed.draft.days.length; M.saveProgram(ed.draft); ed.dirty = false; }
+      persist();
       openShareSheet(ed.draft);
     }
   }

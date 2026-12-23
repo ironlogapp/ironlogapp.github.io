@@ -1,9 +1,10 @@
 // Workout summary (after «خلّصت») and the 1080×1920 share card drawn on a canvas.
 import { icon, esc, n, en, fmtW, toDisp, unitWord, dateLong, plainDate, MONTHS, cSets, cPRs, cExercises, toast } from '../ui.js';
 import { go, params, open, close, rerenderOverlays, topOverlay } from '../kit.js';
-import { L, isEn } from '../i18n.js';
-import { compareShared, itemStatus, setE1rm, effLoad, isWorking, fmtInt, fmtNum, round2, streakWeeks } from '../core.js';
+import { L, isEn, isFem } from '../i18n.js';
+import { workoutKcal, compareShared, itemStatus, setE1rm, effLoad, isWorking, fmtInt, fmtNum, round2, streakWeeks } from '../core.js';
 import * as M from '../model.js';
+import { latestWeight } from '../body.js';
 import { COACH, pick } from '../coach.js';
 import { countUp } from '../fx.js';
 import { dayFocus, stretchCard, cardioCard } from '../conditioning.js';
@@ -21,6 +22,25 @@ function answerCardio(a) {
   cardioAnswer.set(w.id, a);
   const el = document.getElementById('cardio');
   if (el) { el.outerHTML = cardioHTML(w); document.getElementById('cardio')?.querySelector('button, a')?.focus({ preventScroll: true }); }
+}
+
+// About how many calories the session burned (MET × weight × time), always said to be a rough number.
+const DEFAULT_KG = { male: 75, female: 62 };
+export function kcalCard(w) {
+  const s = M.settings(), gender = s.profile?.gender === 'female' ? 'female' : 'male';
+  const known = latestWeight(M.bodyLog()) || s.bodyWeight || s.profile?.weight || null;
+  const kg = known || DEFAULT_KG[gender];
+  const working = w.items.flatMap((it) => it.logs.filter(isWorking));
+  const r = workoutKcal({ minutes: M.durationMin(w), sets: working.length, kg, efforts: working.map((x) => x.effort) });
+  if (!r) return '';
+  const fem = isFem();
+  const kgTxt = `${n(Math.round(toDisp(kg, s.unit)))} ${unitWord(s.unit)}`;
+  const sub = known
+    ? L(`رقم تقريبي، محسوب من وزنك (${kgTxt}) ووقت التمرين.`, `A rough number, from your weight (${Math.round(toDisp(kg, s.unit))} ${unitWord(s.unit)}) and workout time.`)
+    : L(`رقم تقريبي على وزن ${kgTxt}. ${fem ? 'سجّلي' : 'سجّل'} وزنك في الإعدادات عشان يبقى أدق.`, `A rough number for ${Math.round(toDisp(kg, s.unit))} ${unitWord(s.unit)}. Add your weight in Settings for a closer one.`);
+  return `<div class="card row gap8 mt12 kcal-card" style="padding:10px 14px">${icon('flame', 22, 2.2)}<div class="col" style="gap:0">
+    <span class="bold">${L(`${fem ? 'حرقتي' : 'حرقت'} حوالي ${n(r.kcal)} سعرة`, `You burned about ${r.kcal} kcal`)}</span>
+    <span class="xs muted">${sub}</span></div></div>`;
 }
 
 const suggestedProgram = (w) => !!(w.programId && M.program(w.programId)?.suggested);
@@ -176,6 +196,7 @@ export const summary = {
         <div class="stat center" style="align-items:center"><span class="n" data-count="${Math.round(vol)}" data-fmt="int">${n(fmtInt(vol))}</span><span class="l">${L(`${unitWord(unit)} حجم كلي`, `${unitWord(unit)} total volume`)}</span></div>
         <div class="stat center" style="align-items:center"><span class="n" data-count="${sets}">${n(sets)}</span><span class="l">${L(sets === 1 || sets > 10 ? 'مجموعة' : 'مجاميع', sets === 1 ? 'set' : 'sets')}</span></div>
       </div>
+      ${kcalCard(w)}
       ${cmpHTML}
       ${prs.length ? `<h2 class="h3" style="margin:16px 0 8px">${cPRs(prs.length)}</h2><div class="col" style="gap:8px">${prCards}</div>` : ''}
       ${rows ? `<div class="col mt12" style="gap:4px">${rows}</div>` : ''}

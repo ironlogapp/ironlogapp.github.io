@@ -75,6 +75,23 @@ export function cloneProgram(src, extra = {}) {
 }
 export function saveProgram(p) { return db.put('program', p); }
 export function activate(p) { saveSettings({ activeProgramId: p.id, programChosen: true }); }
+// A swap made in the program editor also reaches a workout of that day that is already open,
+// for exercises with nothing logged yet and not swapped for today only.
+export function applySwapsToOpenWorkout(programId, swaps) {
+  const w = openWorkout();
+  if (!w || w.programId !== programId || !swaps?.length) return false;
+  let changed = false;
+  for (const s of swaps) {
+    if (s.dayId !== w.dayId) continue;
+    const k = w.items.findIndex((x) => x.ex === s.from && !x.origEx && !x.logs.some((l) => l.done));
+    if (k < 0 || w.items.some((x) => x.ex === s.to)) continue;
+    const old = w.items[k], ni = buildItem(s.to, old.target);
+    if (old.ss) ni.ss = true;
+    w.items[k] = ni; changed = true;
+  }
+  if (changed) saveWorkout(w);
+  return changed;
+}
 export function deleteProgram(id) { db.del('program', id); if (settings().activeProgramId === id) saveSettings({ activeProgramId: null }); }
 
 // ---------- workouts ----------

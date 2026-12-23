@@ -1,6 +1,7 @@
 // Iron Log — tiny view kit: hash routing, one render loop, delegated actions, sheets and full-screen overlays.
 import { icon, esc } from './ui.js';
 import { L, refreshFem } from './i18n.js';
+import { cleanNumText, parseNum } from './core.js';
 
 const routes = [];
 let current = null;          // { screen, params, path }
@@ -48,6 +49,20 @@ export function resolve() {
 }
 
 // ---------- rendering ----------
+// A number box being typed in keeps exactly what was typed when the screen is redrawn underneath it
+// (a sync or a timer): "7." must not turn into "7", or the "." is lost. Only when the number is the same,
+// so a +/- tap still shows its new value.
+function typedNow() {
+  const ae = document.activeElement;
+  if (!ae || !ae.dataset || !ae.dataset.num) return null;
+  return { v: ae.value, a: ae.selectionStart, b: ae.selectionEnd };
+}
+function keepTyped(el, t) {
+  if (!el || !t || !el.dataset.num || el.value === t.v || parseNum(el.value) !== parseNum(t.v)) return;
+  el.value = t.v;
+  try { el.setSelectionRange(t.a, t.b); } catch { /* not text */ }
+}
+
 export function render() {
   if (renderQueued) return;
   renderQueued = true;
@@ -58,19 +73,21 @@ function renderNow(newPage) {
   const app = document.getElementById('app');
   const y = window.scrollY;
   const keep = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.keep;
+  const typed = typedNow();
   refreshFem();
   app.innerHTML = current.screen.render(current.params);
   if (current.screen.mount) current.screen.mount(app, current.params);
   if (newPage || lastPath !== current.path) window.scrollTo(0, 0); else window.scrollTo(0, y);
   lastPath = current.path;
   renderOverlays();
-  if (keep) { const el = document.querySelector(`[data-keep="${keep}"]`); if (el) { el.focus(); try { const v = el.value; el.setSelectionRange(v.length, v.length); } catch { /* not text */ } } }
+  if (keep) { const el = document.querySelector(`[data-keep="${keep}"]`); if (el) { el.focus(); try { const v = el.value; el.setSelectionRange(v.length, v.length); } catch { /* not text */ } keepTyped(el, typed); } }
 }
 function renderOverlays() {
   const host = document.getElementById('overlay');
   // Keep scroll and focus of overlays that are only being re-drawn (a stepper tap must not close/reopen the sheet).
   const scrolls = overlays.map((o, i) => { const el = host.querySelector(`.sheet[data-ov="${i}"], .full[data-ov="${i}"]`); return el ? el.scrollTop : 0; });
   const ae = document.activeElement;
+  const typed = typedNow();
   let refocus = null;
   if (ae && host.contains(ae)) {
     const ov = ae.closest('[data-ov]');
@@ -91,7 +108,7 @@ function renderOverlays() {
     }).join('');
   }
   overlays.forEach((o, i) => { const el = host.querySelector(`.sheet[data-ov="${i}"], .full[data-ov="${i}"]`); if (el && scrolls[i]) el.scrollTop = scrolls[i]; });
-  if (refocus) { const el = host.querySelector(refocus); if (el) { el.focus({ preventScroll: true }); if (el.dataset.keep) { try { const v = el.value; el.setSelectionRange(v.length, v.length); } catch { /* not text */ } } } }
+  if (refocus) { const el = host.querySelector(refocus); if (el) { el.focus({ preventScroll: true }); if (el.dataset.keep) { try { const v = el.value; el.setSelectionRange(v.length, v.length); } catch { /* not text */ } } keepTyped(el, typed); } }
   document.body.style.overflow = overlays.length ? 'hidden' : '';
   // Name each dialog after its first heading, so screen readers announce it.
   host.querySelectorAll('.sheet, .full').forEach((d) => {
@@ -152,6 +169,16 @@ export function startEvents() {
     if (fn) { tapSound(el, ev); ev.preventDefault(); fn(el, ev); }
   });
   document.addEventListener('input', (ev) => {
+    // Number boxes: Arabic digits, "," and "٫" are cleaned as they're typed, so 7,5 and ٧٫٥ both read 7.5.
+    const nb = ev.target;
+    if (nb && nb.dataset && nb.dataset.num) {
+      const v = nb.value, c = cleanNumText(v, nb.dataset.num === 'int');
+      if (c !== v) {
+        const at = cleanNumText(v.slice(0, nb.selectionStart ?? v.length), nb.dataset.num === 'int').length;
+        nb.value = c;
+        try { nb.setSelectionRange(at, at); } catch { /* not text */ }
+      }
+    }
     const el = ev.target.closest('[data-in]');
     if (!el) return;
     const fn = findHandler(el.dataset.in, el);

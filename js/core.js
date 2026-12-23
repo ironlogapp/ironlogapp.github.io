@@ -566,3 +566,40 @@ export function pwCardVisible({ hasPw, workoutOpen, hideUntil, hides }, now = Da
   return !(+hideUntil > now);
 }
 export const pwCardHidden = (hides, now = Date.now()) => ({ hideUntil: now + PW_CARD_WEEK, hides: (+hides || 0) + 1 });
+
+// ---------- number boxes ----------
+// Weight and reps boxes are plain text boxes with a number keypad (Dec 23: a number box dropped "7,5", Arabic
+// digits and the "." of "7." on some phones, so 7.5 couldn't be typed). What the keypad gives is cleaned:
+// Arabic digits become 0-9, any decimal mark (. , ٫ ،) becomes one ".", anything else is dropped.
+// whole = true keeps digits only (reps, seconds, age).
+export function cleanNumText(s, whole = false) {
+  let t = latinDigits(String(s ?? '')).replace(/[٫,،]/g, '.').replace(/[^0-9.]/g, '');
+  if (whole) return t.replace(/\./g, '');
+  const i = t.indexOf('.');
+  if (i >= 0) t = t.slice(0, i + 1) + t.slice(i + 1).replace(/\./g, '');
+  if (t.startsWith('.')) t = '0' + t;
+  return t;
+}
+// The number in a box, or null when it's empty or not a number. "7." reads as 7 while it's being typed.
+export function parseNum(s) {
+  const t = cleanNumText(s);
+  if (t === '' || t === '.') return null;
+  const x = Number(t.endsWith('.') ? t.slice(0, -1) : t);
+  return Number.isFinite(x) ? x : null;
+}
+
+// ---------- calories ----------
+// A rough count of what a weights session burns: MET × body weight (kg) × hours.
+// MET from the Compendium of Physical Activities: resistance training 3.5 (easy), 5.0 (moderate), 6.0 (vigorous).
+// The time counted is the workout's own time, but no more than 4 minutes for each set logged
+// (a workout left open for hours doesn't count as hours of lifting), and at least 2 minutes a set.
+export const KCAL_MET = { easy: 3.5, moderate: 5.0, hard: 6.0 };
+export function workoutKcal({ minutes, sets, kg, efforts = [] }) {
+  if (!(sets > 0) || !(kg > 0)) return null;
+  const m = Math.min(Math.max(minutes || 0, sets * 2), sets * 4);
+  const known = efforts.filter((e) => e >= 1 && e <= 4);
+  const avg = known.length ? known.reduce((a, b) => a + b, 0) / known.length : 2;
+  const met = avg < 1.5 ? KCAL_MET.easy : avg < 2.5 ? KCAL_MET.moderate : KCAL_MET.hard;
+  const kcal = met * kg * (m / 60);
+  return { kcal: Math.max(10, Math.round(kcal / 10) * 10), minutes: Math.round(m), met };
+}

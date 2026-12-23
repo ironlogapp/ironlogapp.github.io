@@ -4,7 +4,7 @@ import { L, isEn, A } from '../i18n.js';
 import { muscleCard } from '../muscles.js';
 import { machineThumb, machineSheet } from '../machines.js';
 import { go, render, open, close, rerenderOverlays, confirm, topbar } from '../kit.js';
-import { incFor, quickSteps, plateBreakdown, round2, isWorking, weightLabel, setE1rm, warmupAny, RPE_VALUES, rpeToEffort, rirOf } from '../core.js';
+import { parseNum, incFor, quickSteps, plateBreakdown, round2, isWorking, weightLabel, setE1rm, warmupAny, RPE_VALUES, rpeToEffort, rirOf } from '../core.js';
 import * as M from '../model.js';
 import * as db from '../db.js';
 import * as push from '../push.js';
@@ -40,6 +40,29 @@ function swapForGood(w, to, back) {
   const pit = day?.items.find((x) => x.ex === from);
   if (pit) { pit.ex = to; if (back) delete pit.orig; else pit.orig = from; M.saveProgram(prog); }
 }
+
+// ---------------- undo / redo ----------------
+// Every change to the sets (a set logged with ✓ or the sheet, edited, deleted, added) and to the list
+// (swap for today, add or remove an exercise) can be undone and redone, while the app stays open.
+const hist = { id: null, past: [], future: [] };
+const snap = (w) => JSON.stringify({ items: w.items, cur: w.cur || 0 });
+function histOf(w) { if (!w || hist.id !== w.id) { hist.id = w?.id || null; hist.past = []; hist.future = []; } return hist; }
+export function remember(w) { const h = histOf(w); h.past.push(snap(w)); if (h.past.length > 50) h.past.shift(); h.future = []; }
+function stepHist(back) {
+  const w = M.openWorkout(); if (!w) return false;
+  const h = histOf(w), from = back ? h.past : h.future, to = back ? h.future : h.past;
+  if (!from.length) return false;
+  to.push(snap(w));
+  const o = JSON.parse(from.pop());
+  w.items = o.items; w.cur = Math.min(o.cur, Math.max(0, o.items.length - 1));
+  M.saveWorkout(w); stopRest(); flash = null;
+  return true;
+}
+const undoBtns = (w) => {
+  const h = histOf(w);
+  return `<button class="icon-btn undo-btn" data-a="undo" ${h.past.length ? '' : 'disabled'} aria-label="${L('تراجع عن آخر خطوة', 'Undo the last step')}">${icon('undo', 20, 2.2)}</button>
+    <button class="icon-btn undo-btn" data-a="redo" ${h.future.length ? '' : 'disabled'} aria-label="${L('رجّع الخطوة', 'Redo the step')}">${icon('redo', 20, 2.2)}</button>`;
+};
 
 const EFFORTS = () => [[1, L('سهلة', 'Easy')], [2, L('مظبوطة', 'Right')], [3, L('صعبة', 'Hard')], [4, L('لآخر عدّة', 'To failure')]];
 export function restLabel(sec) {
@@ -194,13 +217,13 @@ export function openSetSheet(ctx) {
       <div class="seg mt16">${[['warmup', L('إحماء', 'Warm-up')], ['normal', L('مجموعة عادية', 'Normal set')], ['drop', L('دروب ست', 'Drop set')]].map(([k, l]) => `<button class="${st.type === k ? 'on' : ''}" data-a="type" data-v="${k}">${l}</button>`).join('')}</div>
       ${timeMode ? '' : `<div class="small bold muted mt16">${weightLabel(ex, isEn()) || L('الوزن', 'Weight')} (${unitWord(unit)})</div>
       <div class="stepper mt8"><button data-a="w" data-d="${inc}" aria-label="${L('زوّد', 'Increase')}">${icon('plus', 26, 2.6)}</button>
-        <input type="number" inputmode="decimal" step="any" min="0" value="${esc(st.w)}" data-in="wIn" data-keep="setw" aria-label="${L('الوزن', 'Weight')}"${err === 'w' ? ' aria-invalid="true" style="border-color:var(--danger)"' : ''}>
+        <input type="text" inputmode="decimal" data-num="dec" autocomplete="off" step="any" min="0" value="${esc(st.wTxt ?? st.w)}" data-in="wIn" data-keep="setw" aria-label="${L('الوزن', 'Weight')}"${err === 'w' ? ' aria-invalid="true" style="border-color:var(--danger)"' : ''}>
         <button data-a="w" data-d="${-inc}" aria-label="${L('قلّل', 'Decrease')}">${icon('minus', 26, 2.6)}</button></div>
       <div class="grid4 mt8">${steps.map((d) => `<button class="btn btn-soft btn-xs" style="width:100%" data-a="w" data-d="${d}">${n((d > 0 ? '+' : '−') + Math.abs(round2(d)))}</button>`).join('')}</div>
       ${platesLine()}`}
       <div class="small bold muted mt16">${timeMode ? L('الثواني', 'Seconds') : L('العدّات', 'Reps')}</div>
       <div class="stepper mt8"><button data-a="r" data-d="${timeMode ? 5 : 1}" aria-label="${L('زوّد', 'Increase')}">${icon('plus', 26, 2.6)}</button>
-        <input type="number" inputmode="numeric" step="1" min="1" value="${esc(st.r)}" data-in="rIn" data-keep="setr" aria-label="${timeMode ? L('الثواني', 'Seconds') : L('العدّات', 'Reps')}"${err === 'r' ? ' aria-invalid="true" style="border-color:var(--danger)"' : ''}>
+        <input type="text" inputmode="numeric" data-num="int" autocomplete="off" step="1" min="1" value="${esc(st.rTxt ?? st.r)}" data-in="rIn" data-keep="setr" aria-label="${timeMode ? L('الثواني', 'Seconds') : L('العدّات', 'Reps')}"${err === 'r' ? ' aria-invalid="true" style="border-color:var(--danger)"' : ''}>
         <button data-a="r" data-d="${timeMode ? -5 : -1}" aria-label="${L('قلّل', 'Decrease')}">${icon('minus', 26, 2.6)}</button></div>
       ${errMsg ? `<p class="danger-t small mt12" role="alert">${errMsg}</p>` : ''}
       ${st.type === 'warmup' ? '' : pro ? `<div class="small bold muted mt16">${en('RPE')} <span class="muted3">${L('(اختياري)', '(optional)')}</span>${st.rpe ? ` <span class="muted2">· ${en('RIR')} ${n(rirOf(st.rpe))} ${L('= عدّات كانت فاضلة', '= reps left in the tank')}</span>` : ''}</div>
@@ -211,14 +234,15 @@ export function openSetSheet(ctx) {
       ${it.logs.length > 1 || (!ctx.live && !log.done) ? `<button class="btn btn-ghost mt4" data-a="del">${icon('trash', 18)}${L('امسح المجموعة', 'Delete set')}</button>` : ''}`,
     actions: {
       type: (el) => { st.type = el.dataset.v; rerenderOverlays(); },
-      w: (el) => { st.w = Math.max(0, round2((Number(st.w) || 0) + Number(el.dataset.d))); if (err === 'w') { err = ''; errMsg = ''; } rerenderOverlays(); },
-      r: (el) => { st.r = Math.max(0, (Number(st.r) || 0) + Number(el.dataset.d)); if (err === 'r') { err = ''; errMsg = ''; } rerenderOverlays(); },
+      w: (el) => { st.w = Math.max(0, round2((Number(st.w) || 0) + Number(el.dataset.d))); st.wTxt = null; if (err === 'w') { err = ''; errMsg = ''; } rerenderOverlays(); },
+      r: (el) => { st.r = Math.max(0, (Number(st.r) || 0) + Number(el.dataset.d)); st.rTxt = null; if (err === 'r') { err = ''; errMsg = ''; } rerenderOverlays(); },
       wIn: (el) => {
-        st.w = el.value === '' ? '' : Number(el.value);
+        // keep what was typed ("7." while on the way to 7.5); the number is read from it
+        st.wTxt = el.value; const x = parseNum(el.value); st.w = x == null ? '' : x;
         const pl = document.getElementById('plates');
         if (pl) { const tmp = document.createElement('div'); tmp.innerHTML = platesLine(); pl.replaceWith(tmp.firstElementChild); }
       },
-      rIn: (el) => { st.r = el.value === '' ? '' : Math.round(Number(el.value)); },
+      rIn: (el) => { st.rTxt = el.value; const x = parseNum(el.value); st.r = x == null ? '' : Math.round(x); },
       eff: (el) => { const v = Number(el.dataset.v); st.effort = st.effort === v ? null : v; rerenderOverlays(); },
       rpe: (el) => { const v = Number(el.dataset.v); st.rpe = st.rpe === v ? null : v; st.effort = st.rpe ? rpeToEffort(st.rpe) : null; rerenderOverlays(); },
       save: () => {
@@ -229,6 +253,7 @@ export function openSetSheet(ctx) {
         if (r < 1) return bad('r', timeMode ? L('اكتب الثواني.. مينفعش صفر.', 'Enter the seconds.. zero isn\'t allowed.') : L('اكتب العدّات.. مينفعش صفر.', 'Enter the reps.. zero isn\'t allowed.'));
         if (r > (timeMode ? 3600 : 200)) return bad('r', timeMode ? L('الثواني كتير أوي.. اتأكد من الرقم.', 'That\'s a lot of seconds.. check the number.') : L('العدّات كتير أوي.. اتأكد من الرقم.', 'That\'s a lot of reps.. check the number.'));
         if (!timeMode && fromDisp(Number(st.w) || 0, unit) > 700) return bad('w', L('الوزن ده مش مظبوط.. اتأكد من الرقم.', 'That weight doesn\'t look right.. check the number.'));
+        if (ctx.live) remember(ctx.w);
         const wasDone = log.done, prevW = log.w;
         const nl = { ...log, type: st.type, w: timeMode ? (log.w || 0) : fromDisp(Number(st.w) || 0, unit), r, effort: st.type === 'warmup' ? null : st.effort, done: true };
         if (st.type !== 'warmup' && st.rpe) nl.rpe = st.rpe; else delete nl.rpe;
@@ -241,6 +266,7 @@ export function openSetSheet(ctx) {
       del: async () => {
         const ok = await confirm({ title: L('تمسح المجموعة دي؟', 'Delete this set?'), ok: L('امسحها', 'Delete'), danger: true });
         if (!ok) return;
+        if (ctx.live) remember(ctx.w);
         ctx.w.items[ctx.i].logs.splice(ctx.j, 1);
         close();
         ctx.onSaved(ctx.w, { deleted: true });
@@ -256,7 +282,7 @@ function askBodyWeight(w) {
   open({
     render: () => `<div class="h3">${L('وزنك كام؟', 'What do you weigh?')}</div>
       <p class="muted2 mt8">${L('عشان نحسب حجم وتقدّم تمارين وزن الجسم صح. تقدر تغيّره بعدين من الإعدادات.', 'So body weight exercises get the right volume and progress. You can change it later in Settings.')}</p>
-      <div class="row mt16"><input type="number" inputmode="decimal" step="0.1" class="ltr" style="text-align:center" placeholder="${unit === 'lb' ? '170' : '75'}" data-in="v" autofocus><span class="muted bold">${unitWord(unit)}</span></div>
+      <div class="row mt16"><input type="text" inputmode="decimal" data-num="dec" autocomplete="off" step="0.1" class="ltr" style="text-align:center" placeholder="${unit === 'lb' ? '170' : '75'}" data-in="v" autofocus><span class="muted bold">${unitWord(unit)}</span></div>
       <button class="btn btn-primary mt16" data-a="save">${L('احفظ', 'Save')}</button><button class="btn btn-ghost mt4" data-a="skip">${L('تخطّى', 'Skip')}</button>`,
     actions: {
       v: (el) => { val = el.value; },
@@ -358,7 +384,7 @@ export function openPlateCalc(start = null) {
   open({
     render: () => `<div class="h3">${icon('plates', 20)} ${L('حاسبة البلايتات', 'Plate calculator')}</div>
       <label class="small bold muted mt16" for="pc-w" style="display:block">${L('الوزن الكلي', 'Total weight')} (${unitWord(unit)})</label>
-      <input id="pc-w" class="mt8 ltr" dir="ltr" type="number" inputmode="decimal" min="0" max="700" step="any" value="${esc(v)}" data-in="v" data-keep="pc-w">
+      <input id="pc-w" class="mt8 ltr" dir="ltr" type="text" inputmode="decimal" data-num="dec" autocomplete="off" min="0" max="700" step="any" value="${esc(v)}" data-in="v" data-keep="pc-w">
       <div id="pc-out">${line()}</div>
       <p class="xs muted3 mt12">${L('بيحسب على البار والبلايتات اللي في الإعدادات.', 'Uses the bar and plates from Settings.')}</p>`,
     actions: {
@@ -385,7 +411,7 @@ export const workoutScreen = {
     const head = `<div class="row between">
         <div class="col" style="gap:2px"><h1 class="title"><bdi dir="ltr">${esc(w.name)}</bdi></h1>
           <span class="small muted">${L('بقالك', 'Time')} <bdi dir="ltr" id="elapsed">${mmss((Date.now() - Date.parse(w.startedAt)) / 1000)}</bdi></span></div>
-        <button class="btn btn-outline btn-sm" data-a="finish">${L('خلّصت', 'Finish')}</button></div>`;
+        <div class="row gap6">${undoBtns(w)}<button class="btn btn-outline btn-sm" data-a="finish">${L('خلّصت', 'Finish')}</button></div></div>`;
     if (!total) {
       return `<div class="screen with-bar">${head}
         <div class="card mt24 center"><p class="muted2">${L('لسه مفيش تمارين في التمرين ده.', 'No exercises in this workout yet.')}</p>
@@ -451,6 +477,7 @@ export const workoutScreen = {
       const w = M.openWorkout(); const i = Number(el.dataset.i), j = Number(el.dataset.j);
       const it = w.items[i], log = it.logs[j], ex = M.exById(it.ex);
       if (log.done || (needsWeight(ex) && !(log.w > 0)) || !(log.r >= 1)) { openSetSheet({ w, i, j, live: true, onSaved: afterLiveSave }); return; }
+      remember(w);
       it.logs[j] = { ...log, done: true };
       afterLiveSave(w, { wasDone: false, i, j });
     },
@@ -462,6 +489,7 @@ export const workoutScreen = {
     addSet: () => {
       const w = M.openWorkout(); const it = w.items[w.cur || 0];
       const last = [...it.logs].reverse().find((s) => s.type !== 'warmup') || it.logs[it.logs.length - 1];
+      remember(w);
       it.logs.push({ type: 'normal', w: last ? last.w : null, r: last ? last.r : it.target?.min || 8, effort: null, done: false });
       M.saveWorkout(w); render();
     },
@@ -478,6 +506,7 @@ export const workoutScreen = {
       multi: true,
       onDone: (ids) => {
         const w = M.openWorkout(); const s = M.settings();
+        remember(w);
         const start = w.items.length;
         for (const id of ids) w.items.push(M.buildItem(id, { sets: 3, min: 8, max: 12, rest: s.rest }));
         w.cur = start; M.saveWorkout(w); render();
@@ -504,6 +533,7 @@ export const workoutScreen = {
             const ok = await confirm({ title: L('تبدّل التمرين؟', 'Swap the exercise?'), body: L('المجاميع اللي سجلتها في التمرين ده هتتشال.', 'The sets you logged for this exercise will be removed.'), ok: L('بدّل', 'Swap') });
             if (!ok) return;
           }
+          remember(w);
           const ni = M.buildItem(id, it.target);
           ni.origEx = it.origEx || it.ex;
           if (ni.origEx === id) delete ni.origEx;
@@ -531,6 +561,7 @@ export const workoutScreen = {
           },
           warm: () => {
             const ww = M.openWorkout(); const x = ww.items[ww.cur || 0]; const s = M.settings();
+            remember(ww);
             const work = x.logs.find((l) => l.type !== 'warmup' && l.w > 0);
             const disp = toDisp(work.w, s.unit);
             const plan = warmupAny(ex, disp, s, incFor(ex, s));
@@ -542,6 +573,7 @@ export const workoutScreen = {
             close();
             openPicker({ multi: true, onDone: (ids) => {
               const ww = M.openWorkout(); const at = (ww.cur || 0) + 1; const s = M.settings();
+              remember(ww);
               ww.items.splice(at, 0, ...ids.map((id) => M.buildItem(id, { sets: 3, min: 8, max: 12, rest: s.rest })));
               M.saveWorkout(ww); render();
             } });
@@ -552,7 +584,7 @@ export const workoutScreen = {
               const ok = await confirm({ title: L('تشيل التمرين ده؟', 'Remove this exercise?'), body: L('المجاميع اللي سجلتها فيه هتتشال.', 'The sets you logged in it will be removed.'), ok: L('شيله', 'Remove'), danger: true });
               if (!ok) return;
             }
-            const ww = M.openWorkout(); ww.items.splice(ww.cur || 0, 1); ww.cur = Math.max(0, Math.min(ww.cur || 0, ww.items.length - 1));
+            const ww = M.openWorkout(); remember(ww); ww.items.splice(ww.cur || 0, 1); ww.cur = Math.max(0, Math.min(ww.cur || 0, ww.items.length - 1));
             M.saveWorkout(ww); render();
           }
         }
@@ -560,6 +592,8 @@ export const workoutScreen = {
     },
     restAdd: (el) => { const r = rest(); if (!r) return; const endAt = Math.max(Date.now(), r.endAt) + Number(el.dataset.d) * 1000; db.setMeta('rest', { ...r, endAt, total: Math.max(r.total, (endAt - Date.now()) / 1000), alerted: endAt <= Date.now() }); tick(); },
     restSkip: () => { stopRest(); tick(); },
+    undo: () => { if (stepHist(true)) { render(); toast(L('رجعنا خطوة', 'Undone'), 1500); } },
+    redo: () => { if (stepHist(false)) { render(); toast(L('رجّعنا الخطوة', 'Redone'), 1500); } },
     finish: async () => {
       const w = M.openWorkout();
       const doneCount = w.items.reduce((a, it) => a + it.logs.filter((s) => s.done).length, 0);

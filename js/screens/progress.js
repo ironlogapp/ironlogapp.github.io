@@ -151,7 +151,7 @@ function valueSheet({ title, top = '', value, unitTxt, min, max, placeholder, on
   let v = value == null ? '' : String(value), err = '';
   open({
     render: () => `<div class="h3">${title}</div>${top}
-      <div class="row mt16"><input type="number" inputmode="decimal" step="any" min="${min}" max="${max}" class="ltr${err ? ' invalid' : ''}" style="text-align:center;font-size:22px;font-weight:800" placeholder="${placeholder}" value="${esc(v)}" data-in="v" data-enter="ok" data-keep="bodysheet" autofocus aria-label="${esc(title)}"${err ? ' aria-invalid="true" aria-describedby="err-body"' : ''}><span class="muted bold" style="min-width:36px">${unitTxt}</span></div>
+      <div class="row mt16"><input type="text" inputmode="decimal" data-num="dec" autocomplete="off" step="any" min="${min}" max="${max}" class="ltr${err ? ' invalid' : ''}" style="text-align:center;font-size:22px;font-weight:800" placeholder="${placeholder}" value="${esc(v)}" data-in="v" data-enter="ok" data-keep="bodysheet" autofocus aria-label="${esc(title)}"${err ? ' aria-invalid="true" aria-describedby="err-body"' : ''}><span class="muted bold" style="min-width:36px">${unitTxt}</span></div>
       ${err ? `<p class="field-err" id="err-body" role="alert">${esc(err)}</p>` : ''}
       <p class="xs muted3 mt8">${L('بيتسجّل بتاريخ النهارده.', 'Saved with today\'s date.')}</p>
       <button class="btn btn-primary mt12" data-a="ok" data-sfx="none">${L('احفظ', 'Save')}</button>`,
