@@ -58,6 +58,16 @@ function stepHist(back) {
   M.saveWorkout(w); stopRest(); flash = null;
   return true;
 }
+// Undo/redo redraw the screen, and cards above (warm-up, podcast) can come back or go. The arrows stay
+// exactly where the finger was: the page scrolls so they sit at the same spot on screen as before.
+function stayPut() {
+  const at = document.querySelector('.undo-row')?.getBoundingClientRect().top;
+  render();
+  requestAnimationFrame(() => {
+    const el = document.querySelector('.undo-row');
+    if (el && at != null) window.scrollBy(0, el.getBoundingClientRect().top - at);
+  });
+}
 const undoBtns = (w) => {
   const h = histOf(w);
   return `<button class="icon-btn undo-btn" data-a="undo" ${h.past.length ? '' : 'disabled'} aria-label="${L('تراجع عن آخر خطوة', 'Undo the last step')}">${icon('undo', 16, 2.2)}</button>
@@ -593,8 +603,8 @@ export const workoutScreen = {
     },
     restAdd: (el) => { const r = rest(); if (!r) return; const endAt = Math.max(Date.now(), r.endAt) + Number(el.dataset.d) * 1000; db.setMeta('rest', { ...r, endAt, total: Math.max(r.total, (endAt - Date.now()) / 1000), alerted: endAt <= Date.now() }); tick(); },
     restSkip: () => { stopRest(); tick(); },
-    undo: () => { if (stepHist(true)) { render(); toast(L('رجعنا خطوة', 'Undone'), 1500); } },
-    redo: () => { if (stepHist(false)) { render(); toast(L('رجّعنا الخطوة', 'Redone'), 1500); } },
+    undo: () => { if (stepHist(true)) { stayPut(); toast(L('رجعنا خطوة', 'Undone'), 1500); } },
+    redo: () => { if (stepHist(false)) { stayPut(); toast(L('رجّعنا الخطوة', 'Redone'), 1500); } },
     finish: async () => {
       const w = M.openWorkout();
       const doneCount = w.items.reduce((a, it) => a + it.logs.filter((s) => s.done).length, 0);
