@@ -60,8 +60,8 @@ function stepHist(back) {
 }
 const undoBtns = (w) => {
   const h = histOf(w);
-  return `<button class="icon-btn undo-btn" data-a="undo" ${h.past.length ? '' : 'disabled'} aria-label="${L('تراجع عن آخر خطوة', 'Undo the last step')}">${icon('undo', 20, 2.2)}</button>
-    <button class="icon-btn undo-btn" data-a="redo" ${h.future.length ? '' : 'disabled'} aria-label="${L('رجّع الخطوة', 'Redo the step')}">${icon('redo', 20, 2.2)}</button>`;
+  return `<button class="icon-btn undo-btn" data-a="undo" ${h.past.length ? '' : 'disabled'} aria-label="${L('تراجع عن آخر خطوة', 'Undo the last step')}">${icon('undo', 16, 2.2)}</button>
+    <button class="icon-btn undo-btn" data-a="redo" ${h.future.length ? '' : 'disabled'} aria-label="${L('رجّع الخطوة', 'Redo the step')}">${icon('redo', 16, 2.2)}</button>`;
 };
 
 const EFFORTS = () => [[1, L('سهلة', 'Easy')], [2, L('مظبوطة', 'Right')], [3, L('صعبة', 'Hard')], [4, L('لآخر عدّة', 'To failure')]];
@@ -411,7 +411,7 @@ export const workoutScreen = {
     const head = `<div class="row between">
         <div class="col" style="gap:2px"><h1 class="title"><bdi dir="ltr">${esc(w.name)}</bdi></h1>
           <span class="small muted">${L('بقالك', 'Time')} <bdi dir="ltr" id="elapsed">${mmss((Date.now() - Date.parse(w.startedAt)) / 1000)}</bdi></span></div>
-        <div class="row gap6">${undoBtns(w)}<button class="btn btn-outline btn-sm" data-a="finish">${L('خلّصت', 'Finish')}</button></div></div>`;
+        <button class="btn btn-outline btn-sm" data-a="finish">${L('خلّصت', 'Finish')}</button></div>`;
     if (!total) {
       return `<div class="screen with-bar">${head}
         <div class="card mt24 center"><p class="muted2">${L('لسه مفيش تمارين في التمرين ده.', 'No exercises in this workout yet.')}</p>
@@ -456,6 +456,7 @@ export const workoutScreen = {
         ${!it.logs.some((s) => s.done) && it.planOrig && M.exMap()[it.planOrig] ? `<button class="link small mt8" data-a="toOrig">${L('رجّع للتمرين الأصلي:', 'Switch back to the original:')} ${esc(M.exName(M.exById(it.planOrig)))}</button>` : ''}
         ${!it.logs.some((s) => s.done) && easierFor(w, it) ? `<p class="small muted2 mt8">${L('آخر مرتين العدات كانت أقل من المدى.', 'Your reps were under the range the last two times.')} <button class="link small" data-a="toEasy">${L('جرّب البديل الأسهل:', 'Try the easier version:')} ${esc(M.exName(M.exById(easierFor(w, it))))}</button></p>` : ''}
         ${progressDots(it, cur, ex)}
+        <div class="undo-row">${undoBtns(w)}</div>
         <div class="sets-head"><span>${L('مجموعة', 'Set')}</span><span>${L('آخر مرة', 'Last')}</span><span class="center">${wHead(ex, unit)}</span><span class="center">${isTime(ex) ? secWord() : repsWord()}</span><span></span></div>
         ${setRows(w, cur)}
         <p class="xs muted3 mt12">${L('الأرقام متسجلة بالاقتراح.. دوسة ✓ واحدة وخلصت، ولو عايز تغيّر دوس على الرقم.', 'The numbers are filled with the suggestion.. one tap on ✓ and you\'re done, or tap a number to change it.')}</p>

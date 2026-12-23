@@ -143,6 +143,9 @@ p .link { margin-top: 6px; }
 /* ---------- workout ---------- */
 .ex-card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 16px; }
 .sets-head, .set-row { display: grid; grid-template-columns: 40px 1fr 72px 56px 44px; gap: 8px; align-items: center; }
+.undo-row { display: flex; justify-content: flex-end; gap: 6px; margin-top: 12px; }
+.undo-row .undo-btn { width: 34px; height: 34px; border-radius: 10px; }
+.undo-row .undo-btn:disabled { opacity: .35; pointer-events: none; }
 .sets-head { font-size: 12px; color: var(--muted3); padding: 0 6px; margin-top: 14px; }
 .set-row { min-height: 56px; padding: 6px; border-radius: 12px; margin-top: 6px; border: 1px solid transparent; }
 .set-row .n { font-weight: 800; text-align: center; font-size: 15px; }
