@@ -124,6 +124,17 @@ export function browserOf(ua = '') {
   if (/Chrome\//.test(u)) return { name: 'chrome', ios, android };
   return { name: 'other', ios, android };
 }
+// Who made the phone, from its model name ("SM-S918B"), for the battery step in the notifications guide.
+// null = the phone didn't say. Honor kept Huawei's model names and settings; Realme and OnePlus share Oppo's.
+export function brandOf(model = '') {
+  const m = String(model || '').trim();
+  if (!m) return null;
+  if (/^(SM-|GT-|SAMSUNG|Galaxy)/i.test(m)) return 'samsung';
+  if (/^(Redmi|POCO|Xiaomi|Mi )/i.test(m) || /^M\d{4}[A-Z]/.test(m) || /^2\d{3,}[0-9A-Z]*$/.test(m)) return 'xiaomi';
+  if (/^(CPH|RMX|OPPO|realme|OnePlus)/i.test(m)) return 'oppo';
+  if (/^(HUAWEI|HONOR)/i.test(m) || /^[A-Z]{3}-[A-Z]{1,2}\w*$/.test(m)) return 'huawei';
+  return 'other';
+}
 // On Android, notifications are sure only in Chrome and Firefox. Samsung Internet, Edge, Opera and others
 // may hang or never deliver, so their messages point to Chrome.
 export const pushRisky = (b) => !!(b && b.android && !['chrome', 'firefox'].includes(b.name));

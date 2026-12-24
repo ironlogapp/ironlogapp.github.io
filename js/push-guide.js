@@ -1,50 +1,92 @@
 // «إزاي أشغّل الإشعارات»: step by step, for the phone and browser the person is using right now.
 // guideFor() picks the words (plain data, so it can be tested); openGuide() shows them in a sheet.
 // Reached from the Home card, from Settings, and on its own when turning notifications on didn't work.
-import { esc } from './ui.js';
+import { esc, icon } from './ui.js';
 import { isEn } from './i18n.js';
-import { open, close } from './kit.js';
+import { open, close, rerenderOverlays } from './kit.js';
+import { brandOf } from './push-core.js';
+import { PICS } from './guide-pics.js';
 
 const SITE = 'ironlogapp.github.io';
 
-// b = browserOf(user agent) from push-core; standalone = opened from the Home Screen icon.
-// Returns { kind, title, steps: [string] } with the Arabic worded for him or her.
+// b = browserOf(user agent) from push-core; standalone = opened from the Home Screen icon; on = notifications
+// are already on here. Returns { kind, title } with the Arabic worded for him or her, and either
+//   steps: [string], a plain numbered list, or
+//   main: [step] and more: [{ id, title, steps }], Android's drawn steps (his ask, Dec 24): what everyone
+//   needs is in main, and what only some phones need opens on a tap. step = { pic, text, note } or { brand: true }.
 export function guideFor(b = { name: 'chrome' }, opts = {}) {
   const g = guideBase(b, opts);
   // The last step everywhere: try it.
-  const en = isEn(); const fem = !!opts.fem;
-  g.steps.push(lastStep(b, en, fem));
+  if (g.main) g.main.push(testStep(opts.fem, opts.on)); else g.steps.push(lastStep(b, isEn(), !!opts.fem));
   return g;
 }
 // Android can hold a notification until the app is opened, so there the test is done with the screen off.
 function lastStep(b, en, fem) {
-  if (b && b.android && b.name !== 'inapp') {
-    return en ? 'Then tap "Send a test notification" and lock your phone right away. If it shows up with the screen locked, everything works ✅'
-      : fem ? 'بعدها دوسي «جرّبي إشعار» واقفلي شاشة الموبايل على طول. لو الإشعار ظهر والشاشة مقفولة، يبقى كله تمام ✅'
-        : 'بعدها دوس «جرّب إشعار» واقفل شاشة الموبايل على طول. لو الإشعار ظهر والشاشة مقفولة، يبقى كله تمام ✅';
-  }
+  if (b && b.android && b.name !== 'inapp') return testStep(fem, true).text;
   return en ? 'Then tap "Send a test notification". If it shows up, notifications are working ✅'
     : fem ? 'بعدها دوسي «جرّبي إشعار»، ولو وصلك يبقى الإشعارات شغالة ✅' : 'بعدها دوس «جرّب إشعار»، ولو وصلك يبقى الإشعارات شغالة ✅';
 }
+const pickT = (fem) => (ar, arF, english) => (isEn() ? english : fem ? arF : ar);
+function testStep(fem, on) {
+  const T = pickT(fem);
+  return {
+    pic: 'test',
+    text: T('دوس «جرّب إشعار» واقفل شاشة الموبايل على طول. لو ظهر والشاشة مقفولة، يبقى كله تمام ✅', 'دوسي «جرّبي إشعار» واقفلي شاشة الموبايل على طول. لو ظهر والشاشة مقفولة، يبقى كله تمام ✅', 'Tap "Send a test notification" and lock your phone right away. If it shows up with the screen locked, everything works ✅'),
+    note: on ? '' : T('هتلاقي الزرار في الإعدادات ← الإشعارات.', 'هتلاقي الزرار في الإعدادات ← الإشعارات.', 'The button is in Settings → Notifications.')
+  };
+}
+
+// The browser's name as it stands in the phone's settings.
+const appName = (b) => ({ samsung: 'Samsung Internet', edge: 'Edge', opera: 'Opera', firefox: 'Firefox' }[b.name] || 'Chrome');
 
 // Android stops a browser in the background to save battery, and its notifications wait until the app
-// is opened. These steps let it run. app = the browser the app runs in.
+// is opened. These steps let it run.
 export function batterySteps(b = { name: 'chrome' }, { fem = false } = {}) {
-  const en = isEn();
-  const T = (ar, arF, english) => (en ? english : fem ? arF : ar);
-  const app = b.name === 'samsung' ? 'Samsung Internet' : b.name === 'edge' ? 'Edge' : b.name === 'opera' ? 'Opera' : b.name === 'firefox' ? 'Firefox' : 'Chrome';
+  const T = pickT(fem);
+  const app = appName(b);
   return [
-    T(`افتح إعدادات الموبايل ← التطبيقات ← ${app} ← البطارية، واختار «غير مقيّد».`, `افتحي إعدادات الموبايل ← التطبيقات ← ${app} ← البطارية، واختاري «غير مقيّد».`, `Open your phone's Settings → Apps → ${app} → Battery, and choose "Unrestricted".`),
-    T(`لو موبايلك سامسونج: الإعدادات ← البطارية ← حدود الاستخدام في الخلفية، واتأكد إن ${app} مش في «التطبيقات النايمة».`, `لو موبايلك سامسونج: الإعدادات ← البطارية ← حدود الاستخدام في الخلفية، واتأكدي إن ${app} مش في «التطبيقات النايمة».`, `On Samsung: Settings → Battery → Background usage limits, and make sure ${app} isn't in "Sleeping apps".`),
-    T(`لو موبايلك شاومي أو أوبو أو ريلمي أو هواوي: شغّل «التشغيل التلقائي» لـ ${app}.`, `لو موبايلك شاومي أو أوبو أو ريلمي أو هواوي: شغّلي «التشغيل التلقائي» لـ ${app}.`, `On Xiaomi, Oppo, Realme or Huawei: turn on "Autostart" for ${app}.`),
-    T('اقفل وضع توفير البطارية لو شغال.', 'اقفلي وضع توفير البطارية لو شغال.', 'Turn off battery saver if it\'s on.')
+    { pic: 'battery', text: T(`إعدادات الموبايل ← التطبيقات ← ${app} ← البطارية، واختار «غير مقيّد».`, `إعدادات الموبايل ← التطبيقات ← ${app} ← البطارية، واختاري «غير مقيّد».`, `Phone settings → Apps → ${app} → Battery, and choose "Unrestricted".`),
+      note: T('على موبايلات تانية اسمها «استخدام التطبيق للبطارية»، والاختيار «بلا قيود».', 'على موبايلات تانية اسمها «استخدام التطبيق للبطارية»، والاختيار «بلا قيود».', 'Some phones call it "App battery usage", then "Allow background usage".') },
+    { brand: true },
+    { pic: 'saver', text: T('اقفل وضع توفير البطارية لو شغال.', 'اقفلي وضع توفير البطارية لو شغال.', 'Turn off battery saver if it\'s on.') }
   ];
+}
+
+// One more step that depends on who made the phone. The phone tells us its model (brandOf); when it
+// doesn't, or it's wrong, the person picks.
+export const BRANDS = ['samsung', 'xiaomi', 'oppo', 'huawei', 'other'];
+export const brandLabel = (k) => ({
+  samsung: isEn() ? 'Samsung' : 'سامسونج', xiaomi: isEn() ? 'Xiaomi / Redmi' : 'شاومي / ريدمي', oppo: isEn() ? 'Oppo / Realme' : 'أوبو / ريلمي',
+  huawei: isEn() ? 'Huawei / Honor' : 'هواوي / هونر', other: isEn() ? 'Another' : 'نوع تاني'
+}[k]);
+export function brandStep(brand, b = { name: 'chrome' }, { fem = false } = {}) {
+  const T = pickT(fem);
+  const app = appName(b);
+  if (brand === 'samsung') return { pic: 'samsung',
+    text: T(`الإعدادات ← البطارية ← حدود استخدام الخلفية ← «التطبيقات التي ليست في وضع السكون»، وضيف ${app} من علامة +.`, `الإعدادات ← البطارية ← حدود استخدام الخلفية ← «التطبيقات التي ليست في وضع السكون»، وضيفي ${app} من علامة +.`, `Settings → Battery → Background usage limits → "Never auto sleeping apps", and add ${app} with the + sign.`),
+    note: T('على الموبايلات الأقدم، البطارية جوه «العناية بالبطارية والجهاز».', 'على الموبايلات الأقدم، البطارية جوه «العناية بالبطارية والجهاز».', 'On older phones, Battery is inside "Battery and device care".') };
+  if (brand === 'xiaomi') return { pic: 'xiaomi',
+    text: T(`الإعدادات ← التطبيقات ← الأذونات ← التشغيل التلقائي، وشغّله لـ ${app}.`, `الإعدادات ← التطبيقات ← الأذونات ← التشغيل التلقائي، وشغّليه لـ ${app}.`, `Settings → Apps → Permissions → Autostart, and turn it on for ${app}.`) };
+  if (brand === 'oppo') return { pic: 'oppo',
+    text: T(`الإعدادات ← التطبيقات ← إدارة التطبيقات ← ${app} ← استخدام البطارية، وشغّل التشغيل التلقائي والنشاط في الخلفية.`, `الإعدادات ← التطبيقات ← إدارة التطبيقات ← ${app} ← استخدام البطارية، وشغّلي التشغيل التلقائي والنشاط في الخلفية.`, `Settings → Apps → App management → ${app} → Battery usage, and allow auto launch and background activity.`) };
+  if (brand === 'huawei') return { pic: 'huawei',
+    text: T(`في بحث الإعدادات اكتب «تشغيل التطبيقات»، واقفل الإدارة التلقائية لـ ${app}، وبعدها شغّل «التشغيل في الخلفية».`, `في بحث الإعدادات اكتبي «تشغيل التطبيقات»، واقفلي الإدارة التلقائية لـ ${app}، وبعدها شغّلي «التشغيل في الخلفية».`, `Search Settings for "App launch", turn off automatic management for ${app}, then turn on "Run in background".`) };
+  if (brand === 'other') return { text: T('تمام، موبايلك مش محتاج خطوة زيادة هنا.', 'تمام، موبايلك مش محتاج خطوة زيادة هنا.', 'Good, your phone needs no extra step here.') };
+  return null;
+}
+
+// The phone's model, or ''. Chrome hides it in the user agent ("Android 10; K") but answers when asked.
+// Used only to pick the drawing: it isn't saved or sent anywhere.
+export async function phoneModel(nav = globalThis.navigator) {
+  try { const m = (await nav.userAgentData.getHighEntropyValues(['model'])).model; if (m) return m; } catch { /* not offered here */ }
+  const m = /Android [^;)]+; ([^;)]+)/.exec(nav?.userAgent || '');
+  return m && m[1].trim() !== 'K' ? m[1].trim() : '';
 }
 
 // The sheet that shows when a notification came late (sw.js counted it). min = how late the last one was.
 export function lateGuideFor(b, { fem = false, min = 0 } = {}) {
   const en = isEn();
-  const T = (ar, arF, english) => (en ? english : fem ? arF : ar);
+  const T = pickT(fem);
   const mins = min >= 60 ? (en ? `${Math.round(min / 60)} hour(s)` : `${Math.round(min / 60)} ساعة`) : (en ? `${min} minutes` : `${min} دقيقة`);
   return {
     kind: 'late',
@@ -52,12 +94,13 @@ export function lateGuideFor(b, { fem = false, min = 0 } = {}) {
     reason: min ? T(`آخر إشعار وصلك بعد ما اتبعت بحوالي ${mins}. ده بيحصل لما الموبايل يوقف المتصفح في الخلفية عشان يوفّر البطارية.`,
       `آخر إشعار وصلك بعد ما اتبعت بحوالي ${mins}. ده بيحصل لما الموبايل يوقف المتصفح في الخلفية عشان يوفّر البطارية.`,
       `Your last notification arrived about ${mins} after it was sent. This happens when the phone stops the browser in the background to save battery.`) : '',
-    steps: [...batterySteps(b, { fem }), lastStep(b, en, fem)]
+    main: [...batterySteps(b, { fem }), testStep(fem, false)],
+    more: []
   };
 }
 export function openLateGuide(b, opts = {}, onTest = null) {
   const g = lateGuideFor(b, opts);
-  open({ render: () => guideSheet(g, g.reason, { canTest: !!onTest, fem: opts.fem }), actions: { ok: () => close(), test: () => { close(); onTest && onTest(); } } });
+  showGuide(g, b, g.reason, opts, onTest);
 }
 
 // iPhone, step 1 of adding to the Home Screen: where the Share button is in this browser.
@@ -72,7 +115,7 @@ export function iosShareStep(b = {}, { fem = false } = {}) {
   return T(`في ${name}، دوس زرار المشاركة.`, `في ${name}، دوسي زرار المشاركة.`, `In ${name}, tap the Share button.`);
 }
 
-function guideBase(b, { standalone = false, fem = false } = {}) {
+function guideBase(b, { standalone = false, fem = false, on = false } = {}) {
   const en = isEn();
   const F = (m, f) => (fem ? f : m);
   const T = (ar, arF, english) => (en ? english : F(ar, arF));
@@ -136,17 +179,32 @@ function guideBase(b, { standalone = false, fem = false } = {}) {
   }
 
   if (android) {
+    const app = appName(b);
+    // Already on: what's left is to check that they arrive, with the battery steps ready below.
+    if (on) {
+      return {
+        kind: 'android',
+        title: T('اتأكد إن الإشعارات بتوصلك', 'اتأكدي إن الإشعارات بتوصلك', 'Check that notifications reach you'),
+        main: [],
+        more: [{ id: 'late', title: T('الإشعار ما ظهرش أو اتأخر؟', 'الإشعار ما ظهرش أو اتأخر؟', 'Didn\'t show up, or came late?'), steps: batterySteps(b, { fem }) }]
+      };
+    }
+    const perm = [
+      { pic: 'phone', text: T('إعدادات الموبايل ← التطبيقات ← Iron Log ← الإشعارات، وشغّلها.', 'إعدادات الموبايل ← التطبيقات ← Iron Log ← الإشعارات، وشغّليها.', 'Phone settings → Apps → Iron Log → Notifications, and turn them on.'),
+        note: T(`لو مش لاقي Iron Log في التطبيقات، ادخل على ${app}.`, `لو مش لاقية Iron Log في التطبيقات، ادخلي على ${app}.`, `If Iron Log isn't in the list, open ${app} instead.`) },
+      { pic: 'again', text: T('ارجع Iron Log ودوس «شغّل الإشعارات» تاني.', 'ارجعي Iron Log ودوسي «شغّلي الإشعارات» تاني.', 'Come back to Iron Log and tap "Turn on notifications" again.') }
+    ];
+    if (b.name === 'chrome') {
+      perm.splice(1, 0, { pic: 'chrome', text: T(`في Chrome: ⋮ ← الإعدادات ← إعدادات الموقع الإلكتروني ← الإشعارات. لو ${SITE} محظور، دوس عليه وخلّيه «سماح».`, `في Chrome: ⋮ ← الإعدادات ← إعدادات الموقع الإلكتروني ← الإشعارات. لو ${SITE} محظور، دوسي عليه وخلّيه «سماح».`, `In Chrome: ⋮ → Settings → Site settings → Notifications. If ${SITE} is blocked, tap it and choose "Allow".`) });
+    }
     return {
       kind: 'android',
       title: T('تشغيل الإشعارات على الأندرويد', 'تشغيل الإشعارات على الأندرويد', 'Turning on notifications on Android'),
-      steps: [
-        T('دوس «شغّل الإشعارات» واختار «سماح».', 'دوسي «شغّلي الإشعارات» واختاري «سماح».', 'Tap "Turn on notifications" and choose "Allow".'),
-        T('لو ما ظهرش طلب الإذن: افتح إعدادات الموبايل ← التطبيقات ← Iron Log (أو Chrome) ← الإشعارات، وشغّلها.', 'لو ما ظهرش طلب الإذن: افتحي إعدادات الموبايل ← التطبيقات ← Iron Log (أو Chrome) ← الإشعارات، وشغّليها.', 'If no prompt shows: open your phone\'s Settings → Apps → Iron Log (or Chrome) → Notifications, and turn them on.'),
-        T(`وفي Chrome: ⋮ ← الإعدادات ← إعدادات المواقع ← الإشعارات، واتأكد إن ${SITE} مش ممنوع.`, `وفي Chrome: ⋮ ← الإعدادات ← إعدادات المواقع ← الإشعارات، واتأكدي إن ${SITE} مش ممنوع.`, `In Chrome: ⋮ → Settings → Site settings → Notifications, and make sure ${SITE} isn't blocked.`),
-        T('ارجع Iron Log ودوس «شغّل الإشعارات» تاني.', 'ارجعي Iron Log ودوسي «شغّلي الإشعارات» تاني.', 'Come back to Iron Log and tap "Turn on notifications" again.'),
+      main: [{ pic: 'allow', text: T('دوس «شغّل الإشعارات» واختار «سماح».', 'دوسي «شغّلي الإشعارات» واختاري «سماح».', 'Tap "Turn on notifications" and choose "Allow".') }],
+      more: [
+        { id: 'perm', title: T('ما ظهرش طلب السماح؟', 'ما ظهرش طلب السماح؟', 'No "Allow" question?'), steps: perm },
         // Without this, a notification can wait until the app is opened (his report, Dec 22).
-        T('وعشان الإشعار يوصلك والموبايل مقفول:', 'وعشان الإشعار يوصلك والموبايل مقفول:', 'So notifications reach you while the phone is locked:'),
-        ...batterySteps(b, { fem })
+        { id: 'late', title: T('الإشعار ما ظهرش أو اتأخر؟', 'الإشعار ما ظهرش أو اتأخر؟', 'Didn\'t show up, or came late?'), steps: batterySteps(b, { fem }) }
       ]
     };
   }
@@ -162,21 +220,57 @@ function guideBase(b, { standalone = false, fem = false } = {}) {
   };
 }
 
+// One drawn step: its number, the drawing, and a short line under it.
+function stepHTML(s, i, st, b, fem) {
+  const num = `<span class="gp-num" aria-hidden="true">${i + 1}</span>`;
+  if (s.brand) {
+    const chosen = brandStep(st.brand, b, { fem });
+    return `<li class="gp-step"><div class="gp-line">${num}<div class="gp-cap bold">${isEn() ? 'What make is your phone?' : 'موبايلك نوعه إيه؟'}</div></div>
+      <div class="gp-brands">${BRANDS.map((k) => `<button class="chip${st.brand === k ? ' on' : ''}" data-a="gbrand" data-k="${k}" aria-pressed="${st.brand === k}">${esc(brandLabel(k))}</button>`).join('')}</div>
+      ${chosen ? stepBody(chosen, b, fem) : ''}</li>`;
+  }
+  return `<li class="gp-step">${stepBody(s, b, fem, num)}</li>`;
+}
+const stepBody = (s, b, fem, num = '') => `${s.pic ? PICS[s.pic]({ app: appName(b), fem }) : ''}
+  <div class="gp-line">${num}<div><div class="gp-cap">${esc(s.text)}</div>${s.note ? `<div class="gp-sub">${esc(s.note)}</div>` : ''}</div></div>`;
+const listHTML = (steps, st, b, fem) => `<ol class="gp-list">${steps.map((s, i) => stepHTML(s, i, st, b, fem)).join('')}</ol>`;
+
 // The sheet. reason = an optional first line (what just went wrong). canTest = notifications are on
-// here, so the sheet has its own «جرّب إشعار» button.
-export function guideSheet(g, reason = '', { canTest = false, fem = false } = {}) {
+// here, so the sheet has its own «جرّب إشعار» button. st = { open: section id, brand }.
+export function guideSheet(g, reason = '', { canTest = false, fem = false, b = { name: 'chrome' }, st = {} } = {}) {
   const en = isEn();
+  const drawn = () => `${listHTML(g.main, st, b, fem)}
+    ${g.more.map((x) => { const on = st.open === x.id; return `<div class="gp-sec${on ? ' on' : ''}"><button class="gp-more" data-a="gsec" data-k="${x.id}" aria-expanded="${on}"><span>${esc(x.title)}</span>${icon('chevD', 18, 2.6)}</button>${on ? listHTML(x.steps, st, b, fem) : ''}</div>`; }).join('')}
+    <p class="gp-foot">${en ? 'These are drawings. Names can differ a little on your phone.' : 'دي رسومات توضيحية، والأسماء ممكن تختلف شوية على موبايلك.'}</p>`;
   return `<div class="h3">${esc(g.title)}</div>
     ${reason ? `<p class="small mt8" style="color:var(--warn, #f5a524)">${esc(reason)}</p>` : ''}
-    <ol class="nudge-steps">${g.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
+    ${g.main ? drawn() : `<ol class="nudge-steps">${g.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>`}
     ${canTest ? `<button class="btn btn-outline mt20" data-a="test">${en ? 'Send a test notification' : fem ? 'جرّبي إشعار' : 'جرّب إشعار'}</button>` : ''}
     <button class="btn btn-primary ${canTest ? 'mt8' : 'mt20'}" data-a="ok">${en ? 'Got it' : 'تمام'}</button>`;
 }
 
+// Which part starts open: the battery steps when notifications are on (whoever opens this then isn't
+// getting them), the permission steps when turning them on has just failed, and none otherwise.
+export const firstOpen = (g, reason, on) => (!g.more ? null : on ? 'late' : reason ? 'perm' : null);
+function showGuide(g, b, reason, { fem = false } = {}, onTest = null) {
+  const st = { open: firstOpen(g, reason, !!onTest), brand: null };
+  let alive = true;
+  open({
+    render: () => guideSheet(g, reason, { canTest: !!onTest, fem, b, st }),
+    actions: {
+      ok: () => close(),
+      test: () => { close(); onTest && onTest(); },
+      gsec: (el) => { st.open = st.open === el.dataset.k ? null : el.dataset.k; rerenderOverlays(); },
+      gbrand: (el) => { st.brand = el.dataset.k; rerenderOverlays(); }
+    },
+    onClose: () => { alive = false; }
+  });
+  if (g.main) phoneModel().then((m) => { const k = brandOf(m); if (alive && k && !st.brand) { st.brand = k; rerenderOverlays(); } });
+}
+
 // onTest: optional; shows the test button and runs it (it opens the «وصلك؟» check itself).
 export function openGuide(b, opts = {}, reason = '', onTest = null) {
-  const g = guideFor(b, opts);
-  open({ render: () => guideSheet(g, reason, { canTest: !!onTest, fem: opts.fem }), actions: { ok: () => close(), test: () => { close(); onTest && onTest(); } } });
+  showGuide(guideFor(b, { ...opts, on: !!onTest }), b, reason, opts, onTest);
 }
 
 // After «جرّب إشعار»: a small countdown while the test is on its way. It closes by itself with «وصل ✅»
