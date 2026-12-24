@@ -171,11 +171,11 @@ export const login = {
       ${api.TRIAL ? `<div class="demo-banner mt12">${L('نسخة تجربة: مش مربوطة بحسابك، وكل اللي هتعمله هنا بيفضل على الموبايل ده بس.', 'Trial copy: not linked to your account. Everything you do here stays on this phone.')}</div>
       <button class="btn btn-primary mt12" data-a="trial">${L('افتح النسخة التجريبية', 'Open the trial copy')}</button>` : api.DEMO ? `<div class="demo-banner mt12">${L('نسخة تجربة: الكود هيظهرلك على الشاشة، وبياناتك بتفضل على الموبايل ده بس.', 'Demo: the code shows on screen, and your data stays on this phone only.')}</div>` : ''}
       ${api.TRIAL ? '' : `${tabs}${emailBox}${body}`}
-      <div class="col gap12 mt24">
+      ${api.TRIAL ? '' : `<div class="col gap12 mt24">
         <div class="feat"><span class="dot">${icon('cloud', 17)}</span>${L('تمارينك محفوظة أونلاين، ولو غيّرت موبايلك ترجع', 'Your workouts are saved online, and come back if you change phones')}</div>
         <div class="feat"><span class="dot">${icon('lock', 17)}</span>${L('محدش بيشوف تمارينك غيرك', 'Nobody sees your workouts but you')}</div>
       </div>
-      <p class="muted3 xs center" style="margin-top:auto;padding-top:24px">${L('لما تدخل، انت موافق على', 'By logging in, you agree to the')} <a href="privacy.html" class="footer-link">${L('سياسة الخصوصية', 'privacy policy')}</a></p>
+      <p class="muted3 xs center" style="margin-top:auto;padding-top:24px">${L('لما تدخل، انت موافق على', 'By logging in, you agree to the')} <a href="privacy.html" class="footer-link">${L('سياسة الخصوصية', 'privacy policy')}</a></p>`}
     </div>`;
   },
   actions: {
