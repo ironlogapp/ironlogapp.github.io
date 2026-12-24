@@ -75,7 +75,7 @@ export const ANNOUNCEMENTS = [
     en: { title: 'New in Iron Log ✨', body: '↩ Undo and Redo while you log, 🔥 the calories you burned at the end of your workout, and your photo now shows on the leaderboard 📸', bodyF: '↩ Undo and Redo while you log, 🔥 the calories you burned at the end of your workout, and typing weights is now easier and faster' }
   },
   {
-    id: 'air-quality-2026-12-24', at: '2026-12-24T09:00:00Z', // Egypt air pollution warning, today only · texts approved Dec 24 («يلا» / «ابعته») · men's text to men, women's to women
+    id: 'air-quality-2026-12-24', at: '2026-12-24T09:00:00Z', sent: true, // went out 09:02Z to 209 phones (172 men incl. phones with no gender set, 37 women), never again · Egypt air pollution warning, today only · texts approved Dec 24 («يلا» / «ابعته») · men's text to men, women's to women
     ar: { title: 'خلي بالك من الجو النهارده 😷🤍', m: 'الهوا في مصر ملوث النهارده 🌫 بلاش تتمرن أو تجري في الشارع 🏃‍♂️ خصوصًا بالليل والصبح بدري. ولو عندك تعب في القلب أو الصدر ماتنزلش غير للضرورة، والبس كمامة 😷 ربنا يحفظك 🤲', f: 'الهوا في مصر ملوث النهارده 🌫 بلاش تتمرني أو تجري في الشارع، خصوصًا بالليل والصبح بدري. ولو عندك تعب في القلب أو الصدر ماتنزليش غير للضرورة، والبسي كمامة 😷 ربنا يحفظك 🤲' },
     en: { title: 'Take care with the air today 😷🤍', body: 'The air in Egypt is polluted today 🌫 Avoid training or running outdoors 🏃‍♂️, especially at night and early in the morning. If you have heart or chest problems, only go out when you must, and wear a mask 😷 May God keep you safe 🤲', bodyF: 'The air in Egypt is polluted today 🌫 Avoid training or running outdoors, especially at night and early in the morning. If you have heart or chest problems, only go out when you must, and wear a mask 😷 May God keep you safe 🤲' }
   }
