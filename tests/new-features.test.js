@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SEED_EXERCISES } from '../js/seed.js';
+import { HOME_EXERCISES } from '../js/seed-home.js';
 import { MAPPED_IDS } from '../js/muscles.js';
 import { patternOf, guideFor, GUIDE_PATTERNS } from '../js/guide.js';
 import { PATTERNS, VARIANTS, ANIM_OF, animFor, exerciseAnim, exerciseStill } from '../js/anim.js';
@@ -48,7 +49,7 @@ test('animation: SVG with the watermark, a label, and nothing executable', () =>
 });
 
 test('animation: every exercise gets a clean drawing, own variants point at real exercises', () => {
-  for (const id of Object.keys(ANIM_OF)) { assert.ok(exMap[id], `ANIM_OF names unknown exercise ${id}`); assert.ok(VARIANTS[ANIM_OF[id]], `missing variant for ${id}`); }
+  for (const id of Object.keys(ANIM_OF)) { assert.ok(exMap[id] || HOME_EXERCISES.some((e) => e.id === id), `ANIM_OF names unknown exercise ${id}`); assert.ok(VARIANTS[ANIM_OF[id]] || PATTERNS[ANIM_OF[id]], `missing variant for ${id}`); }
   let drawn = 0;
   for (const ex of SEED_EXERCISES) {
     const pat = patternOf(ex);

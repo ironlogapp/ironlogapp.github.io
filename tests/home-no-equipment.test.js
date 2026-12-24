@@ -10,7 +10,7 @@ const { test } = await import('node:test');
 const assert = (await import('node:assert/strict')).default;
 const { CONFIG: C } = await import('../js/bw-config.js');
 const { EX } = await import('../js/bw-engine.js');
-const { suggest, bwProgram, days3Line, BW_PLAN_VERSION } = await import('../js/bw-plan.js');
+const { suggest, bwProgram, timeLines, homePlan, BW_PLAN_VERSION } = await import('../js/bw-plan.js');
 const { LADDERS, BY_ID, INJURY, INJURIES } = await import('../js/bw-ladders.js');
 const { gaps } = await import('../js/bw-reasons.js');
 const { nextStep, endTop } = await import('../js/bw-progress.js');
@@ -18,9 +18,10 @@ const { detectNoKitPR, workoutReps } = await import('../js/bw-stats.js');
 const { programKind, updatedProgram, isOldPlan } = await import('../js/plan-update.js');
 const { suggestPlan, PLAN_VERSION } = await import('../js/plan.js');
 const M = await import('../js/model.js');
+const db = await import('../js/db.js');
 
 // Written by hand, not taken from the engine.
-const COMPOUND = new Set('wall_push_ups high_incline_push_ups incline_push_ups knee_push_ups low_incline_push_ups push_ups decline_push_ups archer_push_ups narrow_wall_push_ups knee_diamond_push_ups diamond_push_ups high_pike incline_pike pike_push_ups feet_up_pike wall_elbow_row floor_elbow_row floor_elbow_row_straight chair_squat bodyweight_squat tempo_squat split_squat bw_reverse_lunge bw_bulgarian single_leg_sofa_squat pistol_squat glute_bridge single_leg_glute_bridge single_leg_hip_thrust hamstring_bridge single_leg_hamstring_bridge'.split(' '));
+const COMPOUND = new Set('wall_push_ups high_incline_push_ups incline_push_ups knee_push_ups low_incline_push_ups push_ups decline_push_ups archer_push_ups narrow_wall_push_ups narrow_incline_push_ups knee_diamond_push_ups diamond_push_ups high_pike incline_pike pike_push_ups feet_up_pike wall_elbow_row floor_elbow_row floor_elbow_row_straight chair_squat bodyweight_squat tempo_squat split_squat bw_reverse_lunge bw_bulgarian single_leg_sofa_squat pistol_squat glute_bridge single_leg_glute_bridge single_leg_hip_thrust hamstring_bridge single_leg_hamstring_bridge'.split(' '));
 const one = (i) => { const w = 45 + (i.pause || i.ex.id === 'tempo_squat' ? 20 : 0); return i.ex.uni ? 2 * w + 10 : w; };
 const mins = (a) => { let s = 0; for (let k = 0; k < a.length; k++) { const x = a[k]; if (x.ss) { const y = a[++k]; s += 30 + x.sets * (one(x) + 15 + one(y) + x.rest); } else s += 30 + x.sets * (one(x) + x.rest); } return s / 60; };
 const LV = { beginner: 'b', intermediate: 'i', pro: 'p' };
@@ -56,14 +57,28 @@ test('ladder: up at the top of the range, down after two weak sessions, fixed nu
   const st = { fam: 'push', i: 5, stage: 0, nsets: 3, min: 8, max: 20, low: 0 };
   assert.equal(nextStep(st, [20, 20, 20]).say, 'up'); assert.equal(nextStep(st, [20, 20, 19]).say, 'rep');
   const a = nextStep(st, [7, 7, 7]); assert.equal(a.say, 'stay'); assert.equal(nextStep(a, [7, 6, 6]).i, 4);
-  const last = { fam: 'narrow', i: 2, stage: 0, nsets: 2, min: 10, max: 20, low: 0 };
-  assert.equal(endTop(LADDERS.narrow[2], 20), 25); assert.equal(endTop(LADDERS.narrow[2], 15), 20);
+  const last = { fam: 'narrow', i: 3, stage: 0, nsets: 2, min: 10, max: 20, low: 0 };
+  assert.equal(endTop(LADDERS.narrow[3], 20), 25); assert.equal(endTop(LADDERS.narrow[3], 15), 20);
   const s1 = nextStep(last, [25, 25]); assert.equal(s1.say, 'pause'); const s2 = nextStep(s1, [25, 25]); assert.equal(s2.say, 'slow'); assert.equal(nextStep(s2, [25, 25]).say, 'set');
 });
-test('biceps line: shown for 3 days when biceps get one day a week, not for a beginner at 45 minutes', () => {
-  const p = { equipment: 'bodyweight', days: 3, session: 45 };
-  assert.match(days3Line({ ...p, level: 'intermediate' }), /مرة واحدة في الأسبوع/); assert.match(days3Line({ ...p, level: 'pro' }), /مرة واحدة/);
-  assert.equal(days3Line({ ...p, level: 'beginner' }), null); assert.equal(days3Line({ ...p, level: 'pro', days: 4 }), null); assert.equal(days3Line({ ...p, level: 'pro', equipment: 'gym' }), null);
+test('lines under the time question: biceps on 3 days, 30 minutes, 60 for a pro; none for the gym', () => {
+  const p = { equipment: 'bodyweight', days: 3, session: 45 }, t = (x) => timeLines({ ...p, ...x }).map((l) => l.ar).join('|');
+  assert.match(t({ level: 'intermediate' }), /مرة واحدة في الأسبوع/); assert.match(t({ level: 'pro' }), /مرة واحدة.*60 دقيقة أنسب/); assert.match(t({ level: 'intermediate', session: 30 }), /مش بيلاقي وقت.*30 دقيقة بتغطي/);
+  assert.equal(t({ level: 'pro', session: 60 }), ''); assert.match(t({ level: 'pro', days: 4 }), /60 دقيقة أنسب/); assert.equal(t({ level: 'pro', days: 5 }), ''); assert.equal(t({ level: 'pro', equipment: 'gym' }), '');
+  // The line says what the program really does.
+  for (const level of Object.keys(LV)) for (const session of [30, 45, 60]) for (const push of ['p0', 'p1', 'p2', 'p3']) { const n = suggest({ ...p, level, session, push, injuries: ['none'], focus: ['balanced'], age: 25 }).weekly.bi || 0, l = t({ level, session, push }); assert.equal(/مش بيلاقي وقت/.test(l), n === 0, `${level} ${session} ${push} ${n}`); assert.equal(/مجموعتين مرة واحدة/.test(l), n === 2, `${level} ${session} ${push} ${n}`); }
+});
+test('30-minute line: every day has 4 to 6 exercises', () => each((d, p, k) => { if (p.session === 30) assert.ok(d.items.length >= 4 && d.items.length <= 6, `${k} ${d.items.length}`); }));
+test('pro, 3 days of 60: every big muscle and the arms get at least the intermediate sets', () => {
+  for (const push of ['p1', 'p2', 'p3']) { const w = (level) => suggest({ days: 3, session: 60, level, push, injuries: ['none'], focus: ['balanced'], age: 25 }).weekly, a = w('pro'), b = w('intermediate'); for (const m of ['chest', 'back', 'quads', 'hams', 'glutes', 'bi', 'tri']) assert.ok(a[m] >= b[m], `${push} ${m} ${a[m]} < ${b[m]}`); }
+});
+test('knee injury: never on the knees, and someone who can do 1 to 7 push-ups starts on the sofa', () => {
+  each((d, p, k) => { if (p.injuries.includes('knee')) for (const i of d.items) assert.ok(!/knee_push|knee_diamond|kneel/.test(i.ex.id), `${k} ${i.ex.id}`); });
+  const ids = suggest({ days: 4, session: 60, level: 'beginner', push: 'p1', injuries: ['knee'], focus: ['balanced'], age: 25 }).days.flatMap((d) => d.items.map((i) => i.ex.id));
+  assert.ok(ids.includes('incline_push_ups') && ids.includes('narrow_incline_push_ups'));
+});
+test('calves at the end of the ladder: the top of the range is 25, and 25 on every set adds the pause', () => {
+  for (const f of ['calf1', 'calf2']) { const i = LADDERS[f].length - 1; assert.equal(endTop(LADDERS[f][i], 25), 25); assert.equal(nextStep({ fam: f, i, stage: 0, nsets: 2, min: 15, max: 25, low: 0 }, [25, 25]).say, 'pause'); }
 });
 
 // ---------- in the app ----------
@@ -107,4 +122,67 @@ test('a gym program still shows its kilos', async () => {
   M.activate(M.program(gym.id)); const g = M.program(gym.id); const w = train(g, 0, 0, (it) => { it.logs.forEach((s) => { s.w = 50; }); return 8; });
   assert.equal(M.workout(w.id).kit, undefined); const S = await import('../js/screens/summary.js'); const { home: H } = await import('../js/screens/home.js');
   assert.equal(S.cardData(M.workout(w.id), []).unitTxt, 'كجم'); assert.match(H.render(), /حجم الأسبوع/);
+});
+
+// ---------- the ladder in the app ----------
+const { cleanRecord } = await import('../js/clean.js');
+const { advance, shift, lineFor, noteFor } = await import('../js/bw-next.js');
+const { HOME_EXERCISES } = await import('../js/seed-home.js');
+const { homeCardio, HOME_CARDIO, cardioCard, homeWarmup } = await import('../js/conditioning.js');
+const { patternOf, guideFor } = await import('../js/guide.js'); const { ANIM_OF, exerciseAnim, animFor } = await import('../js/anim.js'); const { MAPPED_IDS } = await import('../js/muscles.js'); const { setLang } = await import('../js/i18n.js');
+const strip = (x) => x.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+
+test('every new exercise has a name, muscles, a guide in both languages and its own drawing', () => {
+  assert.equal(HOME_EXERCISES.length, 40);
+  for (const e of HOME_EXERCISES) {
+    assert.ok(MAPPED_IDS.includes(e.id), e.id); assert.ok(ANIM_OF[e.id], e.id); assert.doesNotMatch(exerciseAnim(animFor(e.id, patternOf(e)), { size: 100 }), /NaN|undefined/, e.id);
+    for (const l of ['ar', 'en']) { setLang(l); const g = guideFor(e); assert.ok(g?.steps.length >= 3 && g.mistakes.length >= 2, `${l} ${e.id}`); assert.equal(/[\u0600-\u06FF]/.test(g.steps.join('')), l === 'ar', e.id); }
+  }
+  setLang('ar');
+});
+test('someone with a gym program never sees the new exercises in the list', () => {
+  for (const p of M.myPrograms()) if (p.equipment === 'bodyweight') db.del('program', p.id);
+  assert.ok(!M.exercises().list.some((e) => e.home)); assert.ok(M.exMap().high_pike);
+  M.saveProgram(home); assert.ok(M.exercises().list.some((e) => e.home));
+});
+test('advance: full marks move up on every day with that exercise; two weak sessions move down; the pair never meets', () => {
+  let bad = 0;
+  for (const days of [2, 3, 4, 5, 6]) for (const level of Object.keys(LV)) for (const push of ['p0', 'p1', 'p2', 'p3']) for (const injuries of [['none'], ['knee'], ['shoulder'], ['lower_back']]) {
+    let p = M.cloneProgram(homePlan({ ...base, days, level, push, injuries }).program, { suggested: true }); const inj = new Set(injuries.filter((x) => x !== 'none'));
+    for (let wk = 0; wk < 40; wk++) for (const d of p.days.map((x) => x.id)) {
+      const day = p.days.find((x) => x.id === d), low = wk % 9 > 6;
+      p = advance(p, d, Object.fromEntries(day.items.map((i) => [i.ex, Array(i.sets).fill(low ? 5 : 60)])), inj).program;
+      for (const x of p.days) { const ids = x.items.map((i) => i.ex); if (new Set(ids).size !== ids.length) bad++; for (const i of x.items) { assert.ok(BY_ID[i.ex]); assert.ok(i.sets >= 1 && i.sets <= 5, `${i.ex} ${i.sets}`); for (const j of inj) assert.notEqual(INJURY[i.ex][INJURIES.indexOf(j)], 0, `${i.ex} ${j}`); } }
+    }
+  }
+  assert.equal(bad, 0);
+});
+test('a workout from start to finish: no weights, the program climbs, and the summary says so', async () => {
+  M.saveSettings({ profile: { ...base, equipment: 'bodyweight', push: 'p1', injuries: ['none'] } });
+  const p = put(homePlan({ ...base, equipment: 'bodyweight', push: 'p1' }).program); M.activate(p);
+  const w = M.startWorkout(p, 0); assert.equal(w.kit, 'none'); assert.ok(w.items.every((it) => !/كجم/.test(it.sug.reason) && it.logs.every((s) => s.w === 0)));
+  const { workoutScreen: W } = await import('../js/screens/workout.js'); const h = strip(W.render({})); assert.ok(!/كجم|وزن|الجيم|بار/.test(h.replace(/وزن جسم\S*/g, '')), h.match(/.{40}(كجم|وزن|الجيم).{20}/)?.[0]); assert.match(h, /سخّن الأول/);
+  const first = w.items[0].ex, next = M.shiftRung(w, 0, 1, true); assert.ok(next); assert.equal(M.program(p.id).days[0].items[0].ex, first, 'asking changes nothing');
+  assert.equal(M.shiftRung(w, 0, 1), next); assert.equal(M.program(p.id).days[0].items[0].ex, next); assert.equal(w.items[0].ex, next);
+  assert.equal(M.shiftRung(w, 0, -1), first);
+  w.items.forEach((it) => it.logs.forEach((s) => { s.done = true; s.r = it.target.max; })); w.finishedAt = new Date().toISOString(); M.saveWorkout(w);
+  const ch = M.advanceNoKit(w); assert.ok(ch.some((c) => c.say === 'up' && c.from === first)); assert.equal(M.program(p.id).days[0].items[0].ex, ch.find((c) => c.from === first).to);
+  const S = await import('../js/screens/summary.js'); const ss = strip(S.summary.render({ id: w.id })); assert.match(ss, /المرة الجاية/); assert.match(ss, /طلعت لـ/); assert.match(ss, /كارديو/);
+  assert.deepEqual(cleanRecord('workout', JSON.parse(JSON.stringify(M.workout(w.id)))).next ?? ch, ch);
+  const kept = cleanRecord('program', JSON.parse(JSON.stringify(M.program(p.id)))); assert.deepEqual(kept.days.map((d) => d.items.map((i) => i.ex)), M.program(p.id).days.map((d) => d.items.map((i) => i.ex))); assert.equal(kept.equipment, 'bodyweight');
+});
+test('30 minutes and the push-up answer are kept, and an older app keeps the profile', () => {
+  const pr = cleanRecord('settings', { id: 'main', profile: { ...base, equipment: 'bodyweight', session: 45, short: true, push: 'p3' } }).profile;
+  assert.equal(pr.short, true); assert.equal(pr.push, 'p3'); assert.equal(homePlan(pr).minutes.every((m) => m <= 30), true);
+  assert.equal(cleanRecord('settings', { id: 'main', profile: { ...base, equipment: 'bodyweight', push: 'x' } }).profile.push, undefined);
+});
+test('home cardio: no machines; a knee, back or shoulder injury takes out what strains it', () => {
+  assert.ok(!/جهاز|السير|العجلة/.test(JSON.stringify(HOME_CARDIO)));
+  const k = homeCardio(['knee']).map((c) => c.id); assert.deepEqual(k, ['briskwalk', 'march']); assert.ok(!homeCardio(['shoulder']).some((c) => c.id === 'burpee')); assert.equal(homeCardio(['none']).length, 5);
+  assert.ok(!/جهاز|السير/.test(strip(cardioCard('cut', 80, 'yes', 'male', { injuries: [] })).replace('من غير أجهزة', ''))); assert.match(strip(cardioCard('cut', 80, 'yes', 'male')), /اختار جهازك/);
+  for (const f of ['upper', 'lower', 'full']) assert.ok(homeWarmup(f).length >= 5 && !/عجلة|أستك|بار/.test(JSON.stringify(homeWarmup(f))));
+});
+test('questions: the place comes before the days, with three places, and the home times and push-ups only at home', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../js/screens/onboard.js', import.meta.url), 'utf8');
+  assert.ok(src.indexOf('بتتمرن فين؟') < src.indexOf('هتتمرن كام يوم')); for (const v of ['gym', 'home_db', 'bodyweight']) assert.ok(src.includes(`opt('equipment', '${v}'`));
 });

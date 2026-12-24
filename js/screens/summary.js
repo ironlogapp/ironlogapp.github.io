@@ -5,7 +5,7 @@ import { L, isEn, isFem } from '../i18n.js';
 import { workoutKcal, compareShared, itemStatus, setE1rm, effLoad, isWorking, fmtInt, fmtNum, round2, streakWeeks } from '../core.js';
 import * as M from '../model.js';
 import { latestWeight } from '../body.js';
-import { COACH, pick } from '../coach.js';
+import { coachFor, pick } from '../coach.js';
 import { countUp } from '../fx.js';
 import { dayFocus, stretchCard, cardioCard } from '../conditioning.js';
 import * as push from '../push.js';
@@ -17,7 +17,7 @@ import { draw as drawStyled, STYLES, W as CW, H as CH, SCALE } from '../share-ca
 
 // The cardio question's answer per workout (kept while the app is open).
 const cardioAnswer = new Map();
-const cardioHTML = (w) => cardioCard(M.settings().profile?.goal, M.bw(), cardioAnswer.get(w.id), M.settings().profile?.gender);
+const cardioHTML = (w) => cardioCard(M.settings().profile?.goal, M.bw(), cardioAnswer.get(w.id), M.settings().profile?.gender, M.isNoKit(w) ? { injuries: [...M.injuries()] } : null);
 function answerCardio(a) {
   const w = M.workout(params().id); if (!w) return;
   cardioAnswer.set(w.id, a);
@@ -44,6 +44,20 @@ export function kcalCard(w) {
     <span class="xs muted">${sub}</span></div></div>`;
 }
 
+// What the no-equipment program changed for next time (bw-next.js).
+function nextCard(w) {
+  const list = (w.next || []).map((c) => {
+    const to = M.exById(c.to), nm = esc(M.exName(to));
+    if (c.say === 'up') return [true, L(`طلعت لـ «${nm}»`, `Moved up to ${nm}`)];
+    if (c.say === 'down') return [false, L(`نرجع لـ «${nm}» لحد ما العدّات تثبت`, `Back to ${nm} until the reps settle`)];
+    if (c.say === 'pause') return [true, L(`${nm}: نفس التمرين بوقفة ثانيتين`, `${nm}: same exercise with a 2-second pause`)];
+    if (c.say === 'slow') return [true, L(`${nm}: نزول في 3 ثواني`, `${nm}: lower for 3 seconds`)];
+    if (c.say === 'set') return [true, L(`${nm}: زوّدنا مجموعة`, `${nm}: one more set`)];
+    return [false, L(`${nm}: رجّعناه خطوة أسهل`, `${nm}: one step easier`)];
+  });
+  if (!list.length) return '';
+  return `<h2 class="h3" style="margin:16px 0 8px">${L('المرة الجاية', 'Next time')}</h2><div class="card col" style="gap:8px;padding:12px 14px">${list.map(([up, t]) => `<div class="row gap8 small">${icon(up ? 'progress' : 'info', 16, 2.2)}<span>${t}</span></div>`).join('')}</div>`;
+}
 const suggestedProgram = (w) => !!(w.programId && M.program(w.programId)?.suggested);
 
 function prevSameDay(w) {
@@ -165,7 +179,7 @@ export const summary = {
     const prs = prsOf(w);
     const prIdx = new Set(prs.map((x) => x.i));
     const kind = prs.length ? 'with_prs' : cmp && cmp.pct > 0 ? 'progressed_no_pr' : 'maintenance_or_comeback';
-    const lines = COACH.workout_summary[kind];
+    const lines = coachFor(noKit).workout_summary[kind];
     const prCards = prs.map((x, k) => {
       let sub = '';
       if (x.kind === 'rung') sub = L('درجة جديدة', 'New level');
@@ -215,6 +229,7 @@ export const summary = {
       ${kcalCard(w)}
       ${cmpHTML}
       ${prs.length ? `<h2 class="h3" style="margin:16px 0 8px">${cPRs(prs.length)}</h2><div class="col" style="gap:8px">${prCards}</div>` : ''}
+      ${noKit ? nextCard(w) : ''}
       ${rows ? `<div class="col mt12" style="gap:4px">${rows}</div>` : ''}
       ${more > 0 ? `<div class="small muted" style="height:40px;display:flex;align-items:center">+ ${cExercises(more)} ${L('كمان', 'more')}</div>` : ''}
       ${suggestedProgram(w) ? `${stretchCard(dayFocus(w.items, M.exMap()), M.settings().profile?.gender)}${cardioHTML(w)}` : ''}

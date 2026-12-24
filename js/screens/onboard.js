@@ -4,7 +4,9 @@ import { icon, esc, n, en, langSwitch, fromDisp, toDisp, cDays, cExercises, toas
 import { go, render, params } from '../kit.js';
 import { L, isEn, lang, setFem, A } from '../i18n.js';
 import { MUSCLES } from '../seed.js';
-import { suggestPlan, PLAN_SOURCES } from '../plan.js';
+import { PLAN_SOURCES } from '../plan.js';
+import { planFor } from '../plan-update.js';
+import { timeLines } from '../bw-plan.js';
 import * as M from '../model.js';
 
 const STEPS = 6; // questions; step 6 is the result
@@ -17,9 +19,9 @@ function fresh() {
     step: 0, unit, err: {},
     a: p ? {
       name: p.name, age: String(p.age), height: String(p.height), weight: String(toDisp(p.weight, unit)), gender: p.gender, goal: p.goal,
-      years: p.years, level: p.level, days: p.days, session: p.session, equipment: p.equipment === 'bodyweight' ? 'home_db' : p.equipment,
+      years: p.years, level: p.level, days: p.days, session: p.short && p.equipment === 'bodyweight' ? 30 : p.session, equipment: p.equipment, push: p.push || null,
       injuries: [...p.injuries], focus: [...p.focus]
-    } : { name: '', age: '', height: '', weight: s.bodyWeight ? String(toDisp(s.bodyWeight, unit)) : '', gender: null, goal: null, years: null, level: null, days: null, session: null, equipment: null, injuries: [], focus: [] }
+    } : { name: '', age: '', height: '', weight: s.bodyWeight ? String(toDisp(s.bodyWeight, unit)) : '', gender: null, goal: null, years: null, level: null, days: null, session: null, equipment: null, push: null, injuries: [], focus: [] }
   };
 }
 
@@ -54,18 +56,26 @@ const STEP_VIEWS = [
   () => `<h1 class="title">${L('خبرتك في الجيم', 'Your gym experience')}</h1>
     ${group('years', L('بقالك قد إيه بتتمرن؟', 'How long have you been training?'), `<div class="col gap8">${[['lt1', L('أقل من سنة', 'Less than a year')], ['1to2', L('سنة لسنتين', '1 to 2 years')], ['3to5', L('3 لـ 5 سنين', '3 to 5 years')], ['5plus', L('أكتر من 5 سنين', 'More than 5 years')]].map(([k, l]) => opt('years', k, l)).join('')}</div>`)}
     ${group('level', L('مستواك', 'Your level'), `<div class="col gap8">${opt('level', 'beginner', L('مبتدئ', 'Beginner'), L('لسه بتعلّم التمارين الأساسية', 'Still learning the main lifts'))}${opt('level', 'intermediate', L('متوسط', 'Intermediate'), L('عارف التمارين وبتزوّد أوزانك بانتظام', 'You know the lifts and add weight regularly'))}${opt('level', 'pro', L('محترف', 'Pro'), L('بتتمرن من سنين: هتلاقي RPE وسوبر سِت وحاسبة الطارات وسِتات الإحماء', 'Years of training: RPE, supersets, a plate calculator and warm-up sets'))}</div>`)}`,
-  // 3 · schedule
-  () => `<h1 class="title">${L('وقتك', 'Your schedule')}</h1>
-    ${group('days', L('هتتمرن كام يوم في الأسبوع؟', 'How many days a week can you train?'), `<div class="chips-wrap">${[2, 3, 4, 5, 6].map((d) => chip('days', d, cDays(d))).join('')}</div>`)}
-    ${group('session', L('التمرينة الواحدة بتاخد قد إيه؟', 'How long is one session?'), `<div class="chips-wrap">${[45, 60, 75, 90].map((m) => chip('session', m, L(`${n(m)} دقيقة`, `${m} min`))).join('')}</div>`)}`,
-  // 4 · equipment
+  // 3 · where (before the days: the time choices and the notes under them depend on it)
   () => `<h1 class="title">${L('بتتمرن فين؟', 'Where do you train?')}</h1>
-    ${group('equipment', L('الأدوات المتاحة', 'Equipment you have'), `<div class="col gap8">${opt('equipment', 'gym', L('جيم كامل', 'Full gym'), L('بار وأجهزة وكابلات ودمبلز', 'Barbells, machines, cables and dumbbells'))}${opt('equipment', 'home_db', L('في البيت بدمبلز', 'At home with dumbbells'), L('دمبلز ودكة وعقلة', 'Dumbbells, a bench and a pull-up bar'))}</div>`)}`,
+    ${group('equipment', L('الأدوات المتاحة', 'Equipment you have'), `<div class="col gap8">${opt('equipment', 'gym', L('جيم كامل', 'Full gym'), L('بار وأجهزة وكابلات ودمبلز', 'Barbells, machines, cables and dumbbells'))}${opt('equipment', 'home_db', L('في البيت بدمبلز', 'At home with dumbbells'), L('دمبلز ودكة وعقلة', 'Dumbbells, a bench and a pull-up bar'))}${opt('equipment', 'bodyweight', L('في البيت من غير أدوات', 'At home with no equipment'), L('وزن جسمك وحيطة وكنبة وفوطة بس', 'Just your body weight, a wall, a sofa and a towel'))}</div>`)}
+    ${os.a.equipment === 'bodyweight' ? group('push', L('تقدر تعمل كام ضغطة كاملة ورا بعض؟', 'How many full push-ups can you do in a row?'), `<div class="col gap8">${opt('push', 'p0', L('ولا واحدة', 'None yet'), L('هنبدأ من على سطح عالي وتطلع بالراحة', 'We start on a high surface and build up'))}${opt('push', 'p1', L(`من ${n(1)} لـ ${n(7)}`, '1 to 7'))}${opt('push', 'p2', L(`من ${n(8)} لـ ${n(19)}`, '8 to 19'))}${opt('push', 'p3', L(`${n(20)} أو أكتر`, '20 or more'))}</div>`) : ''}`,
+  // 4 · schedule
+  () => {
+    const home = os.a.equipment === 'bodyweight', lines = timeLines({ ...os.a, short: os.a.session === 30, push: os.a.push || 'p1' });
+    return `<h1 class="title">${L('وقتك', 'Your schedule')}</h1>
+    ${group('days', L('هتتمرن كام يوم في الأسبوع؟', 'How many days a week can you train?'), `<div class="chips-wrap">${[2, 3, 4, 5, 6].map((d) => chip('days', d, cDays(d))).join('')}</div>`)}
+    ${group('session', L('التمرينة الواحدة بتاخد قد إيه؟', 'How long is one session?'), `<div class="chips-wrap">${(home ? [30, 45, 60] : [45, 60, 75, 90]).map((m) => chip('session', m, L(`${n(m)} دقيقة`, `${m} min`))).join('')}</div>`)}
+    ${lines.length ? `<div class="card tint col gap8 mt16 small muted2" role="status">${lines.map((x) => `<p style="margin:0">${esc(isEn() ? x.en : A(x.ar))}</p>`).join('')}</div>` : ''}`;
+  },
   // 5 · injuries + focus
   () => `<h1 class="title">${L('آخر حاجة', 'Last thing')}</h1>
     ${group('injuries', L('عندك إصابة أو ألم في مكان؟', 'Any injury or pain?'), `<div class="col gap8">${[['none', L('لأ، مفيش', 'No, none')], ['lower_back', L('أسفل الظهر', 'Lower back')], ['knee', L('الركبة', 'Knee')], ['shoulder', L('الكتف', 'Shoulder')]].map(([k, l]) => opt('injuries', k, l, '', true)).join('')}</div>`)}
     ${group('focus', L('عايز تركز على عضلة معينة؟ (لحد 2)', 'Want to focus on a muscle? (up to 2)'), `<div class="chips-wrap">${[['balanced', L('متوازن، كله زي بعضه', 'Balanced, all the same')], ...Object.entries(MUSCLES), ['glutes', en('Glutes')]].map(([k, l]) => `<button class="chip ${os.a.focus.includes(k) ? 'on' : ''}" data-a="tog" data-f="focus" data-v="${k}" aria-pressed="${os.a.focus.includes(k)}">${l}</button>`).join('')}</div>`)}`
 ];
+
+// The time answers differ by place, so one kept from another place has to be picked again.
+const sessionOk = (a) => (a.equipment === 'bodyweight' ? [30, 45, 60] : [45, 60, 75, 90]).includes(a.session);
 
 // Returns {field: message} for the current step; empty when it can move on.
 function check(step) {
@@ -88,8 +98,8 @@ function check(step) {
   }
   if (step === 1 && !a.goal) e.goal = need;
   if (step === 2) { if (!a.years) e.years = need; if (!a.level) e.level = need; }
-  if (step === 3) { if (!a.days) e.days = need; if (!a.session) e.session = need; }
-  if (step === 4 && !a.equipment) e.equipment = need;
+  if (step === 3) { if (!a.equipment) e.equipment = need; if (a.equipment === 'bodyweight' && !a.push) e.push = need; }
+  if (step === 4) { if (!a.days) e.days = need; if (!sessionOk(a)) e.session = need; }
   if (step === 5) {
     if (!a.injuries.length) e.injuries = L('اختار "لأ، مفيش" لو مفيش إصابة.', 'Pick "No, none" if you have no injury.');
     if (!a.focus.length) e.focus = L('اختار "متوازن" لو مش عايز تركز على عضلة.', 'Pick "Balanced" if you don\'t want a focus.');
@@ -102,13 +112,13 @@ function profileOf() {
   return {
     name: a.name.trim().replace(/\s+/g, ' '), age: Math.round(Number(a.age)), height: Math.round(Number(a.height)),
     weight: Math.round(fromDisp(Number(a.weight), os.unit) * 10) / 10, gender: a.gender, goal: a.goal, years: a.years, level: a.level,
-    days: a.days, session: a.session, equipment: a.equipment, injuries: [...a.injuries], focus: [...a.focus], at: new Date().toISOString()
+    days: a.days, session: a.session === 30 ? 45 : a.session, equipment: a.equipment, ...(a.equipment === 'bodyweight' ? { push: a.push, ...(a.session === 30 ? { short: true } : {}) } : {}), injuries: [...a.injuries], focus: [...a.focus], at: new Date().toISOString()
   };
 }
 
 function resultView() {
   const prof = M.settings().profile || profileOf();
-  const { program, notes, minutes } = suggestPlan(prof);
+  const { program, notes, minutes } = planFor(prof);
   const days = program.days.map((d, i) => `<div class="plan-day"><div class="row between"><span class="bold"><bdi dir="ltr">${esc(d.name)}</bdi></span><span class="xs muted">${cExercises(d.items.length)} · ${L(`حوالي ${n(minutes[i])} دقيقة`, `about ${minutes[i]} min`)}</span></div>
     <div class="small muted2 mt4">${d.items.map((it) => esc(M.exName(M.exById(it.ex)))).join(' · ')}</div></div>`).join('');
   return `<h1 class="title">${L(`جاهز يا ${esc(prof.name)}`, `You're set, ${esc(prof.name)}`)}</h1>
@@ -121,7 +131,7 @@ function resultView() {
     <p class="small muted2 mt12">${L('الإحماء هيظهرلك في أول كل تمرين، والإطالات والكارديو في آخره.', 'You\'ll get the warm-up at the start of each workout, and the stretches and cardio at the end.')}</p>
     <div class="sec">${L('ليه البرنامج ده؟', 'Why this program?')}</div>
     <ul class="col gap8 small muted2" style="padding-inline-start:18px;margin:0">${notes.map((x) => `<li>${esc(isEn() ? x.en : A(x.ar))}</li>`).join('')}</ul>
-    <details class="mt12 xs muted3"><summary>${L('المصادر', 'Sources')}</summary><ul style="padding-inline-start:18px" dir="ltr">${PLAN_SOURCES.map((s) => `<li>${esc(s)}</li>`).join('')}</ul></details>
+    ${prof.equipment === 'bodyweight' ? '' : `<details class="mt12 xs muted3"><summary>${L('المصادر', 'Sources')}</summary><ul style="padding-inline-start:18px" dir="ltr">${PLAN_SOURCES.map((s) => `<li>${esc(s)}</li>`).join('')}</ul></details>`}
     <button class="btn btn-primary mt20" data-a="accept">${L('ابدأ بالبرنامج ده', 'Start with this program')}</button>
     <button class="btn btn-outline mt8" data-a="others">${L('أشوف البرامج التانية', 'See the other programs')}</button>
     <button class="btn btn-ghost mt4" data-a="own">${L('هعمل برنامجي بنفسي', 'I\'ll build my own')}</button>
@@ -129,7 +139,7 @@ function resultView() {
 }
 
 export const onboard = {
-  enter() { if (!os || params().q?.redo) os = fresh(); if (params().q?.redo && M.settings().profile) os.step = STEPS; },
+  enter() { if (!os || params().q?.redo) os = fresh(); if (params().q?.redo && M.settings().profile) os.step = params().q.redo === 'place' ? 3 : STEPS; },
   render() {
     setFem(os.a.gender === 'female');
     const st = os.step;
@@ -137,7 +147,7 @@ export const onboard = {
     if (Object.keys(os.err).length && os.errLang !== lang()) { const e = check(st); os.err = Object.fromEntries(Object.keys(os.err).filter((k) => e[k]).map((k) => [k, e[k]])); }
     os.errLang = lang();
     const first = !M.settings().programChosen;
-    const back = st === 0 ? (first ? '/welcome' : '/programs') : null;
+    const back = st === 0 ? (first ? '/welcome' : '/programs') : st === 3 && params().q?.redo === 'place' ? '/settings/programs' : null;
     return `<div class="screen">
       <div class="topbar">${back ? `<button class="icon-btn" data-a="__back" data-to="${back}" aria-label="${L('رجوع', 'Back')}">${icon('chevL', 22)}</button>` : st < STEPS ? `<button class="icon-btn" data-a="prev" aria-label="${L('السؤال اللي فات', 'Previous question')}">${icon('chevL', 22)}</button>` : '<span></span>'}
         <div class="t">${st < STEPS ? L(`${n(st + 1)} من ${n(STEPS)}`, `${st + 1} of ${STEPS}`) : L('برنامجك', 'Your program')}</div>${langSwitch()}</div>
@@ -148,7 +158,11 @@ export const onboard = {
   },
   actions: {
     txt: (el) => { os.a[el.dataset.f] = el.value; if (os.err[el.dataset.f]) { delete os.err[el.dataset.f]; el.classList.remove('invalid'); el.removeAttribute('aria-invalid'); const m = document.getElementById(`err-${el.dataset.f}`); if (m) m.remove(); } },
-    set: (el) => { const f = el.dataset.f; os.a[f] = el.dataset.num ? Number(el.dataset.v) : el.dataset.v; delete os.err[f]; render(); },
+    set: (el) => {
+      const f = el.dataset.f; os.a[f] = el.dataset.num ? Number(el.dataset.v) : el.dataset.v; delete os.err[f];
+      if (f === 'equipment' && !sessionOk(os.a)) os.a.session = null;
+      render();
+    },
     unit: (el) => {
       const u = el.dataset.u; if (u === os.unit) return;
       const v = parseFloat(os.a.weight);
@@ -186,10 +200,10 @@ export const onboard = {
     },
     edit: () => { os.step = 0; render(); window.scrollTo(0, 0); },
     accept: () => {
-      const { program } = suggestPlan(M.settings().profile);
-      const p = M.cloneProgram(program, { suggested: true });
+      const { program } = planFor(M.settings().profile);
+      const p = M.cloneProgram(program, { suggested: true }), had = M.activeProgram();
       M.saveProgram(p); M.activate(p);
-      toast(L('برنامجك جاهز.. يلا نبدأ', 'Your program is ready.. let\'s go'));
+      toast(had ? L('برنامجك الجديد جاهز. القديم محفوظ في الإعدادات تحت «برامجي».', 'Your new program is ready. The old one is saved in Settings, under My programs.') : L('برنامجك جاهز.. يلا نبدأ', 'Your program is ready.. let\'s go'));
       os = null; go('/home', true);
     },
     others: () => go(M.settings().programChosen ? '/programs' : '/programs?from=welcome'),

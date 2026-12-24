@@ -121,6 +121,9 @@ function profile(p) {
     focus: arr(p.focus, 3).filter((x) => ['balanced', ...MUSCLES, 'glutes'].includes(x)),
     at: date(p.at) || new Date(0).toISOString()
   };
+  // No equipment: how many full push-ups, and the 30-minute choice. session itself stays one every version of the app knows.
+  if (['p0', 'p1', 'p2', 'p3'].includes(p.push)) o.push = p.push;
+  if (p.short === true) o.short = true;
   if (!o.name || Object.values(o).some((v) => v == null) || !o.injuries.length || !o.focus.length) return null;
   return o;
 }

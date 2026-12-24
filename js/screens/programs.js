@@ -4,8 +4,7 @@ import { L, isEn } from '../i18n.js';
 import { go, render, open, close, rerenderOverlays, confirm, topbar, params } from '../kit.js';
 import { encodePlan, decodePlan } from '../core.js';
 import { STARTER_PROGRAMS, starterLevel, starterAbout, starterNote, starterDayName } from '../seed.js';
-import { suggestPlan } from '../plan.js';
-import { isOldPlan, updatedProgram } from '../plan-update.js';
+import { isOldPlan, updatedProgram, isHomeProgram, planFor } from '../plan-update.js';
 import * as M from '../model.js';
 import * as db from '../db.js';
 import * as api from '../api.js';
@@ -31,7 +30,7 @@ export const programs = {
       <div class="col" style="align-items:center;gap:0;min-width:44px"><span style="font-size:22px;font-weight:800">${n(x.perWeek)}</span><span class="xs muted">${L('أيام', 'days')}</span></div></button>`).join('');
     const back = fromWelcome ? '/onboard' : (M.settings().programChosen ? '/settings' : '/welcome');
     const prof = M.settings().profile;
-    const sug = prof ? suggestPlan(prof).program : null;
+    const sug = prof ? planFor(prof).program : null;
     const sugCard = `<button class="card glow tap mt16 row gap12" style="text-align:start;padding:14px;width:100%" data-a="suggest">
       <span class="icon-btn" style="width:40px;height:40px;background:var(--tint);color:var(--accent)" aria-hidden="true">${icon('progress', 20)}</span>
       <span class="col grow" style="gap:2px"><span class="pill accent sm" style="align-self:flex-start">${L('مقترح ليك', 'Suggested for you')}</span>
@@ -240,10 +239,10 @@ export const programEdit = {
     swapRow: () => {
       const day = ed.draft.days[ed.day], it = day.items[ed.open], ex = M.exById(it.ex);
       openPicker({
-        title: L('بدّل التمرين في البرنامج', 'Swap the exercise in the program'), muscle: ex.muscle, exclude: day.items.map((x) => x.ex),
+        title: L('بدّل التمرين في البرنامج', 'Swap the exercise in the program'), muscle: ex.muscle, exclude: day.items.map((x) => x.ex), ...(plainEd() ? { only: M.noKitIds() } : {}),
         onDone: ([id]) => {
           const from = it.ex; if (!id || id === from) return;
-          it.ex = id; delete it.orig;
+          it.ex = id; delete it.orig; if (plainEd()) fitHome(it, from);
           ed.swaps.push({ dayId: day.id, from, to: id });
           touch(); render();
           toast(L('اتبدّل في برنامجك، وهيظهر في تمرينتك الجاية', 'Swapped in your program; you\'ll see it in your next workout'));
@@ -259,7 +258,7 @@ export const programEdit = {
         render: () => `<div class="h3">${ex.mode === 'time' ? L('الثواني المطلوبة', 'Target seconds') : L('العدّات المطلوبة', 'Target reps')}</div>
           <div class="small bold muted mt16">${L('من', 'From')}</div>${stepper('min', s.min)}
           <div class="small bold muted mt12">${L('لحد', 'To')}</div>${stepper('max', s.max)}
-          <p class="xs muted3 mt8">${L('لما توصل للرقم الكبير في كل المجاميع، البرنامج هيقترح تزوّد الوزن.', 'When every set reaches the top number, the app suggests adding weight.')}</p>
+          <p class="xs muted3 mt8">${plainEd() ? L('لما توصل للرقم الكبير في كل المجاميع، البرنامج بينقلك لدرجة أصعب.', 'When every set reaches the top number, the program moves you to a harder level.') : L('لما توصل للرقم الكبير في كل المجاميع، البرنامج هيقترح تزوّد الوزن.', 'When every set reaches the top number, the app suggests adding weight.')}</p>
           <button class="btn btn-primary mt16" data-a="ok">${L('تمام', 'OK')}</button>`,
         actions: {
           st: (el) => { const k = el.dataset.k; s[k] = Math.max(1, Math.min(ex.mode === 'time' ? 600 : 100, s[k] + Number(el.dataset.d) * big)); if (k === 'min' && s.max < s.min) s.max = s.min; if (k === 'max' && s.min > s.max) s.min = s.max; rerenderOverlays(); },
@@ -275,8 +274,8 @@ export const programEdit = {
       });
     },
     addEx: () => openPicker({
-      multi: true, exclude: ed.draft.days[ed.day].items.map((x) => x.ex),
-      onDone: (ids) => { const rest = M.settings().rest || 90; for (const id of ids) ed.draft.days[ed.day].items.push({ ex: id, sets: 3, min: 8, max: 12, rest }); touch(); render(); }
+      multi: true, exclude: ed.draft.days[ed.day].items.map((x) => x.ex), ...(plainEd() ? { only: M.noKitIds() } : {}),
+      onDone: (ids) => { const rest = M.settings().rest || 90; for (const id of ids) ed.draft.days[ed.day].items.push(plainEd() ? fitHome({ ex: id, sets: 3, rest: 60 }) : { ex: id, sets: 3, min: 8, max: 12, rest }); touch(); render(); }
     }),
     save: () => {
       const d = ed.draft;
@@ -296,6 +295,14 @@ export const programEdit = {
     }
   }
 };
+// Editing a no-equipment program: an exercise that's put in starts fresh on its own ladder, and reps and seconds don't mix.
+const plainEd = () => ed.draft?.equipment === 'bodyweight';
+function fitHome(it, from = null) {
+  const time = M.exById(it.ex).mode === 'time', was = from && M.exById(from).mode === 'time';
+  delete it.fam; delete it.pause; if (it.st?.bs) it.sets = it.st.bs; delete it.st;
+  if (from === null || time !== was) { it.min = time ? 20 : 10; it.max = time ? 45 : 20; }
+  return it;
+}
 function mini(k, v) {
   return `<div class="stepper sm mini"><button data-a="step" data-k="${k}" data-d="1" aria-label="${L('زوّد', 'Increase')}">${icon('plus', 18, 2.6)}</button><span class="num">${n(v)}</span><button data-a="step" data-k="${k}" data-d="-1" aria-label="${L('قلّل', 'Decrease')}">${icon('minus', 18, 2.6)}</button></div>`;
 }
@@ -417,7 +424,7 @@ export function importPlan(plan) {
     name: d.name,
     items: d.items.map((it) => ({ ...it, ex: custom.get(it.ex) || it.ex })).filter((it) => map2[it.ex])
   })).filter((d) => d.items.length);
-  const p = M.cloneProgram({ name: plan.name, author: plan.author, handle: plan.handle, days });
+  const p = M.cloneProgram({ name: plan.name, author: plan.author, handle: plan.handle, days, ...(isHomeProgram(days) ? { equipment: 'bodyweight' } : {}) });
   p.perWeek = days.length;
   M.saveProgram(p);
   return p;

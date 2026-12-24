@@ -94,6 +94,7 @@ export const settings = {
         <div class="row between"><div class="col" style="gap:2px"><span class="small muted">${L('البرنامج النشط', 'Active program')}</span><span class="bold" style="font-size:17px">${act ? en(act.name) : L('مفيش', 'None')}</span></div>
           ${act ? `<button class="btn btn-soft btn-xs" data-a="editProg">${icon('edit', 15)}${L('عدّل', 'Edit')}</button>` : ''}</div>
         <button class="row between mt12" style="width:100%;height:48px;border-top:1px solid var(--surface2)" data-a="change"><span>${L('غيّر البرنامج', 'Change program')}</span><span class="small muted row gap4">${L(`${n(STARTER_PROGRAMS.length)} جاهز · ${mine.length === 1 ? 'واحد محفوظ' : mine.length === 2 ? 'اتنين محفوظين' : `${n(mine.length)} محفوظين`}`, `${STARTER_PROGRAMS.length} ready · ${mine.length} saved`)}${icon('chevR', 16)}</span></button>
+        ${s.profile ? `<button class="row between" style="width:100%;min-height:56px;padding:8px 0;border-top:1px solid var(--surface2);text-align:start" data-a="place"><span class="col" style="gap:2px"><span>${L('غيّر مكان تمرينك', 'Change where you train')}</span><span class="small muted">${L('جيم، أو البيت بدمبلز، أو البيت من غير أدوات', 'Gym, home with dumbbells, or home with no equipment')}</span></span>${icon('chevR', 16)}</button>` : ''}
         ${isOldPlan(act, M.exMap()) && s.profile ? `<button class="row between" style="width:100%;height:48px;border-top:1px solid var(--surface2)" data-a="progUpdate"><span class="accent bold">${L('فيه نسخة أحدث من برنامجك', 'A newer version of your program')}</span>${icon('chevR', 16)}</button>` : ''}
         ${act ? `<button class="row between" style="width:100%;height:48px;border-top:1px solid var(--surface2)" data-a="share"><span>${L('شارك برنامجي', 'Share my program')}</span>${icon('share', 18)}</button>` : ''}
         <div class="small muted mt12"><label for="paste-code">${L('عندك كود برنامج؟ الصقه هنا', 'Got a program code? Paste it here')}</label></div>
@@ -213,6 +214,7 @@ export const settings = {
     },
     contact: () => openContact(),
     profile: () => go('/onboard?redo=1'),
+    place: () => go('/onboard?redo=place'),
     progUpdate: () => { const a = M.activeProgram(); if (a) go(`/program/${a.id}`); },
     editProg: () => { const a = M.activeProgram(); if (a) go(`/program-edit/${a.id}`); },
     change: () => openChangeProgram(),

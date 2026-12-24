@@ -33,7 +33,7 @@ export function openPicker(opts) {
       <span class="grow col" style="gap:2px"><span class="bold">${L('مش لاقي التمرين؟ ضيفه بنفسك', 'Can\'t find it? Add your own')}</span>
       <span class="xs muted">${L('اسم وعضلة وأداة، وبيتحفظ معاك.', 'A name, a muscle and the equipment, saved to your list.')}</span></span></button>`);
   const listHTML = () => {
-    let list = M.exercises().list.filter((e) => !(opts.exclude || []).includes(e.id));
+    let list = M.exercises().list.filter((e) => !(opts.exclude || []).includes(e.id) && (!opts.only || opts.only.has(e.id) || e.custom));
     if (opts.onlyWithHistory) { const ids = new Set(recentAll()); list = list.filter((e) => ids.has(e.id)); }
     if (st.muscle !== 'all') list = list.filter((e) => e.muscle === st.muscle);
     if (st.q.trim()) {

@@ -4,7 +4,7 @@
 import { isEn } from './i18n.js';
 
 const L = { torso: 30, upper: 16, fore: 15, thigh: 20, shin: 19, head: 5, neck: 2.5 };
-const GROUND = 94;
+const GROUND = 94, G0 = 94;
 const v = (a, len) => [Math.sin((a * Math.PI) / 180) * len, Math.cos((a * Math.PI) / 180) * len];
 const add = (p, d) => [p[0] + d[0], p[1] + d[1]];
 const sub = (p, d) => [p[0] - d[0], p[1] - d[1]];
@@ -90,6 +90,8 @@ function eqPath(list, F, frontView) {
     } else if (k === 'wheel') d += circ([h[0], h[1] + 1], 4.5);
     else if (k === 'cable') d += `M${pt(h)}L${ax} ${ay}`;
     else if (k === 'cablefoot') d += `M${pt(F.ankle2 || F.ankle)}L${ax} ${ay}`;
+    else if (k === 'towel') d += `M${pt(h)}L${pt(F.ankle2 || F.ankle)}`;
+    else if (k === 'mat') d += `M${pt([F.ankle[0] - 5, G0])}h12`;
     else if (k === 'pad') d += circ(F.ankle, 3);
     else if (k === 'sole') d += `M${pt([F.ankle[0] - 7, F.ankle[1] - 7])}L${pt([F.ankle[0] + 7, F.ankle[1] + 7])}`;
   }
@@ -203,9 +205,49 @@ export const VARIANTS = {
   knee_raise_hang: S({ props: BAR, a: { hip: [60, 55], th: 180, tg: 2, sn: 0, hand: [60, -6], ft: 90 }, b: { hip: [60, 55], th: 176, tg: 100, sn: 8, hand: [60, -6], ft: 100 } }),
   rack_pull: S({ props: 'M48 72h4v22h-4zM70 72h4v22h-4z', eq: ['bar'], a: { hip: [48, 62], th: 140, foot: [56, G], hand: [59, 72] }, b: { ...ST } }),
   pullover_db: S({ props: BENCH, eq: ['db'], a: { hip: [68, 66], th: -90, foot: [88, G], ua: 182, fa: 184 }, b: { hip: [68, 66], th: -90, foot: [88, G], ua: 262, fa: 266 } }),
-  floor_press: S({ eq: ['bar'], a: { hip: [68, 90], th: -90, foot: [88, G], hand: [39, 60], eb: 1, kb: -1 }, b: { hip: [68, 90], th: -90, foot: [88, G], hand: [41, 82], eb: 1, kb: -1 } })
+  floor_press: S({ eq: ['bar'], a: { hip: [68, 90], th: -90, foot: [88, G], hand: [39, 60], eb: 1, kb: -1 }, b: { hip: [68, 90], th: -90, foot: [88, G], hand: [41, 82], eb: 1, kb: -1 } }),
+  // ---------- no-equipment home program ----------
+  hm_pushup_wall: S({ props: 'M97 0v94', a: { hip: [58.1, 54.9], th: 168, foot: [50, G], hand: [95, 31], eb: 1 }, b: { hip: [66, 57.4], th: 156, foot: [50, G], hand: [95, 31], eb: 1 } }),
+  hm_pushup_high: S({ props: 'M86 53h26v4h-26zM90 57v37M108 57v37', a: { hip: [52.4, 61.1], th: 145, foot: [30, G], hand: [93, 53], ft: 120, eb: 1 }, b: { hip: [59.9, 67.9], th: 130, foot: [30, G], hand: [93, 53], ft: 120, eb: 1 } }),
+  hm_tri_wall: S({ props: 'M97 0v94', a: { hip: [58.1, 54.9], th: 168, foot: [50, G], ua: 100, fa: 100 }, b: { hip: [64, 56.6], th: 159, foot: [50, G], ua: 70, fa: 150 } }),
+  hm_tri_sofa: S({ props: 'M82 66h28v4h-28zM86 70v24M106 70v24', a: { hip: [48, 64], th: 128, foot: [22, G], hand: [92, 66], ft: 120, eb: 1 }, b: { hip: [52, 69], th: 116, foot: [22, G], hand: [92, 66], ft: 120, eb: 1 } }),
+  hm_tri_floor: S({ a: { hip: [52, 73], th: 110, foot: [14, G], hand: [92, G], ft: -140, hd: -15, kb: 1 }, b: { hip: [50, 81], th: 100, foot: [14, G], ua: 4, fa: 88, ft: -140, hd: -15, kb: 1 } }),
+  hm_pike: S({ a: { hip: [55, 60], th: 54, foot: [34, G], hand: [105, G], ft: 120, eb: 1 }, b: { hip: [65, 68], th: 68, foot: [34, G], hand: [105, G], ft: 120, eb: 1 } }),
+  hm_pike_box: S({ props: 'M102 74h16v20h-16z', a: { hip: [52, 58], th: 72, foot: [34, G], hand: [110, 74], ft: 120, eb: 1 }, b: { hip: [61, 66], th: 80, foot: [34, G], hand: [110, 74], ft: 120, eb: 1 } }),
+  hm_pike_feet: S({ props: 'M8 66h26v4h-26zM12 70v24M30 70v24', a: { hip: [55, 40], th: 28, foot: [25, 65], hand: [84, G], ft: 180, eb: 1 }, b: { hip: [60, 48], th: 38, foot: [25, 65], hand: [84, G], ft: 180, eb: 1 } }),
+  hm_row_wall: S({ props: 'M24 0v94', a: { hip: [37, 57], th: 187, foot: [52, G], ua: -30, fa: 90 }, b: { hip: [38, 56.5], th: 174, foot: [52, G], ua: -66, fa: 86 } }),
+  hm_row_floor: S({ a: { hip: [62, 90], th: -90, foot: [82, G], ua: 78, fa: 180, kb: -1 }, b: { hip: [62, 87], th: -102, foot: [82, G], ua: 50, fa: 180, kb: -1 } }),
+  hm_row_floor_straight: S({ a: { hip: [62, 90], th: -90, foot: [101, 91], ua: 78, fa: 180, kb: -1, ft: 170 }, b: { hip: [62, 86], th: -101, foot: [100, 92], ua: 50, fa: 180, kb: -1, ft: 170 } }),
+  hm_ytw: S({ a: { hip: [46, 90], th: 90, foot: [8, 91], hand: [106.8, 91], kb: 1, ft: 180, hd: 4 }, b: { hip: [46, 90], th: 86, foot: [8, 91], hand: [100, 72], kb: 1, ft: 180, hd: 8 } }),
+  hm_angel: Fv({ flat: true, a: { root: 'hip', y: 55, ua: 14, fa: 14, tg: 4, sn: 0 }, b: { root: 'hip', y: 55, ua: 160, fa: 165, tg: 4, sn: 0 } }),
+  hm_towel_lat: Fv({ eq: ['bar'], a: { root: 'hip', y: 55, ua: 155, fa: 165, tg: 4, sn: 0 }, b: { root: 'hip', y: 55, ua: 95, fa: 160, tg: 4, sn: 0 } }),
+  hm_self_curl: S({ a: { ...ST, ua: 6, fa: 62, ua2: 24, fa2: 92 }, b: { ...ST, ua: 14, fa: 138, ua2: 38, fa2: 138 } }),
+  hm_towel_curl: S({ props: 'M44 0v94', eq: ['towel'], a: { hip: [54, 56], th: 184, foot: [56, G], ua: 8, fa: 48, tg2: 64, sn2: 14, ft2: 90 }, b: { hip: [54, 56], th: 184, foot: [56, G], ua: 8, fa: 104, tg2: 92, sn2: 20, ft2: 90 } }),
+  hm_side_wall: Fv({ static: true, props: 'M92 -4v98', a: { root: 'hip', y: 55, ua: 10, fa: 10, uaR: 28, faR: 28, tg: 4, sn: 0 }, b: { root: 'hip', y: 55, ua: 10, fa: 10, uaR: 28, faR: 28, tg: 4, sn: 0 } }),
+  hm_side_self: Fv({ a: { root: 'hip', y: 55, ua: 14, fa: 10, uaL: 20, faL: -100, tg: 4, sn: 0 }, b: { root: 'hip', y: 55, ua: 14, fa: 10, uaR: 72, faR: 84, uaL: 50, faL: -170, tg: 4, sn: 0 } }),
+  hm_split: S({ a: { hip: [53, 60], th: 180, foot: [70, G], ua: 0, fa: 10, kb: -1, foot2: [32, 90], kb2: -1, ft2: 45 }, b: { hip: [51, 74], th: 180, foot: [70, G], ua: 0, fa: 10, kb: -1, foot2: [32, 90], kb2: -1, ft2: 45 } }),
+  hm_lunge: S({ a: { ...ST, ua: 0, fa: 10, foot2: [56, G] }, b: { hip: [52, 75], th: 180, foot: [72, G], ua: 0, fa: 10, kb: -1, foot2: [30, 90], kb2: -1, ft2: 45 } }),
+  hm_bulgarian: S({ props: PAD_BENCH, a: { hip: [52, 57], th: 180, foot: [72, G], tg2: -40, sn2: -6, ft2: -130, ua: 0, fa: 10 }, b: { hip: [48, 74], th: 174, foot: [72, G], tg2: -62, sn2: -100, ft2: -150, ua: 0, fa: 10 } }),
+  hm_box_single: S({ props: BOX, a: { ...ST, ua: 90, fa: 90, tg2: 40, sn2: 34 }, b: { hip: [38, 73], th: 138, foot: [56, G], ua: 96, fa: 94, tg2: 88, sn2: 80, ft2: 150 } }),
+  hm_pistol: S({ a: { ...ST, ua: 90, fa: 90, tg2: 40, sn2: 34 }, b: { hip: [40, 84], th: 138, foot: [56, G], ua: 96, fa: 94, tg2: 92, sn2: 90, ft2: 160 } }),
+  hm_bridge_single: S({ a: { hip: [58, 91], th: -92, foot: [80, G], hand: [60, 92], kb: -1, tg2: 128, sn2: 128, ft2: 180 }, b: { hip: [61, 76], th: -62, foot: [80, G], hand: [64, 92], kb: -1, tg2: 118, sn2: 118, ft2: 180 } }),
+  hm_thrust_single: S({ props: 'M8 78h24v16h-24z', a: { hip: [54, 88], th: -119, foot: [82, G], hand: [44, 80], kb: -1, tg2: 118, sn2: 60, ft2: 120 }, b: { hip: [61, 75], th: -90, foot: [82, G], hand: [46, 77], kb: -1, tg2: 106, sn2: 60, ft2: 120 } }),
+  hm_ham_bridge: S({ a: { hip: [56, 91], th: -92, foot: [92, G], hand: [57, 92], kb: -1, ft: 160 }, b: { hip: [58, 78], th: -65, foot: [92, G], hand: [64, 92], kb: -1, ft: 160 } }),
+  hm_ham_bridge_single: S({ a: { hip: [56, 91], th: -92, foot: [92, G], hand: [57, 92], kb: -1, ft: 160, tg2: 126, sn2: 126, ft2: 180 }, b: { hip: [58, 78], th: -65, foot: [92, G], hand: [64, 92], kb: -1, ft: 160, tg2: 116, sn2: 116, ft2: 180 } }),
+  hm_ham_walk: S({ k: [{ hip: [61, 77], th: -63, foot: [80, G], hand: [64, 92], kb: -1, foot2: [80, G], ft: 160 }, { hip: [60, 78], th: -65, foot: [88, G], hand: [64, 92], kb: -1, foot2: [82, G], ft: 160 }, { hip: [59, 80], th: -69, foot: [94, G], hand: [64, 92], kb: -1, foot2: [94, G], ft: 160 }] }),
+  hm_slide: S({ eq: ['mat'], a: { hip: [61, 77], th: -63, foot: [80, G], hand: [64, 92], kb: -1, ft: 160 }, b: { hip: [59, 82], th: -73, foot: [95, G], hand: [64, 92], kb: -1, ft: 160 } }),
+  hm_calf: S({ props: 'M88 0v94', a: { ...ST, hand: [86, 30] }, b: { hip: [56, 50], th: 180, foot: [56, 88], hand: [86, 28], ft: 40 } }),
+  hm_calf_bent: S({ props: 'M88 0v94', a: { hip: [48, 58], th: 172, foot: [54, G], hand: [86, 34], kb: -1 }, b: { hip: [48, 53], th: 172, foot: [54, 88], hand: [86, 31], ft: 40, kb: -1 } }),
 };
 export const ANIM_OF = {
+  wall_push_ups: 'hm_pushup_wall', narrow_wall_push_ups: 'hm_pushup_wall', high_incline_push_ups: 'hm_pushup_high', narrow_incline_push_ups: 'pushup_incline', low_incline_push_ups: 'pushup_incline',
+  archer_push_ups: 'pushup', knee_diamond_push_ups: 'pushup_knee', wall_tricep_ext: 'hm_tri_wall', sofa_tricep_ext: 'hm_tri_sofa', floor_tricep_ext: 'hm_tri_floor',
+  high_pike: 'hm_pike_box', incline_pike: 'hm_pike_box', pike_push_ups: 'hm_pike', feet_up_pike: 'hm_pike_feet',
+  wall_elbow_row: 'hm_row_wall', floor_elbow_row: 'hm_row_floor', floor_elbow_row_straight: 'hm_row_floor_straight', prone_ytw: 'hm_ytw', reverse_snow_angel: 'hm_angel',
+  towel_lat_hold: 'hm_towel_lat', self_curl: 'hm_self_curl', towel_leg_curl: 'hm_towel_curl', wall_lateral_hold: 'hm_side_wall', self_lateral: 'hm_side_self',
+  chair_squat: 'squat_box', tempo_squat: 'squat_bw', split_squat: 'hm_split', bw_reverse_lunge: 'hm_lunge', bw_bulgarian: 'hm_bulgarian', single_leg_sofa_squat: 'hm_box_single', pistol_squat: 'hm_pistol',
+  single_leg_glute_bridge: 'hm_bridge_single', single_leg_hip_thrust: 'hm_thrust_single', hamstring_bridge: 'hm_ham_bridge', single_leg_hamstring_bridge: 'hm_ham_bridge_single',
+  hamstring_walkout: 'hm_ham_walk', slide_curl_ecc: 'hm_slide', slide_curl: 'hm_slide', two_leg_calf_raise: 'hm_calf', bent_knee_calf_raise: 'hm_calf_bent',
   landmine_press: 'landmine', seated_calf_raise: 'calf_seated', leg_press_calf_raise: 'calf_leg_press',
   front_squat: 'squat_front', goblet_squat: 'squat_goblet', bodyweight_squat: 'squat_bw', jump_squat: 'squat_bw',
   box_squat: 'squat_box', db_squat: 'squat_db', good_morning: 'good_morning', single_leg_rdl: 'rdl_single',
@@ -218,7 +260,7 @@ export const ANIM_OF = {
   rack_pull: 'rack_pull', db_floor_press: 'floor_press', db_pullover: 'pullover_db'
 };
 // The drawing for one exercise: its own if it has one, else its family's.
-export const animFor = (id, pattern) => (ANIM_OF[id] && VARIANTS[ANIM_OF[id]] ? ANIM_OF[id] : pattern);
+export const animFor = (id, pattern) => (ANIM_OF[id] && (VARIANTS[ANIM_OF[id]] || PATTERNS[ANIM_OF[id]]) ? ANIM_OF[id] : pattern);
 
 // Interpolate every number in the two poses.
 function lerpPose(a, b, t) {
@@ -264,7 +306,7 @@ export function exerciseAnim(pattern, { size = 160, label = '' } = {}) {
   const mark = '<text class="an-mark" x="116" y="99" text-anchor="end">@ahmedgalal.fit</text>';
   const aria = String(label || (isEn() ? 'How the exercise moves' : 'حركة التمرين')).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   return `<svg class="an" width="${size}" height="${Math.round(size * 110 / 120)}" viewBox="0 -10 120 110" role="img" aria-label="${aria}">`
-    + `<path class="an-floor" d="M6 ${GROUND + 0.8}h108"/>${pat.props ? `<path class="an-prop" d="${pat.props}"/>` : ''}${body}${mark}</svg>`;
+    + `${pat.flat ? '' : `<path class="an-floor" d="M6 ${GROUND + 0.8}h108"/>`}${pat.props ? `<path class="an-prop" d="${pat.props}"/>` : ''}${body}${mark}</svg>`;
 }
 export const PATTERN_IDS = Object.keys(PATTERNS);
 

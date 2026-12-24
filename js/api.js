@@ -5,7 +5,10 @@ import * as db from './db.js';
 const CFG = window.IRONLOG_CONFIG || {};
 const URL_ = (CFG.SUPABASE_URL || '').replace(/\/+$/, '');
 const KEY = CFG.SUPABASE_ANON_KEY || '';
-export const DEMO = !URL_ || !KEY;
+// The trial copy (/preview/) keeps everything on this phone and never signs in, so trying a new program can't touch
+// a real account. See .github/workflows/preview.yml.
+export const TRIAL = typeof location !== 'undefined' && /\/preview\//.test(location.pathname);
+export const DEMO = TRIAL || !URL_ || !KEY;
 
 export class ApiError extends Error {
   constructor(msg, status, code) { super(msg); this.status = status; this.code = code; }
@@ -81,6 +84,8 @@ function notePw(d) {
 }
 
 // ---------- auth ----------
+// The trial copy opens with one tap: no email, no password.
+export function startTrial() { if (TRIAL) { db.setMeta('hasPw', true); saveSession({ demo: true, user: { id: 'local', email: 'trial' } }); } }
 export async function sendCode(email) {
   if (DEMO) {
     const code = String(Math.floor(100000 + Math.random() * 900000));

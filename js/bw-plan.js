@@ -45,6 +45,38 @@ function moreDaysRule(wk, fewer) {
   }
   return refinish(wk);
 }
+// Review of Dec 24 2026: on 3 days x 60 min the long one-leg sets left a pro 2 biceps sets a week where an intermediate gets 6.
+// A pro never gets fewer arm sets than an intermediate: the arm superset the intermediate has on that day comes back, paid for with the
+// fewest sets from the same day, and no other muscle goes under what the intermediate gets.
+function armsRule(I, P) {
+  const need = weeklyOf(I.days), arms = ['bi', 'tri'];
+  let changed = false;
+  for (let di = 0; di < P.days.length; di++) {
+    const w = weeklyOf(P.days); if (arms.every((m) => w[m] >= need[m] - 1e-9)) break;
+    const d = P.days[di], ss = I.days[di].items.find((x) => x.role === 'ss');
+    if (!ss || d.items.some((x) => x.role === 'ss')) continue;
+    const others = P.days.filter((x) => x !== d), base = d.items, floor = C.setsPerExercise.min;
+    let best = null;
+    const walk = (k, kept, cost) => {
+      if (best && cost >= best.cost) return;
+      if (k === base.length) {
+        const cand = { ...d, items: [...kept, { ...ss, sets: Math.min(ss.sets, 2) }] };
+        if (!fits(cand, P)) return;
+        const z = weeklyOf([...others, cand]);
+        if (Object.keys(z).every((m) => arms.includes(m) || m === 'front' || z[m] >= Math.min(w[m], need[m]) - 1e-9)) best = { cost, items: cand.items };
+        return;
+      }
+      const x = base[k];
+      if (ids(x).some((id) => ids(ss).includes(id))) { walk(k + 1, kept, cost); return; }   // the superset has it: never the same exercise twice in a day
+      walk(k + 1, [...kept, x], cost);
+      for (let s = x.sets - 1; s >= floor; s--) walk(k + 1, [...kept, { ...x, sets: s }], cost + x.sets - s);
+      if (x.role !== 'main' && !x.must && !x.focus && !x.focusIso && !isProtected(d.name, base, x)) walk(k + 1, kept, cost + x.sets + 0.5);
+    };
+    walk(0, [], 0);
+    if (best) { d.items = best.items; sortDay(d); P.log.push({ day: d.name, id: 'arms', why: 'المحترف مش بياخد دراع أقل من المتوسط' }); changed = true; }
+  }
+  if (changed) refinish(P);
+}
 const memo = new Map();
 export function weekFor(p) {
   const key = [p.days, p.session, p.level, (p.focus || []).join()].join('|');
@@ -56,7 +88,7 @@ function week0(p) {
   const wk = finish(buildWeek(split, p.session, lv, focus));
   if (lv === 'p') proWeek(weekFor({ ...p, level: 'intermediate' }), wk);
   if (p.days > 3) for (let n = 3; n < p.days; n++) moreDaysRule(wk, weekFor({ ...p, days: n }));
-  if (lv === 'p') proWeek(weekFor({ ...p, level: 'intermediate' }), wk);
+  if (lv === 'p') { const I = weekFor({ ...p, level: 'intermediate' }); proWeek(I, wk); armsRule(I, wk); }
   return wk;
 }
 const roleFor = (fam, role) => (COMPOUND.has(fam) ? role : { side1:'small', side2:'small', rear:'small', abs1:'abs', abs2:'abs', abs3:'abs' }[fam] || (role === 'comp' || role === 'main' ? 'iso' : role));
@@ -142,21 +174,52 @@ function notesFor(p, wk, days) {
   if (p.days === 3 && bi < 2) n.push(bi ? 'biceps3' : 'biceps3none');
   return n;
 }
-export const BICEPS3_NONE = 'في 3 أيام × 30 دقيقة، الباي مش بيلاقي وقت لوحده في الأسبوع. لو الباي مهم ليك، اختار 45 دقيقة أو 4 أيام.';
-export const BICEPS3 = 'في 3 أيام من غير أدوات، الباي بياخد مجموعتين مرة واحدة في الأسبوع. لو الباي مهم ليك، اختار 4 أيام أو زوّد مدة التمرينة.';
+// Every line below in Arabic and English. The user sees them while answering (time and days) and with the program.
+export const BICEPS3_NONE = { ar: 'في 3 أيام × 30 دقيقة، الباي مش بيلاقي وقت لوحده. لو الباي مهم ليك، اختار 45 دقيقة أو 4 أيام.', en: 'With 3 days of 30 minutes there is no time for biceps on their own. If biceps matter to you, pick 45 minutes or 4 days.' };
+export const biceps3 = (session) => ({ ar: `في 3 أيام × ${session} دقيقة، الباي بياخد مجموعتين مرة واحدة في الأسبوع. لو الباي مهم ليك، اختار 60 دقيقة أو 4 أيام.`, en: `With 3 days of ${session} minutes, biceps get 2 sets once a week. If biceps matter to you, pick 60 minutes or 4 days.` });
+export const SHORT30 = { ar: '30 دقيقة بتغطي الأساسيات: 4 لـ 6 تمارين في اليوم، والعضلات الصغيرة بتاخد مجاميع أقل. لو تقدر تخليها 45 دقيقة، نتيجتك هتبقى أحسن.', en: '30 minutes covers the basics: 4 to 6 exercises a day, with fewer sets for the small muscles. If you can make it 45, your results will be better.' };
+export const PRO60 = { ar: 'لمستواك في 3 أو 4 أيام، 60 دقيقة أنسب: تمارين الرجل الواحدة بتاخد وقت للناحيتين.', en: 'At your level with 3 or 4 days, 60 minutes suits you better: one-leg exercises take time on both sides.' };
+export const LATS = { ar: 'من غير عقلة أو أستك، مفيش تمرين أرضي بيشغّل المجنص (Lats) بجد، فالبرنامج مركّز على نص الضهر. لو جبت عقلة باب بعدين، ضيفها لبرنامجك.', en: 'Without a pull-up bar or a band, no floor exercise really trains the lats, so the program focuses on the upper back. If you get a door bar later, add it to your program.' };
+const WHY = {
+  '2d-fb': { ar: 'يومين في الأسبوع: الجسم كله كل مرة.', en: 'Two days a week: the whole body each time.' },
+  '3d': { ar: '3 أيام: الجسم كله كل مرة، والتمارين بتختلف من يوم ليوم.', en: 'Three days: the whole body each time, with different exercises each day.' },
+  '4d': { ar: 'علوي وسفلي: كل عضلة كبيرة مرتين في الأسبوع.', en: 'Upper and lower: every big muscle twice a week.' },
+  '5d-ulf': { ar: 'علوي وسفلي مرتين، ويوم للجسم كله.', en: 'Upper and lower twice, plus a full-body day.' },
+  '6d-ul': { ar: 'علوي وسفلي 3 مرات بأيام أخف، عشان ترتاح بينهم.', en: 'Upper and lower three times, with lighter days so you recover.' },
+};
+const DAY_AR = { R: 'راحة' }, DAY_EN = { R: 'rest' };
 
 // ---------- the app program ----------
 // Bump when the no-equipment rules change (its own number: a gym program never becomes "old" because of this one).
 export const BW_PLAN_VERSION = 1;
 const SPLIT_NAME = { '2d-fb': 'Full Body', '3d': 'Full Body', '4d': 'Upper / Lower', '5d-ulf': 'Upper / Lower + Full Body', '6d-ul': 'Upper / Lower x3' };
 const SESSIONS = [30, 45, 60];
+export const homeSession = (p) => (p.short ? 30 : SESSIONS.filter((x) => x <= (p.session || 45)).pop() || 30);
 // p: the onboarding profile, plus p.push (the push-up answer). A session outside 30/45/60 takes the nearest one below it.
 export function bwProgram(p) {
-  const session = SESSIONS.filter((x) => x <= (p.session || 45)).pop() || 30;
+  const session = homeSession(p);
   const r = suggest({ ...p, session, push: p.push || { beginner: 'p1', intermediate: 'p2', pro: 'p3' }[p.level] || 'p1' });
   const days = r.days.map((d) => ({ name: d.name, items: d.items.map((x, i) => ({ ex: x.ex.id, sets: x.sets, min: x.min, max: x.max, rest: x.rest, fam: x.slot, ...(x.pause ? { pause: true } : {}), ...(x.ss && d.items[i + 1]?.pair === x.pair ? { ss: true } : {}) })) }));
   return { program: { name: `${SPLIT_NAME[r.wk.split]} · ${p.name}`, perWeek: days.length, author: '', handle: '', suggested: true, equipment: 'bodyweight', made: { days: p.days, session }, planVersion: BW_PLAN_VERSION, days },
-    minutes: r.days.map((d) => Math.round(d.min)), warmup: C.time.warmupLine, notes: r.notes.map((k) => (k === 'biceps3none' ? BICEPS3_NONE : BICEPS3)) };
+    minutes: r.days.map((d) => Math.round(d.min)), warmup: C.time.warmupLine, notes: r.notes.map((k) => (k === 'biceps3none' ? BICEPS3_NONE : biceps3(session))), split: r.wk.split };
 }
-// The line for the "3 days" answer, before the program is built (glal, Dec 24). Null when it doesn't apply.
-export function days3Line(p) { return p.equipment === 'bodyweight' && p.days === 3 && p.level ? bwProgram({ name: '', focus: ['balanced'], injuries: ['none'], age: 25, ...p }).notes[0] || null : null; }
+// The lines under the days and time answers, before the program is built (glal, Dec 24). p: what is answered so far.
+export function timeLines(p) {
+  if (p.equipment !== 'bodyweight' || !p.level || !p.days) return [];
+  const session = p.short ? 30 : p.session, out = [];
+  if (p.days === 3 && session) out.push(...bwProgram({ name: '', focus: ['balanced'], injuries: ['none'], age: 25, ...p }).notes);
+  if (session === 30) out.push(SHORT30);
+  if (p.level === 'pro' && [3, 4].includes(p.days) && session && session < 60) out.push(PRO60);
+  return out;
+}
+// What the result page shows: the program, its minutes per day, and the notes.
+export function homePlan(p) {
+  const r = bwProgram(p), session = homeSession(p), top = Math.max(...r.minutes), ord = C.weekOrder[r.split], notes = [WHY[r.split]];
+  notes.push({ ar: `الترتيب المقترح للأسبوع: ${ord.map((d) => DAY_AR[d] || d).join('، ')}.`, en: `Suggested week: ${ord.map((d) => DAY_EN[d] || d).join(', ')}.` });
+  notes.push({ ar: 'لما توصل لأعلى رقم في كل المجاميع، البرنامج بينقلك لوحده لدرجة أصعب من نفس التمرين.', en: 'When every set reaches the top number, the program moves you to a harder version of the same exercise by itself.' });
+  notes.push(...r.notes, ...(session === 30 ? [SHORT30] : []), ...(p.level === 'pro' && [3, 4].includes(p.days) && session < 60 ? [PRO60] : []), LATS);
+  if (p.days === 2) notes.push({ ar: `${C.twoDayLine}.`, en: 'If you can add a day, 3 days will give you better results.' });
+  if (session - top >= C.extraTimeMessageMin) notes.push({ ar: `تمرينتك هتخلص في حوالي ${top} دقيقة من الـ ${session}، وده الحجم المناسب لمستواك. الوقت الباقي كارديو من غير أجهزة، وهتلاقيه بعد التمرينة.`, en: `Your workout ends in about ${top} of the ${session} minutes, the right amount for your level. Use the rest for cardio with no machines, which you'll find after the workout.` });
+  notes.push({ ar: 'المدة دي من غير الإحماء: 5–7 دقايق قبل ما تبدأ، وهيظهرلك في أول كل تمرين.', en: 'That time doesn\'t include the warm-up: 5–7 minutes before you start, shown at the top of each workout.' });
+  return { program: r.program, split: r.split, notes, minutes: r.minutes };
+}

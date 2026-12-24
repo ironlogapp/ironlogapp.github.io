@@ -6,7 +6,7 @@ import * as M from '../model.js';
 import * as push from '../push.js';
 import { nudgeKind } from '../push-core.js';
 import { openGuide, guideFor, iosShareStep } from '../push-guide.js';
-import { COACH, pick } from '../coach.js';
+import { coachFor, pick } from '../coach.js';
 import { nextDayIndex, streakWeeks, streakState, weekStart, addDays, dayKey, fmtInt, fmtNum, isWorking } from '../core.js';
 import { showWeighCard, latestWeight, weightPoints } from '../body.js';
 import { PLAN_VERSION } from '../plan.js';
@@ -197,7 +197,7 @@ function mountWeigh(root) {
 // Captain Ahmed's line for the top of Home, from the real training record.
 // The "we lowered the weight" line only shows after 14+ days, because that's when the app lowers it.
 export function coachLine(fin, streak, now = Date.now()) {
-  const B = COACH.home_banner, day = dayKey(now);
+  const B = coachFor(M.activeProgram()?.equipment === 'bodyweight').home_banner, day = dayKey(now);
   const gap = fin.length ? Math.floor((now - Date.parse(fin[0].startedAt)) / 86400000) : 0;
   if (fin.length && gap >= 10) {
     const list = gap >= 14 ? B.comeback_10_plus_days : B.comeback_10_plus_days.filter((l) => !l.includes('نزلنا الوزن') && !l.includes('lowered the weight'));

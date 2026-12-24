@@ -9,8 +9,11 @@ import { uid } from './ui.js';
 import { cleanRecord } from './clean.js';
 import { upsert, latestWeight, bodyLog as bodyLogOf, weekKey } from './body.js';
 import { sfx } from './fx.js';
-import { isNoKit, workoutReps, detectNoKitPR, familyIds, rungOf } from './bw-stats.js';
+import { isNoKit, workoutReps, detectNoKitPR, familyIds } from './bw-stats.js';
 import { programKind } from './plan-update.js';
+import { HOME_EXERCISES, HOME_NAMES } from './seed-home.js';
+import { advance, shift, goalOf, stageOf, isHomeRung } from './bw-next.js';
+import { BY_ID, blocked } from './bw-ladders.js';
 
 // ---------- settings (synced) ----------
 export const DEFAULT_SETTINGS = {
@@ -41,20 +44,23 @@ let exCache = null, exCacheKey = '';
 export function exercises() {
   const customs = db.all('exercise');
   const videos = db.getMeta('videos', {}) || {};
-  const ck = customs.length + ':' + customs.map((c) => c.id + c.name_ar + c.muscle + c.mode + (c.customInc || '')).join('|') + JSON.stringify(videos);
+  // The no-equipment exercises show in lists only to someone who has a no-equipment program; everyone's old records still know them.
+  const hm = db.all('program').some((p) => p.equipment === 'bodyweight');
+  const ck = (hm ? 'h' : '') + customs.length + ':' + customs.map((c) => c.id + c.name_ar + c.muscle + c.mode + (c.customInc || '')).join('|') + JSON.stringify(videos);
   if (exCache && ck === exCacheKey) return exCache;
+  const vid = (e) => (Object.prototype.hasOwnProperty.call(videos, e.id) ? { ...e, video: videos[e.id] || '' } : e);
+  const homeEx = HOME_EXERCISES.map(vid);
   const list = SEED_EXERCISES.map((e) => (Object.prototype.hasOwnProperty.call(videos, e.id) ? { ...e, video: videos[e.id] || '' } : e))
     .concat(customs.map((c) => ({ ...c, custom: true, video: '' })));
-  const map = Object.fromEntries(list.map((e) => [e.id, e]));
+  if (hm) { list.forEach((e, i) => { if (HOME_NAMES[e.id]) list[i] = { ...e, ...HOME_NAMES[e.id] }; }); list.push(...homeEx); }
+  const map = Object.fromEntries([...homeEx, ...list].map((e) => [e.id, e]));
   exCache = { list, map }; exCacheKey = ck;
   return exCache;
 }
 export const exMap = () => exercises().map;
 // The exercise's name in the current language (a custom one may only have one name).
 export const exName = (ex) => (isEn() ? ex.name_en || ex.name_ar : ex.name_ar || ex.name_en);
-// A rung of the no-equipment ladders that has no library entry yet still shows its name.
-const rungEx = (id) => { const r = rungOf(id); return r ? { id, name_ar: r.ar, name_en: r.en, muscle: 'core', equipment: 'bodyweight', mode: r.time ? 'time' : 'added_bw', aliases: '' } : null; };
-export const exById = (id) => exMap()[id] || rungEx(id) || { id, name_ar: id, name_en: '', muscle: 'chest', equipment: 'machine', mode: 'total', aliases: '' };
+export const exById = (id) => exMap()[id] || { id, name_ar: id, name_en: '', muscle: 'chest', equipment: 'machine', mode: 'total', aliases: '' };
 export function saveCustomExercise(ex) {
   return db.put('exercise', { id: ex.id || uid('c_'), name_ar: ex.name_ar, name_en: ex.name_en || '', aliases: ex.aliases || '', muscle: ex.muscle, equipment: ex.equipment, mode: ex.mode, customInc: ex.customInc || null, custom: true });
 }
@@ -72,9 +78,10 @@ export function cloneProgram(src, extra = {}) {
   const id = uid('p_');
   return {
     id, name: src.name, perWeek: src.perWeek || src.days.length, author: src.author || '', handle: src.handle || '',
-    ...(src.suggested ? { equipment: src.equipment, made: src.made, planVersion: src.planVersion } : {}),
+    ...(src.equipment ? { equipment: src.equipment } : {}), ...(src.made ? { made: src.made } : {}),
     fromStarter: src.starter ? src.id : (src.fromStarter || null), createdAt: new Date().toISOString(),
     days: src.days.map((d, i) => ({ id: uid('d_'), name: src.starter ? starterDayName(src, i) : d.name, items: d.items.map((it) => ({ ...it })) })),
+    ...(src.planVersion ? { planVersion: src.planVersion } : {}),   // the rules it was made with, so it isn't called old at once
     ...extra
   };
 }
@@ -90,7 +97,7 @@ export function applySwapsToOpenWorkout(programId, swaps) {
     if (s.dayId !== w.dayId) continue;
     const k = w.items.findIndex((x) => x.ex === s.from && !x.origEx && !x.logs.some((l) => l.done));
     if (k < 0 || w.items.some((x) => x.ex === s.to)) continue;
-    const old = w.items[k], ni = buildItem(s.to, old.target);
+    const old = w.items[k], pit = isNoKit(w) ? program(programId)?.days.find((d) => d.id === s.dayId)?.items.find((x) => x.ex === s.to) : null, ni = itemFor(w, s.to, pit || old.target);
     if (old.ss) ni.ss = true;
     w.items[k] = ni; changed = true;
   }
@@ -175,13 +182,69 @@ export function buildItem(exId, target) {
   return { ex: exId, target: t, sug: { kind: sug.kind, w: sug.wKg, r: sug.r, reason: sug.reason, reason_en: sugEn.reason }, logs };
 }
 
+// ---------- no-equipment program: sets by reps, and the ladder ----------
+export const injuries = () => new Set((settings().profile?.injuries || []).filter((x) => x !== 'none'));
+// Exercises someone with no equipment can swap to: on a ladder, and not one their injury bans.
+export const noKitIds = () => new Set(Object.keys(BY_ID).filter((id) => !blocked(id, injuries())));
+const REPS_AWAY = 14; // days without this exercise: start again from the bottom of the range
+export function buildNoKitItem(exId, target, prog = null, day = null, pit = null) {
+  const ex = exById(exId), time = ex.mode === 'time';
+  const g = pit && isHomeRung(exId) ? goalOf(prog, day, pit, injuries()) : null;
+  const t = { sets: target.sets || 3, min: target.min || (time ? 20 : 10), max: Math.max(target.max || (time ? 45 : 20), g?.top || 0), rest: target.rest || settings().rest || 60 };
+  const last = historyFor(exId)[0], reps = last ? last.sets.filter(isWorking).map((s) => Number(s.r) || 0) : [];
+  const away = last ? Math.floor((Date.now() - last.at) / 864e5) : 0, low = reps.length ? Math.min(...reps) : 0;
+  let r = t.min, ar, en;
+  const u = time ? ['ثانية', 'seconds'] : ['عدّة', 'reps'];
+  const nextName = (k) => { const x = g?.kind === 'rung' ? exById(g.id) : null; return x ? (k ? x.name_en : x.name_ar) : ''; };
+  const after = g ? { rung: [`كل المجاميع ${t.max} ${u[0]} وتطلع لـ «${nextName(0)}».`, `Every set at ${t.max} ${u[1]} moves you up to ${nextName(1)}.`],
+    pause: [`كل المجاميع ${t.max} وهنزوّد وقفة ثانيتين.`, `Every set at ${t.max} adds a 2-second pause.`], slow: [`كل المجاميع ${t.max} وهنبطّأ النزول لـ 3 ثواني.`, `Every set at ${t.max} slows the lowering to 3 seconds.`],
+    set: [`كل المجاميع ${t.max} وهنزوّد مجموعة.`, `Every set at ${t.max} adds a set.`], hold: [`دي أعلى درجة. ثبّت على ${t.max} ${u[0]} في كل المجاميع.`, `This is the top level. Keep every set at ${t.max} ${u[1]}.`] }[g.kind] : ['', ''];
+  if (!reps.length) { ar = `أول مرة: من ${t.min} لـ ${t.max} ${u[0]} بأداء نضيف، ووقّف وانت حاسس إن فاضلك واحدة أو اتنين بس.`; en = `First time: ${t.min} to ${t.max} clean ${u[1]}, stopping when you feel only one or two are left.`; if (time) { ar = `أول مرة: اثبت من ${t.min} لـ ${t.max} ثانية بأداء نضيف.`; en = `First time: hold ${t.min} to ${t.max} seconds with clean form.`; } } else if (away >= REPS_AWAY) { ar = `بقالك ${away} يوم من آخر مرة. ابدأ من ${t.min} ${u[0]} وارجع واحدة واحدة.`; en = `It's been ${away} days. Start from ${t.min} ${u[1]} and build back up.`; } else {
+    r = Math.min(t.max, Math.max(t.min, low + (time ? 5 : 1)));
+    ar = `حاول توصل ${r} ${u[0]} في كل مجموعة. ${after[0]}`; en = `Try for ${r} ${u[1]} on every set. ${after[1]}`;
+  }
+  const logs = Array.from({ length: t.sets }, () => ({ type: 'normal', w: 0, r, effort: null, done: false }));
+  return { ex: exId, target: t, sug: { kind: reps.length ? 'reps' : 'first', w: null, r, reason: ar, reason_en: en }, logs, ...(pit ? { stage: stageOf(pit) } : {}) };
+}
+// The item for a workout, with weights or without them.
+export const itemFor = (w, exId, target) => (isNoKit(w) ? buildNoKitItem(exId, target) : buildItem(exId, target));
+// After a no-equipment workout: the program climbs, stays or steps down. Returns what changed, and keeps it on the workout.
+export function advanceNoKit(w) {
+  const prog = w.programId ? program(w.programId) : null;
+  if (!isNoKit(w) || !prog || prog.equipment !== 'bodyweight') return [];
+  const done = {};
+  for (const it of w.items) { if (it.origEx) continue; const reps = it.logs.filter((s) => isWorking(s) && s.type !== 'drop').map((s) => Number(s.r) || 0); if (reps.length) done[it.ex] = reps; }
+  const { program: next, changes } = advance(prog, w.dayId, done, injuries());
+  saveProgram(next);
+  w.next = changes; saveWorkout(w);
+  return changes;
+}
+// «أسهل» / «أصعب» in the open workout: changes the program too. Returns the new exercise id or null.
+export function shiftRung(w, k, dir, dry = false) {
+  const it = w.items[k], prog = w.programId ? program(w.programId) : null;
+  if (!it || !prog || !isNoKit(w) || it.origEx || it.logs.some((s) => s.done)) return null;
+  const r = shift(prog, w.dayId, it.ex, dir, injuries());
+  if (!r || w.items.some((x, j) => j !== k && x.ex === r.to && x.logs.some((s) => s.done))) return null;
+  if (dry) return r.to;
+  saveProgram(r.program);
+  const before = prog.days.find((d) => d.id === w.dayId), day = r.program.days.find((d) => d.id === w.dayId);
+  // Every exercise of the day that moved with it, and has nothing logged yet, is rebuilt in place.
+  before.items.forEach((b, i) => {
+    const now = day.items[i]; if (!now || now.ex === b.ex) return;
+    const at = w.items.findIndex((x) => x.ex === b.ex && !x.logs.some((s) => s.done)); if (at < 0) return;
+    w.items[at] = { ...buildNoKitItem(now.ex, now, r.program, day, now), ...(w.items[at].ss ? { ss: true } : {}) };
+  });
+  saveWorkout(w);
+  return r.to;
+}
+
 export function startWorkout(prog, dayIdx) {
-  const day = prog ? prog.days[dayIdx] : null;
+  const day = prog ? prog.days[dayIdx] : null, noKit = prog?.equipment === 'bodyweight';
   const w = {
     id: uid('w_'), name: day ? day.name : L('تمرين حر', 'Free workout'), programId: prog?.id || null, dayId: day?.id || null, ...(prog?.equipment === 'bodyweight' ? { kit: 'none' } : {}),
     startedAt: new Date().toISOString(), finishedAt: null, cur: 0,
     // A superset and the beginner's easier swap come along from the program.
-    items: day ? day.items.map((it) => ({ ...buildItem(it.ex, it), ...(it.ss ? { ss: true } : {}), ...(it.orig ? { planOrig: it.orig } : {}) })) : []
+    items: day ? day.items.map((it) => ({ ...(noKit ? buildNoKitItem(it.ex, it, prog, day, it) : buildItem(it.ex, it)), ...(it.ss ? { ss: true } : {}), ...(it.orig ? { planOrig: it.orig } : {}) })) : []
   };
   saveWorkout(w);
   return w;
@@ -242,6 +305,7 @@ export function weekReps(offsetWeeks = 0) {
 }
 export const repsOfWorkout = (w) => workoutReps(w, exMap()).reps;
 export { isNoKit };
+export const isHomeEx = (id) => isHomeRung(id) && (exMap()[id]?.home || !finished().some((w) => !isNoKit(w) && w.items.some((it) => it.ex === id)));
 // The hardest easier rung of the same movement logged before this workout: what a new level came from.
 export function easierLogged(exId, w) {
   const ids = familyIds(exId), k = ids.indexOf(exId), t = Date.parse(w.startedAt);
