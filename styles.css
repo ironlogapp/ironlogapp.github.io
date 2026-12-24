@@ -648,4 +648,22 @@ body.ptr-snap #app > .screen > :not(.bottom-bar) { transition: transform .25s ea
 .gp-sec .gp-list { margin-top: 4px; }
 .gp-brands { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; }
 .gp-brands .chip { height: 36px; padding: 0 12px; font-size: 13px; }
+/* the same guide on iPhone */
+.gp-br { padding: 8px; gap: 8px; justify-content: flex-end; min-height: 112px; }
+.gp-br.top { justify-content: flex-start; }
+.gp-pg { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 7px; padding: 0 6px; }
+.gp-page { height: 7px; border-radius: 4px; background: var(--border); width: 75%; } .gp-page + .gp-page { width: 50%; }
+.gp-bar { display: flex; align-items: center; gap: 5px; background: var(--surface2); border-radius: 999px; padding: 5px 6px; min-height: 36px; }
+.gp-url { flex: 1; min-width: 0; font-size: 10.5px; color: var(--muted2); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gp-ib { position: relative; width: 26px; height: 26px; border-radius: 50%; background: var(--tint); color: var(--text); font-size: 14px; font-weight: 900; line-height: 1; display: flex; align-items: center; justify-content: center; flex: none; }
+.gp-ib .gp-hand { bottom: -15px; inset-inline-end: -7px; }
+.gp-tools { display: flex; align-items: center; justify-content: space-between; padding: 0 12px 6px; }
+.gp-tools i { font-style: normal; color: var(--border2); font-size: 16px; }
+.gp-add { font-style: normal; width: 15px; height: 15px; border: 1.5px solid currentColor; border-radius: 4px; font-size: 12px; font-weight: 800; line-height: 1; display: flex; align-items: center; justify-content: center; flex: none; }
+.gp-home { display: grid; grid-template-columns: repeat(2, 30px); gap: 9px; justify-content: center; align-content: center; min-height: 118px; }
+.gp-home > i { width: 30px; height: 30px; border-radius: 9px; background: var(--surface2); }
+.gp-app { position: relative; width: 30px; height: 30px; border-radius: 9px; } .gp-app img { border-radius: 9px; display: block; }
+.gp-btn.sm { font-size: 11.5px; padding: 8px; }
+.gp-banner { min-height: 118px; gap: 12px; } .gp-banner .gp-note { margin-top: 0; }
+.ask .gp-n { text-align: start; }
 @media (max-width: 350px) { .gp-n { font-size: 10.5px; } .gp-n small { font-size: 8.5px; } .gp-row { padding: 4px; } .gp-s { padding: 6px 4px 9px; } }

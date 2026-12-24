@@ -115,7 +115,8 @@ export function browserOf(ua = '') {
   // Screen too (Share → Add to Home Screen), and notifications work from there just like from Safari.
   if (ios) {
     const app = /CriOS/.test(u) ? 'chrome' : /EdgiOS/.test(u) ? 'edge' : /FxiOS/.test(u) ? 'firefox' : /OPiOS|OPT\//.test(u) ? 'opera' : 'safari';
-    return { name: app === 'safari' ? 'safari' : 'ios-other', app, ios, android: false };
+    // ver: Safari's own version. The iPhone's number in there is frozen at 18_6 since iOS 26, so it can't be used.
+    return { name: app === 'safari' ? 'safari' : 'ios-other', app, ver: app === 'safari' ? Number((/Version\/(\d+)/.exec(u) || [])[1]) || 0 : 0, ios, android: false };
   }
   if (/SamsungBrowser/.test(u)) return { name: 'samsung', ios, android };
   if (/EdgA\/|Edg\//.test(u)) return { name: 'edge', ios, android };

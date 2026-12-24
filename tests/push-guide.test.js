@@ -25,6 +25,8 @@ const UA = {
   webview: 'Mozilla/5.0 (Linux; Android 14; SM-S918B; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36',
   safari: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1',
   chromeIos: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.0.0 Mobile/15E148 Safari/604.1',
+  safari26: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1',
+  safari27: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.1 Mobile/15E148 Safari/604.1',
   desktop: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 };
 
@@ -69,15 +71,15 @@ test('guide: the right steps for each phone and browser, for men, women and in E
   assert.match(g('instagram').steps.join(' '), /فتح في Chrome/);
   assert.match(g('fbIos').steps.join(' '), /فتح في Safari/);
   assert.equal(g('safari').kind, 'ios-install');
-  assert.match(g('safari').steps.join(' '), /إضافة إلى الشاشة الرئيسية/);
-  assert.match(g('chromeIos').steps[0], /في Chrome، دوس زرار المشاركة فوق/);
+  assert.match(words(g('safari')), /إضافة إلى الشاشة الرئيسية/);
+  assert.match(g('chromeIos').main[0].text, /في Chrome، دوس زرار المشاركة فوق/);
   assert.equal(g('safari', { standalone: true }).kind, 'ios');
-  assert.match(g('safari', { standalone: true, fem: true }).steps.join(' '), /افتحي الإعدادات ← الإشعارات ← Iron Log/);
+  assert.match(words(g('safari', { standalone: true, fem: true })), /الإعدادات ← الإشعارات ← Iron Log، وشغّلي «السماح بالإشعارات»/);
   assert.equal(g('desktop').kind, 'desktop');
   for (const k of Object.keys(UA)) for (const fem of [false, true]) {
     const x = g(k, { fem });
-    assert.ok(x.title && (x.steps ? x.steps.length >= 2 : x.main.length === 2), k);
-    if (fem) assert.ok(!/ دوس | افتح | اختار | اقفل | ادخل | ضيف | اكتب /.test(' ' + words(x) + ' '), `no masculine orders for women: ${k}`);
+    assert.ok(x.title && (x.steps ? x.steps.length >= 2 : x.main.length >= 2), k);
+    if (fem) assert.ok(!/ دوس | افتح | اختار | اقفل | ادخل | ضيف | اكتب | انزل | شيل | ارجع /.test(' ' + words(x) + ' '), `no masculine orders for women: ${k}`);
   }
   setLang('en');
   assert.equal(g('samsung').title, 'Chrome works best');
@@ -92,7 +94,7 @@ test('guide: the last step is always to try a test notification; the sheet can c
     const g = G.guideFor(b);
     // Android tests with the screen locked: that's where a held-back notification shows up.
     if (b.android && b.name !== 'inapp') assert.match((g.main ? g.main.at(-1).text : g.steps.at(-1)), /دوس «جرّب إشعار» واقفل شاشة الموبايل على طول/, k);
-    else assert.match(g.steps.at(-1), /دوس «جرّب إشعار»، ولو وصلك يبقى الإشعارات شغالة/, k);
+    else assert.match(g.main ? g.main.at(-1).text : g.steps.at(-1), /دوس «جرّب إشعار»، ولو وصلك يبقى الإشعارات شغالة/, k);
     const f = G.guideFor(b, { fem: true });
     assert.match(f.main ? f.main.at(-1).text : f.steps.at(-1), /دوسي «جرّبي إشعار»/, k);
   }
@@ -105,7 +107,7 @@ test('guide: the last step is always to try a test notification; the sheet can c
   assert.match(G.testWaitSheet({ phase: 'wait', total: 90, left: 9 }, true), /خليكي هنا/);
   assert.match(G.testWaitSheet({ phase: 'arrived' }), /وصل ✅/);
   setLang('en');
-  assert.match(G.guideFor(C.browserOf(UA.safari)).steps.at(-1), /Send a test notification/);
+  assert.match(G.guideFor(C.browserOf(UA.safari)).main.at(-1).text, /Send a test notification/);
   setLang('ar');
 });
 
@@ -166,9 +168,9 @@ test('iPhone: Chrome gets its own Share step (top, next to the address); Safari 
   const ci = C.browserOf(UA.chromeIos);
   assert.equal(ci.app, 'chrome'); assert.equal(ci.name, 'ios-other');
   assert.equal(C.browserOf(UA.safari).app, 'safari');
-  assert.match(G.guideFor(ci).steps[0], /في Chrome، دوس زرار المشاركة فوق جنب العنوان/);
-  assert.match(G.guideFor(C.browserOf(UA.safari)).steps[0], /في Safari، دوس زرار المشاركة تحت/);
-  assert.match(G.guideFor(ci).steps.join(' '), /ينفع من Safari أو Chrome/);
+  assert.match(G.guideFor(ci).main[0].text, /في Chrome، دوس زرار المشاركة فوق جنب العنوان/);
+  assert.match(G.guideFor(C.browserOf(UA.safari)).main[0].text, /في Safari، دوس زرار المشاركة تحت/);
+  assert.match(words(G.guideFor(ci)), /ينفع من Safari أو Chrome/);
   assert.match(G.iosShareStep(ci, { fem: true }), /دوسي زرار المشاركة/);
   setLang('ar');
 });
@@ -210,4 +212,31 @@ test('phoneModel: asks the browser first, never takes the hidden "K" for a model
   assert.equal(await G.phoneModel({ userAgent: 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36' }), '');
   assert.equal(await G.phoneModel({ userAgent: UA.chrome }), 'SM-S918B');
   assert.equal(await G.phoneModel({ userAgent: '' }), '');
+});
+
+test('iPhone guide is drawn too, with Share where this Safari keeps it (his ask, Dec 24)', async () => {
+  const { PICS } = await import('../js/guide-pics.js');
+  const { askSheet } = await import('../js/push-ask.js');
+  const b = (k) => C.browserOf(UA[k]);
+  assert.deepEqual(['safari', 'safari26', 'safari27', 'chromeIos'].map((k) => b(k).ver), [18, 26, 27, 0]);
+  setLang('ar');
+  assert.match(G.iosShareStep(b('safari')), /زرار المشاركة تحت/);
+  assert.match(G.iosShareStep(b('safari26')), /دوس ⋯ جنب العنوان، وبعدها «مشاركة»/);
+  assert.match(G.iosShareStep(b('safari27'), { fem: true }), /دوسي ☰ جنب العنوان/);
+  for (const l of ['ar', 'en']) {
+    setLang(l);
+    for (const k of ['safari', 'safari26', 'safari27', 'chromeIos']) for (const o of [{}, { standalone: true }, { standalone: true, on: true }]) {
+      const g = G.guideFor(b(k), o);
+      for (const s of [...g.main, ...g.more.flatMap((x) => x.steps)]) assert.ok(PICS[s.pic]({ b: b(k), ios: true }).includes('class="gp"'), `${l} ${k}: ${s.text}`);
+    }
+  }
+  setLang('ar');
+  const ins = G.guideFor(b('safari27'));
+  assert.deepEqual(ins.main.map((s) => s.pic), ['iosShare', 'iosAdd', 'iosOpen', 'iosTest']); assert.deepEqual(ins.more, []);
+  assert.match(G.guideSheet(ins, '', { b: b('safari27') }), /☰/); assert.match(G.guideSheet(G.guideFor(b('safari26')), '', { b: b('safari26') }), /⋯/);
+  const off = G.guideFor(b('safari27'), { standalone: true }), on = G.guideFor(b('safari27'), { standalone: true, on: true });
+  assert.deepEqual(off.more.map((x) => x.id), ['perm', 'late']); assert.deepEqual(on.more.map((x) => x.id), ['late']);
+  assert.equal(G.firstOpen(off, 'x', false), 'perm');
+  // The screen after a workout draws the same first step on a new Safari.
+  assert.match(askSheet('install', false, false, b('safari27')), /class="gp"/); assert.doesNotMatch(askSheet('install', false, false, b('safari27')), /ask-safari/);
 });

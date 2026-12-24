@@ -12,15 +12,20 @@ const SITE = 'ironlogapp.github.io';
 // b = browserOf(user agent) from push-core; standalone = opened from the Home Screen icon; on = notifications
 // are already on here. Returns { kind, title } with the Arabic worded for him or her, and either
 //   steps: [string], a plain numbered list, or
-//   main: [step] and more: [{ id, title, steps }], Android's drawn steps (his ask, Dec 24): what everyone
+//   main: [step] and more: [{ id, title, steps }], the drawn steps for Android and iPhone (his ask, Dec 24): what everyone
 //   needs is in main, and what only some phones need opens on a tap. step = { pic, text, note } or { brand: true }.
 export function guideFor(b = { name: 'chrome' }, opts = {}) {
   const g = guideBase(b, opts);
   // The last step everywhere: try it.
-  if (g.main) g.main.push(testStep(opts.fem, opts.on)); else g.steps.push(lastStep(b, isEn(), !!opts.fem));
+  if (g.main) g.main.push(b.ios ? iosTestStep(opts.fem, opts.on) : testStep(opts.fem, opts.on)); else g.steps.push(lastStep(b, isEn(), !!opts.fem));
   return g;
 }
 // Android can hold a notification until the app is opened, so there the test is done with the screen off.
+const buttonAt = (T) => T('هتلاقي الزرار في الإعدادات ← الإشعارات.', 'هتلاقي الزرار في الإعدادات ← الإشعارات.', 'The button is in Settings → Notifications.');
+function iosTestStep(fem, on) {
+  const T = pickT(fem);
+  return { pic: 'iosTest', text: T('دوس «جرّب إشعار»، ولو وصلك يبقى الإشعارات شغالة ✅', 'دوسي «جرّبي إشعار»، ولو وصلك يبقى الإشعارات شغالة ✅', 'Tap "Send a test notification". If it shows up, notifications are working ✅'), note: on ? '' : buttonAt(T) };
+}
 function lastStep(b, en, fem) {
   if (b && b.android && b.name !== 'inapp') return testStep(fem, true).text;
   return en ? 'Then tap "Send a test notification". If it shows up, notifications are working ✅'
@@ -32,7 +37,7 @@ function testStep(fem, on) {
   return {
     pic: 'test',
     text: T('دوس «جرّب إشعار» واقفل شاشة الموبايل على طول. لو ظهر والشاشة مقفولة، يبقى كله تمام ✅', 'دوسي «جرّبي إشعار» واقفلي شاشة الموبايل على طول. لو ظهر والشاشة مقفولة، يبقى كله تمام ✅', 'Tap "Send a test notification" and lock your phone right away. If it shows up with the screen locked, everything works ✅'),
-    note: on ? '' : T('هتلاقي الزرار في الإعدادات ← الإشعارات.', 'هتلاقي الزرار في الإعدادات ← الإشعارات.', 'The button is in Settings → Notifications.')
+    note: on ? '' : buttonAt(T)
   };
 }
 
@@ -104,12 +109,17 @@ export function openLateGuide(b, opts = {}, onTest = null) {
 }
 
 // iPhone, step 1 of adding to the Home Screen: where the Share button is in this browser.
-// Chrome on iPhone has it at the top, next to the address; Safari at the bottom.
+// Chrome on iPhone has it at the top, next to the address. Safari had it at the bottom until iOS 18; since
+// iOS 26 it's inside ⋯ and since iOS 27 inside ☰, both next to the address (Apple's guide, Dec 24 2026).
 export function iosShareStep(b = {}, { fem = false } = {}) {
   const en = isEn();
   const T = (ar, arF, english) => (en ? english : fem ? arF : ar);
   const app = b.app || (b.name === 'ios-other' ? 'other' : 'safari');
   if (app === 'chrome') return T('في Chrome، دوس زرار المشاركة فوق جنب العنوان.', 'في Chrome، دوسي زرار المشاركة فوق جنب العنوان.', 'In Chrome, tap the Share button at the top, next to the address.');
+  if (app === 'safari' && b.ver >= 26) {
+    const m = b.ver >= 27 ? '☰' : '⋯';
+    return T(`في Safari، دوس ${m} جنب العنوان، وبعدها «مشاركة».`, `في Safari، دوسي ${m} جنب العنوان، وبعدها «مشاركة».`, `In Safari, tap ${m} next to the address, then "Share".`);
+  }
   if (app === 'safari') return T('في Safari، دوس زرار المشاركة تحت.', 'في Safari، دوسي زرار المشاركة تحت.', 'In Safari, tap the Share button at the bottom.');
   const name = app === 'edge' ? 'Edge' : app === 'firefox' ? 'Firefox' : app === 'opera' ? 'Opera' : T('المتصفح', 'المتصفح', 'your browser');
   return T(`في ${name}، دوس زرار المشاركة.`, `في ${name}، دوسي زرار المشاركة.`, `In ${name}, tap the Share button.`);
@@ -138,27 +148,39 @@ function guideBase(b, { standalone = false, fem = false, on = false } = {}) {
   }
 
   if (ios && !standalone) {
+    const newBar = b.name === 'safari' && b.ver >= 26;
     return {
       kind: 'ios-install',
       title: T('على الآيفون: ضيف البرنامج للشاشة الرئيسية الأول', 'على الآيفون: ضيفي البرنامج للشاشة الرئيسية الأول', 'On iPhone: add the app to your Home Screen first'),
-      steps: [
-        iosShareStep(b, { fem }),
-        T('اختار «إضافة إلى الشاشة الرئيسية» وبعدين «إضافة».', 'اختاري «إضافة إلى الشاشة الرئيسية» وبعدين «إضافة».', 'Choose "Add to Home Screen", then "Add".'),
-        T('افتح Iron Log من الأيقونة الجديدة على الشاشة.', 'افتحي Iron Log من الأيقونة الجديدة على الشاشة.', 'Open Iron Log from the new icon on your Home Screen.'),
-        T('دوس «شغّل الإشعارات» واختار «سماح».', 'دوسي «شغّلي الإشعارات» واختاري «سماح».', 'Tap "Turn on notifications" and choose "Allow".'),
-        T('محتاج iOS 16.4 أو أحدث. ينفع من Safari أو Chrome.', 'محتاجة iOS 16.4 أو أحدث. ينفع من Safari أو Chrome.', 'This needs iOS 16.4 or newer. Safari or Chrome both work.')
-      ]
+      main: [
+        { pic: 'iosShare', text: iosShareStep(b, { fem }),
+          note: `${newBar ? T('لو زرار المشاركة ظاهر قدامك، دوس عليه على طول.', 'لو زرار المشاركة ظاهر قدامك، دوسي عليه على طول.', 'If you can already see the Share button, tap it instead.') : T('محتاج iOS 16.4 أو أحدث.', 'محتاجة iOS 16.4 أو أحدث.', 'This needs iOS 16.4 or newer.')} ${T('ينفع من Safari أو Chrome.', 'ينفع من Safari أو Chrome.', 'Safari or Chrome both work.')}` },
+        { pic: 'iosAdd', text: T('انزل لتحت واختار «إضافة إلى الشاشة الرئيسية»، وبعدين «إضافة».', 'انزلي لتحت واختاري «إضافة إلى الشاشة الرئيسية»، وبعدين «إضافة».', 'Scroll down and choose "Add to Home Screen", then "Add".'),
+          note: T('لو ظهر «فتح كتطبيق ويب»، سيبه شغّال.', 'لو ظهر «فتح كتطبيق ويب»، سيبيه شغّال.', 'If you see "Open as Web App", leave it on.') },
+        { pic: 'iosOpen', text: T('افتح Iron Log من الأيقونة الجديدة، ودوس «شغّل الإشعارات» واختار «سماح».', 'افتحي Iron Log من الأيقونة الجديدة، ودوسي «شغّلي الإشعارات» واختاري «سماح».', 'Open Iron Log from its new icon, tap "Turn on notifications" and choose "Allow".') }
+      ],
+      more: []
     };
   }
 
   if (ios) {
+    const allow = { pic: 'iosAllow', text: T('الإعدادات ← الإشعارات ← Iron Log، وشغّل «السماح بالإشعارات».', 'الإعدادات ← الإشعارات ← Iron Log، وشغّلي «السماح بالإشعارات».', 'Settings → Notifications → Iron Log, and turn on "Allow Notifications".') };
+    const late = { id: 'late', title: T('الإشعار ما ظهرش أو اتأخر؟', 'الإشعار ما ظهرش أو اتأخر؟', 'Didn\'t show up, or came late?'), steps: [
+      ...(on ? [allow] : []),
+      { pic: 'iosFocus', text: T('لو بتشغّل «عدم الإزعاج» أو أي تركيز: الإعدادات ← التركيز ← عدم الإزعاج ← التطبيقات، واسمح لـ Iron Log.', 'لو بتشغّلي «عدم الإزعاج» أو أي تركيز: الإعدادات ← التركيز ← عدم الإزعاج ← التطبيقات، واسمحي لـ Iron Log.', 'If you use Do Not Disturb or another Focus: Settings → Focus → Do Not Disturb → Apps, and allow Iron Log.') },
+      { pic: 'iosSummary', text: T('الإعدادات ← الإشعارات ← الملخص المجدول. لو شغّال، شيل Iron Log منه عشان الإشعار يوصلك في وقته.', 'الإعدادات ← الإشعارات ← الملخص المجدول. لو شغّال، شيلي Iron Log منه عشان الإشعار يوصلك في وقته.', 'Settings → Notifications → Scheduled Summary. If it\'s on, take Iron Log out of it so notifications come on time.') }
+    ] };
+    if (on) return { kind: 'ios', title: T('اتأكد إن الإشعارات بتوصلك', 'اتأكدي إن الإشعارات بتوصلك', 'Check that notifications reach you'), main: [], more: [late] };
     return {
       kind: 'ios',
       title: T('تشغيل الإشعارات على الآيفون', 'تشغيل الإشعارات على الآيفون', 'Turning on notifications on iPhone'),
-      steps: [
-        T('دوس «شغّل الإشعارات» واختار «سماح».', 'دوسي «شغّلي الإشعارات» واختاري «سماح».', 'Tap "Turn on notifications" and choose "Allow".'),
-        T('لو كنت اخترت «عدم السماح» قبل كده: افتح الإعدادات ← الإشعارات ← Iron Log، وشغّل «سماح بالإشعارات».', 'لو كنتي اخترتي «عدم السماح» قبل كده: افتحي الإعدادات ← الإشعارات ← Iron Log، وشغّلي «سماح بالإشعارات».', 'If you chose "Don\'t Allow" before: open Settings → Notifications → Iron Log and turn on "Allow Notifications".'),
-        T('ارجع Iron Log ودوس «شغّل الإشعارات» تاني.', 'ارجعي Iron Log ودوسي «شغّلي الإشعارات» تاني.', 'Come back to Iron Log and tap "Turn on notifications" again.')
+      main: [{ pic: 'allow', text: T('دوس «شغّل الإشعارات» واختار «سماح».', 'دوسي «شغّلي الإشعارات» واختاري «سماح».', 'Tap "Turn on notifications" and choose "Allow".') }],
+      more: [
+        { id: 'perm', title: T('ما ظهرش طلب السماح؟', 'ما ظهرش طلب السماح؟', 'No "Allow" question?'), steps: [
+          allow,
+          { pic: 'again', text: T('ارجع Iron Log ودوس «شغّل الإشعارات» تاني.', 'ارجعي Iron Log ودوسي «شغّلي الإشعارات» تاني.', 'Come back to Iron Log and tap "Turn on notifications" again.') }
+        ] },
+        late
       ]
     };
   }
@@ -231,7 +253,7 @@ function stepHTML(s, i, st, b, fem) {
   }
   return `<li class="gp-step">${stepBody(s, b, fem, num)}</li>`;
 }
-const stepBody = (s, b, fem, num = '') => `${s.pic ? PICS[s.pic]({ app: appName(b), fem }) : ''}
+const stepBody = (s, b, fem, num = '') => `${s.pic ? PICS[s.pic]({ app: appName(b), fem, b, ios: !!b.ios }) : ''}
   <div class="gp-line">${num}<div><div class="gp-cap">${esc(s.text)}</div>${s.note ? `<div class="gp-sub">${esc(s.note)}</div>` : ''}</div></div>`;
 const listHTML = (steps, st, b, fem) => `<ol class="gp-list">${steps.map((s, i) => stepHTML(s, i, st, b, fem)).join('')}</ol>`;
 
@@ -265,7 +287,7 @@ function showGuide(g, b, reason, { fem = false } = {}, onTest = null) {
     },
     onClose: () => { alive = false; }
   });
-  if (g.main) phoneModel().then((m) => { const k = brandOf(m); if (alive && k && !st.brand) { st.brand = k; rerenderOverlays(); } });
+  if (g.main && b.android) phoneModel().then((m) => { const k = brandOf(m); if (alive && k && !st.brand) { st.brand = k; rerenderOverlays(); } });
 }
 
 // onTest: optional; shows the test button and runs it (it opens the «وصلك؟» check itself).
