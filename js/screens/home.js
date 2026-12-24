@@ -9,7 +9,7 @@ import { openGuide, guideFor, iosShareStep } from '../push-guide.js';
 import { COACH, pick } from '../coach.js';
 import { nextDayIndex, streakWeeks, streakState, weekStart, addDays, dayKey, fmtInt, fmtNum, isWorking } from '../core.js';
 import { showWeighCard, latestWeight, weightPoints } from '../body.js';
-import { suggestPlan, PLAN_VERSION } from '../plan.js';
+import { suggestPlan, isOldPlan, PLAN_VERSION } from '../plan.js';
 import { showFeedback, feedbackCard, snoozed } from '../feedback.js';
 import * as api from '../api.js';
 import * as db from '../db.js';
@@ -25,7 +25,7 @@ const isFem = () => M.settings().profile?.gender === 'female';
 
 // A suggested program made with older rules: offer the newer version. Updating keeps every logged weight,
 // and an exercise that stays in the program carries on from its last weight (history is per exercise).
-export const planIsOld = (prog, s) => !!(prog && prog.suggested && (prog.planVersion || 1) < PLAN_VERSION && s.profile && (s.planNoticeHidden || 0) < PLAN_VERSION);
+export const planIsOld = (prog, s) => !!(isOldPlan(prog) && s.profile && (s.planNoticeHidden || 0) < PLAN_VERSION);
 function planNotice() {
   return `<section class="card tint mt16">
     <div class="bold">${L('فيه نسخة أحدث من برنامجك', 'There\'s a newer version of your program')}</div>

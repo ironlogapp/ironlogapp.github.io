@@ -9,6 +9,13 @@ import { SEED_EXERCISES } from './seed.js';
 // Bump when the rules change: programs made with an older version show "a newer version of your program".
 export const PLAN_VERSION = 2;
 
+// Until Dec 24, 2026 a new suggested program was saved without its rules version, so it was offered «a newer version»
+// of itself the moment it was made. Version 2 went live on Dec 18, 2026 at 23:57 UTC, so a program with no version
+// on it is version 2 when it was made after that, and really version 1 when it was made before.
+const V2_LIVE = Date.parse('2026-12-19T00:00:00Z');
+export const planVersionOf = (prog) => prog.planVersion || (Date.parse(prog.createdAt || '') >= V2_LIVE ? 2 : 1);
+export const isOldPlan = (prog) => !!(prog && prog.suggested && planVersionOf(prog) < PLAN_VERSION);
+
 export const PLAN_SOURCES = [
   'Schoenfeld BJ, Ogborn D, Krieger JW. Sports Med 2016;46(11):1689–97 (training frequency)',
   'Schoenfeld BJ, Ogborn D, Krieger JW. J Sports Sci 2017;35(11):1073–82 (weekly sets)',

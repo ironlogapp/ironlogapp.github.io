@@ -70,6 +70,7 @@ export function cloneProgram(src, extra = {}) {
     id, name: src.name, perWeek: src.perWeek || src.days.length, author: src.author || '', handle: src.handle || '',
     fromStarter: src.starter ? src.id : (src.fromStarter || null), createdAt: new Date().toISOString(),
     days: src.days.map((d, i) => ({ id: uid('d_'), name: src.starter ? starterDayName(src, i) : d.name, items: d.items.map((it) => ({ ...it })) })),
+    ...(src.planVersion ? { planVersion: src.planVersion } : {}),   // the rules it was made with, so it isn't called old at once
     ...extra
   };
 }

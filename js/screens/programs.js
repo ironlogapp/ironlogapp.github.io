@@ -4,7 +4,7 @@ import { L, isEn } from '../i18n.js';
 import { go, render, open, close, rerenderOverlays, confirm, topbar, params } from '../kit.js';
 import { encodePlan, decodePlan } from '../core.js';
 import { STARTER_PROGRAMS, starterLevel, starterAbout, starterNote, starterDayName } from '../seed.js';
-import { suggestPlan, PLAN_VERSION } from '../plan.js';
+import { suggestPlan, isOldPlan, PLAN_VERSION } from '../plan.js';
 import * as M from '../model.js';
 import * as db from '../db.js';
 import * as api from '../api.js';
@@ -84,7 +84,7 @@ export const programDetail = {
     const back = fromWelcome ? '/programs?from=welcome' : mine ? '/settings' : '/programs';
     const fullName = { PHUL: 'Power Hypertrophy Upper Lower', PHAT: 'Power Hypertrophy Adaptive Training', PPLUL: 'Push Pull Legs Upper Lower' }[prog.name];
     // A suggested program made with older rules can be rebuilt with the newest ones at any time, also after "Later" on the home banner.
-    const canUpdate = mine && prog.suggested && (prog.planVersion || 1) < PLAN_VERSION && !!M.settings().profile;
+    const canUpdate = mine && isOldPlan(prog) && !!M.settings().profile;
     const upd = canUpdate ? `<div class="card" style="padding:14px;margin-bottom:12px"><div class="h3">${L('فيه نسخة أحدث من البرنامج ده', 'There is a newer version of this program')}</div>
       <p class="small muted mt4">${L('حدّثنا طريقة بناء البرامج المقترحة: عدد السِتات لكل عضلة، ومدة التمرين من غير الإحماء، وبديل أسهل للمبتدئ. أوزانك بتكمّل من آخر مرة.', 'We improved how suggested programs are built: sets per muscle, session time without the warm-up, and easier versions for beginners. Your weights carry on from last time.')}</p>
       <button class="btn btn-primary mt12" data-a="planUpdate">${L('حدّث برنامجي', 'Update my program')}</button></div>` : '';
