@@ -7,6 +7,7 @@ import { exName } from '../model.js';
 import { fmtInt, searchExercises } from '../core.js';
 import { SEED_EXERCISES, MUSCLES } from '../seed.js';
 import { FEMALE_IDS, yt } from '../conditioning.js';
+import { HOME_FEMALE_IDS } from '../seed-home.js';
 import * as api from '../api.js';
 import * as db from '../db.js';
 import * as sync from '../sync.js';
@@ -235,7 +236,7 @@ function videosHTML() {
     <div class="col mt8">${list.map((e) => {
       const key = fem ? FEMALE_KEY(e.id) : e.id;
       const changed = Object.prototype.hasOwnProperty.call(overrides, key);
-      const cur = changed ? overrides[key] : fem ? yt(FEMALE_IDS[e.id]) : e.video;
+      const cur = changed ? overrides[key] : fem ? yt(FEMALE_IDS[e.id] || HOME_FEMALE_IDS[e.id]) : e.video;
       return `<button class="row gap8" style="width:100%;text-align:start;min-height:56px;border-bottom:1px solid var(--surface2)" data-a="video" data-id="${e.id}">
         <span class="col grow" style="gap:2px"><span>${esc(exName(e))}</span><span class="xs muted">${MUSCLES[e.muscle]}${changed ? L(' · متعدّل', ' · edited') : ''}</span></span>
         <span class="pill sm ${cur ? 'accent' : ''}">${cur ? `${icon('video', 12)}${L('فيه فيديو', 'Has video')}` : L('مفيش', 'None')}</span></button>`;
@@ -247,7 +248,7 @@ function editVideo(id) {
   if (!e) return;
   const fem = st.vg === 'female';
   const key = fem ? FEMALE_KEY(id) : id;
-  const orig = fem ? yt(FEMALE_IDS[id]) : e.video || '';
+  const orig = fem ? yt(FEMALE_IDS[id] || HOME_FEMALE_IDS[id]) : e.video || '';
   const overrides = db.getMeta('videos', {}) || {};
   const has = Object.prototype.hasOwnProperty.call(overrides, key);
   let v = has ? overrides[key] : orig;

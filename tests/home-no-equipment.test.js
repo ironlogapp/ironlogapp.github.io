@@ -220,10 +220,10 @@ test('a counted word (cReps and its sisters) is never wrapped a second time', as
 });
 
 test('home videos: a direct video for every exercise but the self-resisted raise, never one of the women\'s', async () => {
-  const { HOME_VIDEO_IDS } = await import('../js/seed-home.js');
+  const { HOME_VIDEO_IDS, HOME_FEMALE_IDS } = await import('../js/seed-home.js');
   const { videoFor } = await import('../js/screens/exercise.js');
   const V = await import('../js/conditioning.js');
-  const women = new Set([V.FEMALE_IDS, V.WARMUP_IDS.female, V.STRETCH_IDS.female, V.CARDIO_IDS.female].flatMap((m) => Object.values(m)));
+  const women = new Set([HOME_FEMALE_IDS, V.FEMALE_IDS, V.WARMUP_IDS.female, V.STRETCH_IDS.female, V.CARDIO_IDS.female].flatMap((m) => Object.values(m)));
   const ids = HOME_EXERCISES.map((e) => e.id);
   for (const [k, v] of Object.entries(HOME_VIDEO_IDS)) { assert.ok(ids.includes(k), k); assert.match(v, /^[\w-]{11}$/, k); assert.ok(!women.has(v), k); }
   assert.deepEqual(ids.filter((id) => !HOME_VIDEO_IDS[id]), ['self_lateral']);
@@ -231,6 +231,20 @@ test('home videos: a direct video for every exercise but the self-resisted raise
     const him = videoFor(e, 'male'), her = videoFor(e, 'female'), id = HOME_VIDEO_IDS[e.id];
     if (id) assert.deepEqual(him, { url: `https://www.youtube.com/watch?v=${id}`, coach: true }, e.id);
     else assert.match(him.url, /results\?search_query=.*men$/);
+    const hers = HOME_FEMALE_IDS[e.id];
+    if (hers) assert.deepEqual(her, { url: `https://www.youtube.com/watch?v=${hers}`, coach: true }, e.id);
+    else assert.match(her.url, /results\?search_query=.*women$/, e.id);
     assert.ok(!id || !her.url.includes(id), `${e.id}: a woman got the men's video`);
+    assert.ok(!hers || !him.url.includes(hers), `${e.id}: a man got the women's video`);
   }
+});
+
+test('home videos for women: one each, a known exercise, used nowhere else; ten still search', async () => {
+  const { HOME_FEMALE_IDS } = await import('../js/seed-home.js');
+  const V = await import('../js/conditioning.js');
+  const ids = HOME_EXERCISES.map((e) => e.id), vals = Object.values(HOME_FEMALE_IDS);
+  for (const [k, v] of Object.entries(HOME_FEMALE_IDS)) { assert.ok(ids.includes(k), k); assert.match(v, /^[\w-]{11}$/, k); }
+  const others = [V.FEMALE_IDS, ...[V.WARMUP_IDS, V.STRETCH_IDS, V.CARDIO_IDS].flatMap((m) => [m.male, m.female])].flatMap((m) => Object.values(m));
+  assert.equal(new Set([...vals, ...others]).size, vals.length + new Set(others).size);
+  assert.deepEqual(ids.filter((id) => !HOME_FEMALE_IDS[id]).sort(), ['archer_push_ups', 'floor_elbow_row_straight', 'high_pike', 'incline_pike', 'self_lateral', 'slide_curl_ecc', 'sofa_tricep_ext', 'towel_lat_hold', 'towel_leg_curl', 'wall_elbow_row']);
 });

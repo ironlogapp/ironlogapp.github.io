@@ -56,6 +56,15 @@ export const HOME_VIDEO_IDS = {
   single_leg_glute_bridge: '3NXv0Nany-Q', single_leg_hip_thrust: 'zDDYguoMJTQ', hamstring_bridge: 'EcmOjf0QerE', single_leg_hamstring_bridge: 'xztnFI3Krio', hamstring_walkout: 'KUQ1RldKLHk',
   slide_curl_ecc: 'Ob1H5ALWI4o', slide_curl: 'WpeK7Widf6I', two_leg_calf_raise: 'Uyg2QR1WAq8', bent_knee_calf_raise: 'C3tLEvqrW4E',
 };
+// Women's videos: a woman on screen, shown to women only. An exercise missing here searches YouTube for a woman's video instead of showing her the men's one.
+export const HOME_FEMALE_IDS = {
+  wall_push_ups: '-KVhapnEtuk', high_incline_push_ups: 'tcyZUFe2dT4', low_incline_push_ups: 't9TocAxv-Qk', narrow_wall_push_ups: '14KwFCj4Fpk', narrow_incline_push_ups: 'jKkevhnupCQ',
+  knee_diamond_push_ups: 'IypcuKxtKTg', wall_tricep_ext: 'qTjTwHwNAaw', floor_tricep_ext: '5u1aCdsky8M', pike_push_ups: 'x7_I5SUAd00', feet_up_pike: 'FwVAPk99MdY',
+  floor_elbow_row: '9MVQjmdsrMc', prone_ytw: 'egcK49J5Q-Y', reverse_snow_angel: '8TZmPjoY6hQ', self_curl: 'XGaa-Y9kWXs', wall_lateral_hold: 'ocy3UYV3ikc',
+  chair_squat: '562ssjC1nV0', tempo_squat: 's9E_rx--V74', split_squat: 'Lwd2H1kpq4s', bw_reverse_lunge: 'xrPteyQLGAo', bw_bulgarian: 'zFbhMqkvg6o',
+  single_leg_sofa_squat: '3-ZE3O7qlw8', pistol_squat: 'V8W4rF8jmEQ', single_leg_glute_bridge: '9MmRVRSevzc', single_leg_hip_thrust: 'GoqoWSAiOsA', hamstring_bridge: '10FzCesw6Rs',
+  single_leg_hamstring_bridge: 'hIUQJ3Bn-Gw', hamstring_walkout: '8AQAavoLQgU', slide_curl: 'TtCGepVWDQc', two_leg_calf_raise: 'ENjWYJBuQfg', bent_knee_calf_raise: 'atUz_RyJgrg',
+};
 const RUNG = Object.fromEntries(Object.values(LADDERS).flat().map((x) => [x.id, x]));
 export const HOME_EXERCISES = Object.entries(ROWS).map(([id, [aliases, muscle]]) => {
   const x = RUNG[id];

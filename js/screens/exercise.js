@@ -8,6 +8,7 @@ import * as M from '../model.js';
 import { muscleCard } from '../muscles.js';
 import { machineThumb, machineInfo } from '../machines.js';
 import { FEMALE_IDS, yt } from '../conditioning.js';
+import { HOME_FEMALE_IDS } from '../seed-home.js';
 
 // The drawings and the how-to texts are about 50KB, so they load only when this page opens.
 let mods = null, loading = null;
@@ -39,7 +40,7 @@ export function videoFor(ex, gender) {
   const name = (ex.name_en || ex.name_ar || '').trim();
   if (gender === 'female') {
     const key = FEMALE_KEY(ex.id);
-    const f = Object.prototype.hasOwnProperty.call(meta, key) ? meta[key] : yt(FEMALE_IDS[ex.id]);
+    const f = Object.prototype.hasOwnProperty.call(meta, key) ? meta[key] : yt(FEMALE_IDS[ex.id] || HOME_FEMALE_IDS[ex.id]);
     if (okUrl(f)) return { url: f, coach: true };
     return { url: ytSearch(`${name} exercise form women`), coach: false };
   }
