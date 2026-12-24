@@ -2,7 +2,7 @@
 // p: { days 2-6, session 30|45|60(|75|90), level, push 'p0'..'p3', injuries[], focus[], age, missing?: ['sofa','high','towel'] }
 import { CONFIG as C } from './bw-config.js';
 import { buildWeek, finish, applyProRule, weeklyOf, setSec, nsets, directOf, isProtected, sortDay, minutes, isCompound, COMPOUND, EX, M } from './bw-engine.js';
-import { LADDERS, BASE, PAUSED, INJ_SWAP, TWIN_SWAP, zeroOff, blocked, startIndex } from './bw-ladders.js';
+import { LADDERS, BASE, PAUSED, INJ_SWAP, TWIN_SWAP, zeroOff, blocked, startIndex, BY_ID } from './bw-ladders.js';
 const LV = { beginner:'b', intermediate:'i', pro:'p' };
 export const ids = (x) => [].concat(x.id);
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -105,6 +105,8 @@ export function realMinutes(items) {
   }
   return s / 60;
 }
+// Minutes of a saved program day ({ ex, sets, rest, ss, pause }), the same way.
+export const dayMinutes = (items) => Math.round(realMinutes(items.map((it, k) => ({ ...it, ex: BY_ID[it.ex] || { id: it.ex }, ss: !!(it.ss || items[k - 1]?.ss), pair: it.ss ? k : items[k - 1]?.ss ? k - 1 : null }))));
 export function weeklyReal(days) {
   const w = Object.fromEntries(Object.keys(M).map((k) => [k, 0]));
   for (const d of days) for (const x of d.items) for (const [m, v] of Object.entries(EX[x.slot][1])) w[m] += v * x.sets;
@@ -175,7 +177,7 @@ function notesFor(p, wk, days) {
   return n;
 }
 // Every line below in Arabic and English. The user sees them while answering (time and days) and with the program.
-export const BICEPS3_NONE = { ar: 'في 3 أيام × 30 دقيقة، الباي مش بيلاقي وقت لوحده. لو الباي مهم ليك، اختار 45 دقيقة أو 4 أيام.', en: 'With 3 days of 30 minutes there is no time for biceps on their own. If biceps matter to you, pick 45 minutes or 4 days.' };
+export const BICEPS3_NONE = { ar: 'في 3 أيام × 30 دقيقة، الباي مش بيلاقي وقت لوحده. لو الباي مهم ليك، اختار 60 دقيقة أو 4 أيام.', en: 'With 3 days of 30 minutes there is no time for biceps on their own. If biceps matter to you, pick 60 minutes or 4 days.' };
 export const biceps3 = (session) => ({ ar: `في 3 أيام × ${session} دقيقة، الباي بياخد مجموعتين مرة واحدة في الأسبوع. لو الباي مهم ليك، اختار 60 دقيقة أو 4 أيام.`, en: `With 3 days of ${session} minutes, biceps get 2 sets once a week. If biceps matter to you, pick 60 minutes or 4 days.` });
 export const SHORT30 = { ar: '30 دقيقة بتغطي الأساسيات: 4 لـ 6 تمارين في اليوم، والعضلات الصغيرة بتاخد مجاميع أقل. لو تقدر تخليها 45 دقيقة، نتيجتك هتبقى أحسن.', en: '30 minutes covers the basics: 4 to 6 exercises a day, with fewer sets for the small muscles. If you can make it 45, your results will be better.' };
 export const PRO60 = { ar: 'لمستواك في 3 أو 4 أيام، 60 دقيقة أنسب: تمارين الرجل الواحدة بتاخد وقت للناحيتين.', en: 'At your level with 3 or 4 days, 60 minutes suits you better: one-leg exercises take time on both sides.' };

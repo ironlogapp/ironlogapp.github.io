@@ -6,6 +6,7 @@ import * as M from '../model.js';
 import * as push from '../push.js';
 import { nudgeKind } from '../push-core.js';
 import { openGuide, guideFor, iosShareStep } from '../push-guide.js';
+import { dayMinutes } from '../bw-plan.js';
 import { coachFor, pick } from '../coach.js';
 import { nextDayIndex, streakWeeks, streakState, weekStart, addDays, dayKey, fmtInt, fmtNum, isWorking } from '../core.js';
 import { showWeighCard, latestWeight, weightPoints } from '../body.js';
@@ -207,7 +208,8 @@ export function coachLine(fin, streak, now = Date.now()) {
   return esc(pick(B.streak_1_to_3_weeks, day + 'n'));
 }
 
-function estMinutes(day) {
+function estMinutes(day, home) {
+  if (home) return dayMinutes(day.items);
   const sec = day.items.reduce((a, it) => a + it.sets * (40 + (it.rest || 90)), 0);
   return Math.max(10, Math.round(sec / 60 / 5) * 5);
 }
@@ -265,7 +267,7 @@ export const home = {
         <div class="row between"><span class="small bold muted">${L('تمرين النهارده', 'Today\'s workout')}</span>
           ${prog.days.length > 1 ? `<button class="link" data-a="pickDay">${icon('swap', 16)}${L(isFem() ? 'غيّري التمرين' : 'غيّر التمرين', 'Change workout')}</button>` : ''}</div>
         <div class="row between mt8" style="align-items:baseline"><h2 class="h2">${en(day.name)}</h2>
-          <span class="small muted">${day.items.length ? `${cExercises(day.items.length)} · ${L(`حوالي ${n(estMinutes(day))} دقيقة`, `about ${estMinutes(day)} min`)}` : L('لسه مفيش تمارين', 'No exercises yet')}</span></div>
+          <span class="small muted">${day.items.length ? `${cExercises(day.items.length)} · ${L(`حوالي ${n(estMinutes(day, prog?.equipment === 'bodyweight'))} دقيقة`, `about ${estMinutes(day, prog?.equipment === 'bodyweight')} min`)}` : L('لسه مفيش تمارين', 'No exercises yet')}</span></div>
         <div class="mt8">${rows}${more > 0 ? `<span class="small muted3">+ ${cExercises(more)} ${L('كمان', 'more')}</span>` : ''}</div>
         <button class="btn btn-primary mt16" data-a="start" data-sfx="start" data-i="${idx}">${icon('play', 18)}${L('ابدأ التمرين', 'Start the workout')}</button>
       </section>`;

@@ -333,7 +333,7 @@ function progressDots(it, i, ex, plain = false) {
     const pop = on && flash && flash.i === i && flash.j === idx;
     return `<i class="${on ? 'on' : ''}${pop ? ' pop' : ''}"></i>`;
   }).join('');
-  const word = isTime(ex) ? secWord() : repsWord();
+  const word = isTime(ex) ? secWord() : plain && max > 10 ? L('عدّة', 'reps') : repsWord();
   return `<div class="dots-row" role="img" aria-label="${L(`${k} من ${normal.length} مجاميع وصلت ${max} ${word}`, `${k} of ${normal.length} sets reached ${max} ${word}`)}">
     <span class="dots" aria-hidden="true">${dots}</span><span class="xs muted">${plain ? (k === normal.length ? L('قفلت المدى، والمرة الجاية أصعب شوية', 'Full marks: next time gets a bit harder') : L(`عشان تطلع: كل المجاميع ${n(max)} ${word}`, `To move up: every set at ${n(max)} ${word}`)) : k === normal.length ? L('فتحت وزن جديد المرة الجاية', 'Next time you move up in weight') : L(`للوزن الجديد: كل المجاميع ${n(max)} ${word}`, `To move up: every set at ${n(max)} ${word}`)}</span></div>`;
 }

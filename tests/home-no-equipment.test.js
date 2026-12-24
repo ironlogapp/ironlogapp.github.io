@@ -10,7 +10,7 @@ const { test } = await import('node:test');
 const assert = (await import('node:assert/strict')).default;
 const { CONFIG: C } = await import('../js/bw-config.js');
 const { EX } = await import('../js/bw-engine.js');
-const { suggest, bwProgram, timeLines, homePlan, BW_PLAN_VERSION } = await import('../js/bw-plan.js');
+const { suggest, bwProgram, timeLines, homePlan, dayMinutes, BW_PLAN_VERSION } = await import('../js/bw-plan.js');
 const { LADDERS, BY_ID, INJURY, INJURIES } = await import('../js/bw-ladders.js');
 const { gaps } = await import('../js/bw-reasons.js');
 const { nextStep, endTop } = await import('../js/bw-progress.js');
@@ -185,4 +185,7 @@ test('home cardio: no machines; a knee, back or shoulder injury takes out what s
 test('questions: the place comes before the days, with three places, and the home times and push-ups only at home', async () => {
   const src = (await import('node:fs')).readFileSync(new URL('../js/screens/onboard.js', import.meta.url), 'utf8');
   assert.ok(src.indexOf('بتتمرن فين؟') < src.indexOf('هتتمرن كام يوم')); for (const v of ['gym', 'home_db', 'bodyweight']) assert.ok(src.includes(`opt('equipment', '${v}'`));
+});
+test('home shows the same minutes as the program page', () => {
+  for (const days of [2, 3, 4, 5, 6]) for (const session of [45, 60]) for (const level of Object.keys(LV)) { const r = homePlan({ ...base, days, session, level, push: 'p2' }); assert.deepEqual(r.program.days.map((d) => dayMinutes(d.items)), r.minutes); }
 });

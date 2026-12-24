@@ -185,7 +185,7 @@ export function countUp(root, fmt = (v) => String(v), ms = 650) {
   const items = els.map((el) => ({ el, to: Number(el.dataset.count) || 0, final: el.innerHTML }));
   const t0 = performance.now();
   const step = (now) => {
-    const k = Math.min(1, (now - t0) / ms);
+    const k = Math.max(0, Math.min(1, (now - t0) / ms));
     for (const it of items) {
       if (!it.el.isConnected) continue;
       if (k >= 1) it.el.innerHTML = it.final; else it.el.textContent = fmt(Math.round(it.to * ease(k)), it.el);

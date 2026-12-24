@@ -305,6 +305,8 @@ export function weekReps(offsetWeeks = 0) {
 }
 export const repsOfWorkout = (w) => workoutReps(w, exMap()).reps;
 export { isNoKit };
+// An exercise under the name the no-equipment program uses, also before that program is saved.
+export const homeEx = (id) => ({ ...exById(id), ...HOME_NAMES[id] });
 export const isHomeEx = (id) => isHomeRung(id) && (exMap()[id]?.home || !finished().some((w) => !isNoKit(w) && w.items.some((it) => it.ex === id)));
 // The hardest easier rung of the same movement logged before this workout: what a new level came from.
 export function easierLogged(exId, w) {

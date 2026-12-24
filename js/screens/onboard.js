@@ -53,7 +53,7 @@ const STEP_VIEWS = [
   () => `<h1 class="title">${L('هدفك إيه دلوقتي؟', 'What\'s your goal right now?')}</h1>
     ${group('goal', L('الهدف', 'Goal'), `<div class="col gap8">${opt('goal', 'cut', L('تنشيف', 'Cut'), L('أخس دهون وأحافظ على العضل', 'Lose fat and keep my muscle'))}${opt('goal', 'bulk', L('تضخيم', 'Bulk'), L('أزوّد عضل وقوة', 'Build muscle and strength'))}</div>`)}`,
   // 2 · experience
-  () => `<h1 class="title">${L('خبرتك في الجيم', 'Your gym experience')}</h1>
+  () => `<h1 class="title">${L('خبرتك في التمرين', 'Your gym experience')}</h1>
     ${group('years', L('بقالك قد إيه بتتمرن؟', 'How long have you been training?'), `<div class="col gap8">${[['lt1', L('أقل من سنة', 'Less than a year')], ['1to2', L('سنة لسنتين', '1 to 2 years')], ['3to5', L('3 لـ 5 سنين', '3 to 5 years')], ['5plus', L('أكتر من 5 سنين', 'More than 5 years')]].map(([k, l]) => opt('years', k, l)).join('')}</div>`)}
     ${group('level', L('مستواك', 'Your level'), `<div class="col gap8">${opt('level', 'beginner', L('مبتدئ', 'Beginner'), L('لسه بتعلّم التمارين الأساسية', 'Still learning the main lifts'))}${opt('level', 'intermediate', L('متوسط', 'Intermediate'), L('عارف التمارين وبتزوّد أوزانك بانتظام', 'You know the lifts and add weight regularly'))}${opt('level', 'pro', L('محترف', 'Pro'), L('بتتمرن من سنين: هتلاقي RPE وسوبر سِت وحاسبة الطارات وسِتات الإحماء', 'Years of training: RPE, supersets, a plate calculator and warm-up sets'))}</div>`)}`,
   // 3 · where (before the days: the time choices and the notes under them depend on it)
@@ -120,7 +120,7 @@ function resultView() {
   const prof = M.settings().profile || profileOf();
   const { program, notes, minutes } = planFor(prof);
   const days = program.days.map((d, i) => `<div class="plan-day"><div class="row between"><span class="bold"><bdi dir="ltr">${esc(d.name)}</bdi></span><span class="xs muted">${cExercises(d.items.length)} · ${L(`حوالي ${n(minutes[i])} دقيقة`, `about ${minutes[i]} min`)}</span></div>
-    <div class="small muted2 mt4">${d.items.map((it) => esc(M.exName(M.exById(it.ex)))).join(' · ')}</div></div>`).join('');
+    <div class="small muted2 mt4">${d.items.map((it) => esc(M.exName(prof.equipment === 'bodyweight' ? M.homeEx(it.ex) : M.exById(it.ex)))).join(' · ')}</div></div>`).join('');
   return `<h1 class="title">${L(`جاهز يا ${esc(prof.name)}`, `You're set, ${esc(prof.name)}`)}</h1>
     <p class="muted2 mt8">${L('ده البرنامج اللي نقترحه عليك على حسب إجاباتك.', 'Here\'s the program we suggest from your answers.')}</p>
     <div class="card glow mt16">

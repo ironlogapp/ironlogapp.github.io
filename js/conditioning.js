@@ -112,8 +112,8 @@ export const CARDIO = [
 export const HOME_CARDIO = [
   { id: 'briskwalk', ar: 'مشي سريع في الشارع', en: 'Brisk walk outside', met: 4.8, no: [], how: ['سرعة تخليك تتكلم بس بصعوبة شوية.', 'Fast enough that talking gets a little hard.'] },
   { id: 'march', ar: 'مشي في مكانك', en: 'Marching in place', met: null, no: [], how: ['ارفع ركبتك للحد المريح وحرّك دراعك، ومن غير نط.', 'Lift your knees as high as is comfortable and swing your arms, no jumping.'] },
-  { id: 'homestairs', ar: 'طلوع ونزول السلم بالراحة', en: 'Stairs, up and down at an easy pace', met: 4.5, no: ['knee'], how: ['امسك الدرابزين، ودقيقة طلوع ونزول ونص دقيقة راحة.', 'Hold the rail. One minute up and down, half a minute rest.'] },
-  { id: 'rope', ar: 'نط الحبل', en: 'Jump rope', met: 8.3, no: ['knee', 'lower_back'], how: ['30 ثانية نط و30 راحة. مفيش حبل؟ نفس الحركة من غيره.', '30 seconds on, 30 off. No rope? Do the same move without one.'] },
+  { id: 'homestairs', ar: 'طلوع ونزول السلم بالراحة', en: 'Stairs, up and down at an easy pace', met: 4.5, work: true, no: ['knee'], how: ['امسك الدرابزين، ودقيقة طلوع ونزول ونص دقيقة راحة.', 'Hold the rail. One minute up and down, half a minute rest.'] },
+  { id: 'rope', ar: 'نط الحبل', en: 'Jump rope', met: 8.3, work: true, no: ['knee', 'lower_back'], how: ['30 ثانية نط و30 راحة. مفيش حبل؟ نفس الحركة من غيره.', '30 seconds on, 30 off. No rope? Do the same move without one.'] },
   { id: 'burpee', ar: 'بيربي خفيف من غير نط', en: 'Easy burpee, no jump', met: null, no: ['knee', 'shoulder', 'lower_back'], how: ['انزل بإيدك، ارجع برجل ورا رجل، وارجع اقف. 30 ثانية شغل و30 راحة.', 'Hands down, step back one leg at a time, then stand up. 30 seconds on, 30 off.'] }
 ];
 export const homeCardio = (injuries = []) => HOME_CARDIO.filter((c) => !c.no.some((x) => injuries.includes(x)));
@@ -204,7 +204,7 @@ export function cardioCard(goal, kg, answer, gender, home = null) {
       <button class="btn btn-ghost btn-sm mt8" data-a="cardioYes">${L('غيّرت رأيي، يلا', 'Changed my mind, let\'s go')}</button></div>`;
   }
   if (home) {
-    const list = homeCardio(home.injuries).map((c) => `<li class="machine-row"><span class="col grow" style="gap:2px"><span class="bold">${esc(isEn() ? c.en : c.ar)}</span><span class="xs muted2">${esc(isEn() ? c.how[1] : A(c.how[0]))}</span>${c.met ? `<span class="xs muted">${L(`حوالي ${n(kcalPerMin(c.met, kg))} سعرة في الدقيقة`, `about ${kcalPerMin(c.met, kg)} kcal a minute`)}</span>` : ''}</span></li>`).join('');
+    const list = homeCardio(home.injuries).map((c) => `<li class="machine-row"><span class="col grow" style="gap:2px"><span class="bold">${esc(isEn() ? c.en : c.ar)}</span><span class="xs muted2">${esc(isEn() ? c.how[1] : A(c.how[0]))}</span>${c.met ? `<span class="xs muted">${L(`حوالي ${n(kcalPerMin(c.met, kg))} سعرة في ${c.work ? 'دقيقة الشغل من غير الراحة' : 'الدقيقة'}`, `about ${kcalPerMin(c.met, kg)} kcal a minute${c.work ? ' of work, rest not counted' : ''}`)}</span>` : ''}</span></li>`).join('');
     const k = Math.floor(Math.random() * HOME_CHEER_AR.length);
     return `<div class="card cond mt12" id="cardio"><div class="row gap8">${icon('flame', 18)}<span class="bold grow">${L('كارديو من غير أجهزة', 'Cardio with no machines')}</span></div>
       <p class="xs muted mt4">${plan}</p>
