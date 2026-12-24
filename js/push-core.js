@@ -80,7 +80,7 @@ export const ANNOUNCEMENTS = [
     en: { title: 'Take care with the air today 😷🤍', body: 'The air in Egypt is polluted today 🌫 Avoid training or running outdoors 🏃‍♂️, especially at night and early in the morning. If you have heart or chest problems, only go out when you must, and wear a mask 😷 May God keep you safe 🤲', bodyF: 'The air in Egypt is polluted today 🌫 Avoid training or running outdoors, especially at night and early in the morning. If you have heart or chest problems, only go out when you must, and wear a mask 😷 May God keep you safe 🤲' }
   },
   {
-    id: 'home-no-equipment-2026-12-24', at: '2026-12-24T19:38:00Z', // the no-equipment home option went live · his words (spelling tidied), approved Dec 24 «ابعت الإشعار»
+    id: 'home-no-equipment-2026-12-24', at: '2026-12-24T19:38:00Z', sent: true, // the no-equipment home option went live · his words (spelling tidied), approved Dec 24 «ابعت الإشعار» · went out 19:39Z to 208 phones (172 men incl. phones with no gender set, 36 women), never again
     ar: { title: 'جديد: اتمرن في البيت من غير معدات 🏠', titleF: 'جديد: اتمرني في البيت من غير معدات 🏠', m: 'وعشان عارفين إن أدوات التمرين في البيت ممكن متبقاش متوفرة، زودنالك أوبشن إنك تتمرن في البيت بدون أدوات خالص عشان متكسلش', f: 'وعشان عارفين إن أدوات التمرين في البيت ممكن متبقاش متوفرة، زودنالك أوبشن إنك تتمرني في البيت بدون أدوات خالص عشان متكسليش' },
     en: { title: 'New: train at home with no equipment 🏠', body: 'We know you may not have workout equipment at home, so we\'ve added an option to train at home with no equipment at all. No excuses to skip!' }
   }
