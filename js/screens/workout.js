@@ -231,7 +231,7 @@ export function openSetSheet(ctx) {
   open({
     render: () => `
       <div class="h3">${title}</div>
-      <div class="small muted mt4">${prev ? `${L('آخر مرة', 'Last time')} ${n(timeMode ? `${prev.r}s` : plain ? cReps(prev.r) : `${fmtW(prev.w, unit)} × ${prev.r}`)}` : L('أول مرة', 'First time')}${sugTxt ? ` · ${L('الاقتراح', 'Suggested')} ${n(sugTxt)}` : ''}</div>
+      <div class="small muted mt4">${prev ? `${L('آخر مرة', 'Last time')} ${plain && !timeMode ? cReps(prev.r) : n(timeMode ? `${prev.r}s` : `${fmtW(prev.w, unit)} × ${prev.r}`)}` : L('أول مرة', 'First time')}${sugTxt ? ` · ${L('الاقتراح', 'Suggested')} ${n(sugTxt)}` : ''}</div>
       <div class="seg mt16">${[['warmup', L('إحماء', 'Warm-up')], ['normal', L('مجموعة عادية', 'Normal set')], ['drop', L('دروب ست', 'Drop set')]].filter(([k]) => !plain || k !== 'drop').map(([k, l]) => `<button class="${st.type === k ? 'on' : ''}" data-a="type" data-v="${k}">${l}</button>`).join('')}</div>
       ${timeMode || plain ? '' : `<div class="small bold muted mt16">${weightLabel(ex, isEn()) || L('الوزن', 'Weight')} (${unitWord(unit)})</div>
       <div class="stepper mt8"><button data-a="w" data-d="${inc}" aria-label="${L('زوّد', 'Increase')}">${icon('plus', 26, 2.6)}</button>

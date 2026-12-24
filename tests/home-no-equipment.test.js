@@ -203,3 +203,18 @@ test('Settings > «غيّر مكان تمرينك»: from gym to no equipment, a
   safe(() => O.actions.accept()); const h = M.activeProgram(); assert.equal(h.equipment, 'bodyweight'); assert.match(h.name, /^Home/); assert.equal(M.myPrograms().length, n0 + 1); assert.ok(M.program(gym.id)); assert.equal(M.settings().profile.session, 45); assert.equal(M.settings().profile.short, true);
   M.activate(M.program(gym.id)); assert.equal(M.startWorkout(M.program(gym.id), 0).kit, undefined);
 });
+test('no screen shows code instead of a number, in both languages', async () => {
+  const p = put(homePlan({ ...base, equipment: 'bodyweight', push: 'p1' }).program); M.activate(p);
+  train(p, 0, 9, () => 9); const last = train(p, 0, 5, () => 12); M.recomputePRs(); M.startWorkout(p, 0);
+  const names = ['home', 'summary', 'history', 'progress', 'programs', 'workout', 'onboard']; const { setLang } = await import('../js/i18n.js').catch(() => ({}));
+  const seen = [];
+  for (const lang of setLang ? ['ar', 'en'] : ['ar']) { setLang?.(lang);
+    for (const f of names) { const mod = await import(`../js/screens/${f}.js`);
+      for (const [k, s] of Object.entries(mod)) { if (typeof s?.render !== 'function') continue; let out = ''; if (k !== 'workoutScreen') try { s.enter?.({ id: last.id, q: {} }); } catch {} try { out = s.render({ id: last.id, q: {} }) || ''; } catch { continue; }
+        seen.push(`${lang}:${k}`); assert.ok(!/&lt;\/?(bdi|span|b|svg)/.test(out), `${k} ${out.match(/.{80}&lt;.{40}/)?.[0]}`); } } }
+  setLang?.('ar'); for (const k of ['home', 'summary', 'history', 'workoutScreen']) assert.ok(seen.includes(`ar:${k}`), `${k} rendered: ${seen}`);
+});
+test('a counted word (cReps and its sisters) is never wrapped a second time', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs'); const dir = new URL('../js/screens/', import.meta.url);
+  for (const f of readdirSync(dir)) { const m = readFileSync(new URL(f, dir), 'utf8').match(/(?<![\w.])(?:n|en|esc)\((?:[^()]|\([^()]*\))*?\bc(?:Reps|Sets|PRs|Exercises|Workouts|Weeks|Days)\(/); assert.equal(m, null, `${f}: ${m?.[0]}`); }
+});

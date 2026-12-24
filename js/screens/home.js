@@ -260,7 +260,7 @@ export const home = {
       const day = prog.days[idx];
       const rows = day.items.slice(0, 3).map((it) => {
         const ex = M.exById(it.ex), lt = M.lastTop(it.ex);
-        return `<div class="row between small" style="padding:6px 0"><span>${esc(M.exName(ex))}</span><span class="muted">${lt ? n(ex.mode !== 'time' && prog.equipment === 'bodyweight' ? cReps(lt.r) : `${ex.mode === 'time' ? '' : fmtW(lt.w, unit) + ' × '}${lt.r}`) : L('أول مرة', 'First time')}</span></div>`;
+        return `<div class="row between small" style="padding:6px 0"><span>${esc(M.exName(ex))}</span><span class="muted">${lt ? ex.mode !== 'time' && prog.equipment === 'bodyweight' ? cReps(lt.r) : n(`${ex.mode === 'time' ? '' : fmtW(lt.w, unit) + ' × '}${lt.r}`) : L('أول مرة', 'First time')}</span></div>`;
       }).join('');
       const more = day.items.length - 3;
       today = `<section class="card glow mt16">
@@ -290,7 +290,7 @@ export const home = {
       const set = it && it.logs.filter((x) => x.pr && isWorking(x)).pop();
       const plain = w && M.isNoKit(w);
       const ex = M.exById(prs[0].ex);
-      lastPR = `${L('آخرهم:', 'Latest:')} ${esc(M.exName(ex))} ${set ? (plain && set.pr === 'rung' ? L('درجة جديدة', 'new level') : n(ex.mode === 'time' ? `${set.r}s` : plain ? cReps(set.r) : `${fmtW(set.w, unit)} × ${set.r}`)) : ''}`;
+      lastPR = `${L('آخرهم:', 'Latest:')} ${esc(M.exName(ex))} ${set ? (plain && set.pr === 'rung' ? L('درجة جديدة', 'new level') : plain && ex.mode !== 'time' ? cReps(set.r) : n(ex.mode === 'time' ? `${set.r}s` : `${fmtW(set.w, unit)} × ${set.r}`)) : ''}`;
     }
     const recent = fin.slice(0, 3).map((w) => `<a class="item" href="#/history?d=${dayKey(Date.parse(w.startedAt))}">
         <span class="badge">${icon('dumbbell', 20)}</span>
