@@ -15,6 +15,7 @@ import * as push from '../push.js';
 import { bytesToB64u, b64uToBytes } from '../push-core.js';
 import { analyze, nextBatch, batchCode, sentToday } from '../unconfirmed.js';
 import { onboardBatch, onboardStats, needsOnboard } from '../onboardmail.js';
+import { awayBatch, awayStats, isAway, lastOpen } from '../awaymail.js';
 import { feedbackAdminHTML } from '../feedback.js';
 import { usageHTML, segments, mailable, DEFAULT_FILTERS, FILTERS } from '../usage.js';
 
@@ -22,6 +23,7 @@ let keys = null;   // made on this phone, shown once, never saved anywhere
 const st = { tab: 'users', ins: null, ierr: '', pstats: null, perr: '', ploading: false, stats: null, users: null, q: '', filter: 'all', open: null, err: '', loading: false, vq: '', vg: 'male', un: null, uerr: '', ureason: 'all', um: null, umerr: '', fb: null, fberr: '', us: null, userr: '', usloading: false, uf: { ...DEFAULT_FILTERS }, useg: null, uidle: 14, umore: false };
 let usageReq = 0;
 let searchT = null;
+const LOCAL = ['unconfirmed', 'onboard', 'away'];   // filters whose whole list is already on the phone: search without asking again
 
 async function loadUnconfirmed() {
   st.loading = true; st.uerr = ''; render();
@@ -37,6 +39,7 @@ async function loadUnconfirmed() {
 async function load() {
   if (st.filter === 'unconfirmed') return loadUnconfirmed();
   if (st.filter === 'onboard') return loadOnboard();
+  if (st.filter === 'away') return loadOnboard('away_mailed');
   st.loading = true; st.err = ''; render();
   try {
     const [stats, users] = await Promise.all([api.adminStats(), api.adminUsers(st.q.trim(), st.filter)]);
@@ -61,12 +64,12 @@ async function loadFeedback() {
   catch (e) { st.fberr = (e.status === 404 || /admin_feedback|PGRST202|42883/.test(String(e.message || ''))) ? 'setup' : 'error'; }
   render();
 }
-async function loadOnboard() {
+async function loadOnboard(needs = 'onboard_mailed') {
   st.loading = true; st.umerr = ''; render();
   try {
     const [stats, um] = await Promise.all([api.adminStats(), api.adminUsersMail()]);
     st.stats = stats; st.um = um;
-    if (Array.isArray(um) && um.length && !('onboard_mailed' in um[0])) st.umerr = 'setup';
+    if (Array.isArray(um) && um.length && !(needs in um[0])) st.umerr = 'setup';
   } catch (e) {
     st.umerr = e.code === 'offline' || e.code === 'network' ? 'offline'
       : (e.status === 404 || /admin_users_mail|PGRST202|42883/.test(String(e.message || ''))) ? 'setup' : 'error';
@@ -134,8 +137,8 @@ export const admin = {
       ${insightsHTML(st.ins, { err: st.ierr })}
       ${feedbackAdminHTML(st.fb, { err: st.fberr })}
       <div class="search mt16">${icon('search', 18)}<input type="search" placeholder="${L('دوّر بالإيميل', 'Search by email')}" value="${esc(st.q)}" data-in="q" data-keep="q"></div>
-      <div class="chips mt12">${[['all', L('الكل', 'All')], ['active', L('نشط', 'Active')], ['blocked', L('مقفول', 'Blocked')], ['pro', 'Pro'], ['unconfirmed', L('ما أكدوش الكود', 'Never confirmed')], ['onboard', L('ما كمّلوش بياناتهم', 'Details not finished')]].map(([k, l]) => `<button class="chip ${st.filter === k ? 'on' : ''}" style="height:36px" data-a="filter" data-v="${k}">${k === 'pro' ? en(l) : l}</button>`).join('')}</div>
-      ${st.filter === 'unconfirmed' ? unconfirmedHTML(st.un, { err: st.uerr, loading: st.loading, q: st.q, reason: st.ureason }) : st.filter === 'onboard' ? onboardHTML(st.um, { err: st.umerr, loading: st.loading, q: st.q }) : `
+      <div class="chips mt12">${[['all', L('الكل', 'All')], ['active', L('نشط', 'Active')], ['blocked', L('مقفول', 'Blocked')], ['pro', 'Pro'], ['unconfirmed', L('ما أكدوش الكود', 'Never confirmed')], ['onboard', L('ما كمّلوش بياناتهم', 'Details not finished')], ['away', L('غابوا أسبوع', 'Away a week')]].map(([k, l]) => `<button class="chip ${st.filter === k ? 'on' : ''}" style="height:36px" data-a="filter" data-v="${k}">${k === 'pro' ? en(l) : l}</button>`).join('')}</div>
+      ${st.filter === 'unconfirmed' ? unconfirmedHTML(st.un, { err: st.uerr, loading: st.loading, q: st.q, reason: st.ureason }) : st.filter === 'onboard' ? onboardHTML(st.um, { err: st.umerr, loading: st.loading, q: st.q }) : st.filter === 'away' ? awayHTML(st.um, { err: st.umerr, loading: st.loading, q: st.q }) : `
       ${st.err ? `<div class="empty mt16">${st.err}<br><button class="link mt8" data-a="reload">${L('جرّب تاني', 'Try again')}</button></div>` : ''}
       ${st.loading && !st.users ? '<div class="center mt24"><span class="spinner"></span></div>' : ''}
       <div class="mt8">${users || (st.users && !st.err ? `<div class="empty mt16">${L('مفيش حد بالبحث ده.', 'Nobody matches this search.')}</div>` : '')}</div>
@@ -191,7 +194,7 @@ export const admin = {
       try { await navigator.clipboard.writeText(v); toast(L('اتنسخ', 'Copied')); } catch { toast(L('علّم على النص وانسخه بإيدك', 'Select the text and copy it by hand')); }
     },
     reload: () => load(),
-    q: (el) => { st.q = el.value; clearTimeout(searchT); searchT = setTimeout(() => (st.filter === 'unconfirmed' || st.filter === 'onboard' ? render() : load()), st.filter === 'unconfirmed' || st.filter === 'onboard' ? 150 : 400); },
+    q: (el) => { st.q = el.value; clearTimeout(searchT); searchT = setTimeout(() => (LOCAL.includes(st.filter) ? render() : load()), LOCAL.includes(st.filter) ? 150 : 400); },
     ureason: (el) => { st.ureason = el.dataset.v; render(); },
     bounce: async (el) => {
       const email = el.dataset.email, on = el.dataset.v === '1';
@@ -329,6 +332,27 @@ export function onboardHTML(users, state = {}) {
       ${batch.length ? batchLine(batch, 'Finish details email') : sentToday(users.map((u) => u.onboard_mailed), state.now) ? doneToday : ''}
     </div>
     <div class="mt8">${rows || `<div class="empty mt16">${L('مفيش حد بالبحث ده.', 'Nobody matches this search.')}</div>`}</div>`;
+}
+// People who haven't opened the app for more than a week: count, the «بنطمن عليك» batch, who.
+export function awayHTML(users, state = {}) {
+  if (state.err) return unconfirmedHTML(null, { err: state.err });
+  if (!users) return state.loading ? '<div class="center mt24"><span class="spinner"></span></div>' : '';
+  const now = state.now || Date.now(), s = awayStats(users, now), batch = awayBatch(users, undefined, now);
+  const q = String(state.q || '').trim().toLowerCase();
+  const group = users.filter((u) => !u.admin && !u.blocked && isAway(u, now));
+  const found = group.filter((u) => !q || u.email.includes(q) || String(u.name || '').toLowerCase().includes(q)).sort((a, b) => lastOpen(b) - lastOpen(a));
+  const rows = found.slice(0, 200).map((u) => `<div class="card mt8" style="padding:12px">
+      <div class="bold ellipsis ltr" dir="ltr" style="text-align:start">${esc(u.email)}</div>
+      <div class="xs muted mt4">${u.name ? esc(u.name) + ' · ' : ''}${L('آخر فتح:', 'Last opened')} ${dateShort(new Date(lastOpen(u)))}${u.away_mailed ? ' · ' + L('وصله الإيميل', 'Got the email') : ''}${u.bounced ? ' · ' + L('الإيميل رجع', 'Bounced') : ''}${u.optout ? ' · ' + L('رد «إلغاء»', 'Said «إلغاء»') : ''}</div>
+      ${u.optout ? '' : `<button class="link xs mt8" data-a="markMail" data-email="${esc(u.email)}" data-w="optout" data-v="1">${L('رد بـ«إلغاء»', 'Replied «إلغاء»')}</button>`}
+    </div>`).join('');
+  return `<div class="card tint mt16">
+      <div class="row between"><span class="bold">${L('مافتحوش من أكتر من أسبوع', 'Not opened for over a week')}</span><span class="bold">${n(fmtInt(s.group))}</span></div>
+      <p class="xs muted mt4">${L(`إيميل «بنطمن عليك»: اتبعت ${n(fmtInt(s.mailed))} من ${n(fmtInt(s.can))}.`, `«بنطمن عليك» email: sent ${n(fmtInt(s.mailed))} of ${n(fmtInt(s.can))}.`)}</p>
+      ${batch.length ? batchLine(batch, 'Week away email') : sentToday(users.map((u) => u.away_mailed), now) ? doneToday : ''}
+    </div>
+    <div class="mt8">${rows || `<div class="empty mt16">${group.length ? L('مفيش حد بالبحث ده.', 'Nobody matches this search.') : L('محدش غاب أسبوع لحد دلوقتي.', 'Nobody has been away for a week yet.')}</div>`}</div>
+    ${found.length > 200 ? `<p class="xs muted3 mt8">${L('بيظهر أول 200 بس.. دوّر بالاسم أو الإيميل عشان توصل لحد معيّن.', 'Only the first 200 show. Search by name or email to find someone.')}</p>` : ''}`;
 }
 const doneToday = `<p class="xs muted mt8">${L('دفعة النهارده اتبعتت، والجاية بكره.', "Today's batch went out; the next one is tomorrow.")}</p>`;
 // One batch: its size, its code and where to send it, in two lines.

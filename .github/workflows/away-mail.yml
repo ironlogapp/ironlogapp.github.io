@@ -1,0 +1,44 @@
+# Sends ONE batch (25 at most) of the one-time «بنطمن عليك 🤍» email to people who haven't opened the app
+# for more than a week. Never runs by itself: only when the admin presses Run workflow and types the batch
+# code shown in the admin panel (المستخدمين ← غابوا أسبوع). Code TEST sends the men's and the women's version
+# to the app's own mailbox only. Each person once, never to anyone who replied «إلغاء» or whose mail came
+# back. The log shows counts only.
+name: Week away email (one batch)
+
+on:
+  workflow_dispatch:
+    inputs:
+      code:
+        description: 'كود الدفعة من لوحة الأدمن (أو TEST لإيميل تجربة لإيميل البرنامج)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: away-mail
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Send one batch
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          GMAIL_USER: ironlog21@gmail.com
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          # The inbox that sends the sign-in codes: its bounces are read too (optional).
+          CODES_GMAIL_USER: ${{ vars.CODES_GMAIL_USER }}
+          CODES_GMAIL_APP_PASSWORD: ${{ secrets.CODES_GMAIL_APP_PASSWORD }}
+          BATCH_CODE: ${{ inputs.code }}
+        run: node scripts/away-mail.mjs

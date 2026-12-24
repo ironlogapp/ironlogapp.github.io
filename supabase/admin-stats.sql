@@ -163,7 +163,8 @@ end $$;
 -- ============================================================
 -- Confirmed users for the «فاضلك خطوة» email (Dec 20 2026): the admin's «ما كمّلوش بياناتهم» filter
 -- shows who never finished their details and the next batch; the GitHub sender sends it.
--- name is only used to tell who finished (the name is a required step).
+-- name is only used to tell who finished (the name is a required step), and to greet people.
+-- Dec 24 2026: also the «غابوا أسبوع» filter and its «بنطمن عليك 🤍» email (last_seen, last_sync, away_mailed).
 -- ============================================================
 create or replace function public.admin_users_mail()
 returns jsonb language plpgsql stable security definer set search_path = public as $$
@@ -175,6 +176,10 @@ begin
       'name', left(coalesce(r.data->'profile'->>'name', ''), 60),
       'gender', case when r.data->'profile'->>'gender' in ('male', 'female') then r.data->'profile'->>'gender' end,
       'blocked', p.status = 'blocked', 'admin', p.is_admin,
+      -- when they last opened the app, and when their phone last synced anything (never what it synced)
+      'last_seen', p.last_seen, 'last_sync', (select max(x.updated_at) from records x where x.user_id = u.id),
+      'followup_mailed', u.raw_app_meta_data->>'followup_sent_at',
+      'away_mailed', u.raw_app_meta_data->>'away_mail_sent_at',
       'mailed', u.raw_app_meta_data->>'users_mail_sent_at',
       'onboard_mailed', u.raw_app_meta_data->>'onboard_mail_sent_at',
       'optout', u.raw_app_meta_data->>'mail_optout',
