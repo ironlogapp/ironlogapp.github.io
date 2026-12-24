@@ -218,3 +218,19 @@ test('a counted word (cReps and its sisters) is never wrapped a second time', as
   const { readdirSync, readFileSync } = await import('node:fs'); const dir = new URL('../js/screens/', import.meta.url);
   for (const f of readdirSync(dir)) { const m = readFileSync(new URL(f, dir), 'utf8').match(/(?<![\w.])(?:n|en|esc)\((?:[^()]|\([^()]*\))*?\bc(?:Reps|Sets|PRs|Exercises|Workouts|Weeks|Days)\(/); assert.equal(m, null, `${f}: ${m?.[0]}`); }
 });
+
+test('home videos: a direct video for every exercise but the self-resisted raise, never one of the women\'s', async () => {
+  const { HOME_VIDEO_IDS } = await import('../js/seed-home.js');
+  const { videoFor } = await import('../js/screens/exercise.js');
+  const V = await import('../js/conditioning.js');
+  const women = new Set([V.FEMALE_IDS, V.WARMUP_IDS.female, V.STRETCH_IDS.female, V.CARDIO_IDS.female].flatMap((m) => Object.values(m)));
+  const ids = HOME_EXERCISES.map((e) => e.id);
+  for (const [k, v] of Object.entries(HOME_VIDEO_IDS)) { assert.ok(ids.includes(k), k); assert.match(v, /^[\w-]{11}$/, k); assert.ok(!women.has(v), k); }
+  assert.deepEqual(ids.filter((id) => !HOME_VIDEO_IDS[id]), ['self_lateral']);
+  for (const e of HOME_EXERCISES) {
+    const him = videoFor(e, 'male'), her = videoFor(e, 'female'), id = HOME_VIDEO_IDS[e.id];
+    if (id) assert.deepEqual(him, { url: `https://www.youtube.com/watch?v=${id}`, coach: true }, e.id);
+    else assert.match(him.url, /results\?search_query=.*men$/);
+    assert.ok(!id || !her.url.includes(id), `${e.id}: a woman got the men's video`);
+  }
+});

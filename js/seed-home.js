@@ -44,10 +44,22 @@ const ROWS = {
   two_leg_calf_raise: ['سمانة وزن جسم', 'legs', 'calves', ''],
   bent_knee_calf_raise: ['سمانة ركبة مثنية', 'legs', 'calves', ''],
 };
+// Men's videos (YouTube ids): a man on screen, one exercise per video. Women never get these; without an id the button searches YouTube.
+// high_pike shares the sofa pike's video (same move, higher surface); self_lateral has no good one yet.
+export const HOME_VIDEO_IDS = {
+  wall_push_ups: 'dhjjqFfUVlg', high_incline_push_ups: 'Gi9LWzlm_Mg', low_incline_push_ups: 'slkvBqMN1AM', archer_push_ups: 'MxVbNel13Ek', narrow_wall_push_ups: '1Yv9K95xdWE',
+  narrow_incline_push_ups: 'XARFPzMnEJU', knee_diamond_push_ups: '9v8lmMAfDrU', wall_tricep_ext: 'DEhqLG4ESHM', sofa_tricep_ext: 'MYw-v1WQgEk', floor_tricep_ext: 'xeftAvj2PNU',
+  high_pike: 'Dh5r4KMEKgo', incline_pike: 'Dh5r4KMEKgo', pike_push_ups: 'fXgou2W10ok', feet_up_pike: 'Z7QvNiUtjwQ', wall_elbow_row: 'ig4xHOVw7Z8',
+  floor_elbow_row: 'CG6w2BEIQS4', floor_elbow_row_straight: 'L9r8n4icv2c', prone_ytw: 'vI1084JlEjs', reverse_snow_angel: 'Q-nAkTZb49g', towel_lat_hold: 'adIl0rMwIIM',
+  self_curl: 'vn7XSCqoas8', towel_leg_curl: 'crIlyqOfHmY', wall_lateral_hold: 'uv10Ot0aPuA', chair_squat: 'Z20XNb0VdEk', tempo_squat: 'JGZb7pLYos4',
+  split_squat: 'Z180zu0Hk9k', bw_reverse_lunge: 'uHKgeIDSCYE', bw_bulgarian: '4-qkLYDckys', single_leg_sofa_squat: '-71uaSXtz3M', pistol_squat: 'NMLVft7126o',
+  single_leg_glute_bridge: '3NXv0Nany-Q', single_leg_hip_thrust: 'zDDYguoMJTQ', hamstring_bridge: 'EcmOjf0QerE', single_leg_hamstring_bridge: 'xztnFI3Krio', hamstring_walkout: 'KUQ1RldKLHk',
+  slide_curl_ecc: 'Ob1H5ALWI4o', slide_curl: 'WpeK7Widf6I', two_leg_calf_raise: 'Uyg2QR1WAq8', bent_knee_calf_raise: 'C3tLEvqrW4E',
+};
 const RUNG = Object.fromEntries(Object.values(LADDERS).flat().map((x) => [x.id, x]));
 export const HOME_EXERCISES = Object.entries(ROWS).map(([id, [aliases, muscle]]) => {
   const x = RUNG[id];
-  return { id, name_ar: x.ar, name_en: x.en, aliases, muscle, equipment: 'bodyweight', mode: x.time ? 'time' : 'added_bw', custom: false, home: true, video: '' };
+  return { id, name_ar: x.ar, name_en: x.en, aliases, muscle, equipment: 'bodyweight', mode: x.time ? 'time' : 'added_bw', custom: false, home: true, video: HOME_VIDEO_IDS[id] ? `https://www.youtube.com/watch?v=${HOME_VIDEO_IDS[id]}` : '' };
 });
 export const HOME_REGIONS = Object.fromEntries(Object.entries(ROWS).map(([id, r]) => [id, [r[2], r[3]]]));
 // The library's names for these say «دكة»; at home it is a bed or a sofa.
