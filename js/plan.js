@@ -76,7 +76,7 @@ export function suggestPlan(p) {
     return { name, items };
   });
   const mins = order.map((name) => Math.round(minutes(byName[name].items, lv)));
-  const program = { name: `${SPLIT_NAME[split]} · ${p.name}`, perWeek: days.length, author: '', handle: '', suggested: true, planVersion: PLAN_VERSION, days };
+  const program = { name: `${SPLIT_NAME[split]} · ${p.name}`, perWeek: days.length, author: '', handle: '', suggested: true, equipment: p.equipment === 'gym' ? 'gym' : 'home_db', made: { days: p.days, session: p.session }, planVersion: PLAN_VERSION, days };
   return { program, split, notes: notesFor(p, split, mins, ctx), minutes: mins };
 }
 

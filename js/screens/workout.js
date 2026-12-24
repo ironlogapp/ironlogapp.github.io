@@ -160,8 +160,10 @@ function setNumbers(logs) {
   let k = 0;
   return logs.map((s) => (s.type === 'warmup' ? null : ++k));
 }
-function prText(pr, log, ex, unit) {
+function prText(pr, log, ex, unit, noKit = false) {
   if (!pr) return '';
+  if (pr === 'rung') return L('درجة جديدة في السلم', 'A new level on the ladder');
+  if (noKit && pr === 'reps') return L('رقم قياسي جديد · أعلى عدّات في الدرجة دي', 'New PR · most reps at this level');
   const e = setE1rm(log, ex, M.bw());
   if (pr === 'time') return L('رقم قياسي جديد · أطول وقت', 'New PR · longest time');
   if (pr === 'reps') return L('رقم قياسي جديد · عدّات أكتر بنفس الوزن', 'New PR · more reps at this weight');
@@ -190,7 +192,7 @@ export function setRows(w, i, { live = true } = {}) {
       <button class="box" data-a="edit" data-i="${i}" data-j="${j}" aria-label="${L(`${esc(wTxt)} وزن المجموعة ${j + 1}`, `Set ${j + 1} weight ${esc(wTxt)}`)}">${n(wTxt)}</button>
       <button class="box" data-a="edit" data-i="${i}" data-j="${j}" aria-label="${L(`${esc(s.r ?? '—')} عدّات المجموعة ${j + 1}`, `Set ${j + 1} reps ${esc(s.r ?? '—')}`)}${s.rpe ? ` RPE ${s.rpe}` : ''}">${n(s.r ?? '—')}${s.rpe ? `<small class="rpe-tag">${n('@' + s.rpe)}</small>` : ''}</button>
       <button class="ok" data-a="ok" data-i="${i}" data-j="${j}" aria-label="${L('سجّل المجموعة', 'Log set')}">${icon('check', 20, 2.8)}</button>
-    </div>${s.done && s.pr ? `<div class="pr-line">${icon('trophy', 14)}${prText(s.pr, s, ex, unit)}</div>` : ''}`;
+    </div>${s.done && s.pr ? `<div class="pr-line">${icon('trophy', 14)}${prText(s.pr, s, ex, unit, M.isNoKit(w))}</div>` : ''}`;
   }).join('');
 }
 

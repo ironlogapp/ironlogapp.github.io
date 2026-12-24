@@ -9,6 +9,8 @@ import { uid } from './ui.js';
 import { cleanRecord } from './clean.js';
 import { upsert, latestWeight, bodyLog as bodyLogOf, weekKey } from './body.js';
 import { sfx } from './fx.js';
+import { isNoKit, workoutReps, detectNoKitPR, familyIds, rungOf } from './bw-stats.js';
+import { programKind } from './plan-update.js';
 
 // ---------- settings (synced) ----------
 export const DEFAULT_SETTINGS = {
@@ -50,7 +52,9 @@ export function exercises() {
 export const exMap = () => exercises().map;
 // The exercise's name in the current language (a custom one may only have one name).
 export const exName = (ex) => (isEn() ? ex.name_en || ex.name_ar : ex.name_ar || ex.name_en);
-export const exById = (id) => exMap()[id] || { id, name_ar: id, name_en: '', muscle: 'chest', equipment: 'machine', mode: 'total', aliases: '' };
+// A rung of the no-equipment ladders that has no library entry yet still shows its name.
+const rungEx = (id) => { const r = rungOf(id); return r ? { id, name_ar: r.ar, name_en: r.en, muscle: 'core', equipment: 'bodyweight', mode: r.time ? 'time' : 'added_bw', aliases: '' } : null; };
+export const exById = (id) => exMap()[id] || rungEx(id) || { id, name_ar: id, name_en: '', muscle: 'chest', equipment: 'machine', mode: 'total', aliases: '' };
 export function saveCustomExercise(ex) {
   return db.put('exercise', { id: ex.id || uid('c_'), name_ar: ex.name_ar, name_en: ex.name_en || '', aliases: ex.aliases || '', muscle: ex.muscle, equipment: ex.equipment, mode: ex.mode, customInc: ex.customInc || null, custom: true });
 }
@@ -68,6 +72,7 @@ export function cloneProgram(src, extra = {}) {
   const id = uid('p_');
   return {
     id, name: src.name, perWeek: src.perWeek || src.days.length, author: src.author || '', handle: src.handle || '',
+    ...(src.suggested ? { equipment: src.equipment, made: src.made, planVersion: src.planVersion } : {}),
     fromStarter: src.starter ? src.id : (src.fromStarter || null), createdAt: new Date().toISOString(),
     days: src.days.map((d, i) => ({ id: uid('d_'), name: src.starter ? starterDayName(src, i) : d.name, items: d.items.map((it) => ({ ...it })) })),
     ...extra
@@ -173,7 +178,7 @@ export function buildItem(exId, target) {
 export function startWorkout(prog, dayIdx) {
   const day = prog ? prog.days[dayIdx] : null;
   const w = {
-    id: uid('w_'), name: day ? day.name : L('تمرين حر', 'Free workout'), programId: prog?.id || null, dayId: day?.id || null,
+    id: uid('w_'), name: day ? day.name : L('تمرين حر', 'Free workout'), programId: prog?.id || null, dayId: day?.id || null, ...(prog?.equipment === 'bodyweight' ? { kit: 'none' } : {}),
     startedAt: new Date().toISOString(), finishedAt: null, cur: 0,
     // A superset and the beginner's easier swap come along from the program.
     items: day ? day.items.map((it) => ({ ...buildItem(it.ex, it), ...(it.ss ? { ss: true } : {}), ...(it.orig ? { planOrig: it.orig } : {}) })) : []
@@ -198,6 +203,7 @@ export function priorSets(exId, w, uptoItemIdx, uptoLogIdx) {
 export function prFor(w, i, j) {
   const it = w.items[i], s = it.logs[j];
   if (!isWorking(s)) return null;
+  if (isNoKit(w)) return detectNoKitPR(s, it.ex, familyIds(it.ex).flatMap((id) => priorSets(id, w, i, j).map((p) => ({ ex: id, r: p.r }))));
   return detectPR(s, exById(it.ex), bw(), priorSets(it.ex, w, i, j));
 }
 
@@ -213,7 +219,7 @@ export function recomputePRs() {
       const ex = exById(it.ex);
       prior[it.ex] = prior[it.ex] || [];
       for (const s of it.logs || []) {
-        const pr = isWorking(s) ? detectPR(s, ex, b, prior[it.ex]) : null;
+        const pr = !isWorking(s) ? null : isNoKit(w) ? detectNoKitPR(s, it.ex, familyIds(it.ex).flatMap((id) => (prior[id] || []).map((p) => ({ ex: id, r: p.r })))) : detectPR(s, ex, b, prior[it.ex]);
         const val = pr ? pr.kind : null;
         if ((s.pr || null) !== val) { s.pr = val; changed = true; }
         if (isWorking(s)) prior[it.ex].push(s);
@@ -227,6 +233,20 @@ export function recomputePRs() {
 export function weekVolume(offsetWeeks = 0) {
   const ws = addDays(weekStart(Date.now()), -7 * offsetWeeks), we = addDays(ws, 7);
   return finished().filter((w) => { const t = Date.parse(w.startedAt); return t >= ws && t < we; }).reduce((a, w) => a + volumeOf(w), 0);
+}
+// The no-equipment program counts reps: this week's, from its own workouts.
+export const noKitActive = () => programKind(activeProgram(), exMap()) === 'bodyweight';
+export function weekReps(offsetWeeks = 0) {
+  const ws = addDays(weekStart(Date.now()), -7 * offsetWeeks), we = addDays(ws, 7);
+  return finished().filter((w) => { const t = Date.parse(w.startedAt); return isNoKit(w) && t >= ws && t < we; }).reduce((a, w) => a + workoutReps(w, exMap()).reps, 0);
+}
+export const repsOfWorkout = (w) => workoutReps(w, exMap()).reps;
+export { isNoKit };
+// The hardest easier rung of the same movement logged before this workout: what a new level came from.
+export function easierLogged(exId, w) {
+  const ids = familyIds(exId), k = ids.indexOf(exId), t = Date.parse(w.startedAt);
+  for (let i = k - 1; i >= 0; i--) if (historyFor(ids[i], t, w.id).length) return ids[i];
+  return null;
 }
 export function monthPRs() {
   const d = new Date(); const ms = new Date(d.getFullYear(), d.getMonth(), 1).getTime();

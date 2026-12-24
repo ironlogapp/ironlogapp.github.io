@@ -1,5 +1,5 @@
 // Workout summary (after «خلّصت») and the 1080×1920 share card drawn on a canvas.
-import { icon, esc, n, en, fmtW, toDisp, unitWord, dateLong, plainDate, MONTHS, cSets, cPRs, cExercises, toast } from '../ui.js';
+import { icon, esc, n, en, fmtW, toDisp, unitWord, dateLong, plainDate, MONTHS, cSets, cPRs, cExercises, cReps, toast } from '../ui.js';
 import { go, params, open, close, rerenderOverlays, topOverlay } from '../kit.js';
 import { L, isEn, isFem } from '../i18n.js';
 import { workoutKcal, compareShared, itemStatus, setE1rm, effLoad, isWorking, fmtInt, fmtNum, round2, streakWeeks } from '../core.js';
@@ -10,6 +10,7 @@ import { countUp } from '../fx.js';
 import { dayFocus, stretchCard, cardioCard } from '../conditioning.js';
 import * as push from '../push.js';
 import { askSheet } from '../push-ask.js';
+import { bestOf, compareReps, rungOf } from '../bw-stats.js';
 import { openGuide } from '../push-guide.js';
 import { draw as drawStyled, STYLES, W as CW, H as CH, SCALE } from '../share-card.js';
 
@@ -49,14 +50,22 @@ function prevSameDay(w) {
   if (!w.dayId) return null;
   return M.finished().find((x) => x.id !== w.id && x.dayId === w.dayId && Date.parse(x.startedAt) < Date.parse(w.startedAt)) || null;
 }
-const fmtSet = (s, ex, unit) => (ex.mode === 'time' ? `${s.r}s` : `${fmtW(s.w, unit)} × ${s.r}`);
+// noKit: a workout from the no-equipment program shows reps, never "0 kg".
+const fmtSet = (s, ex, unit, noKit = false) => (ex.mode === 'time' ? `${s.r}s` : noKit ? `${s.r}` : `${fmtW(s.w, unit)} × ${s.r}`);
 
 // One PR entry per exercise: the best flagged set, with what it beat.
 export function prsOf(w) {
   const out = [];
-  const b = M.bw();
+  const b = M.bw(), noKit = M.isNoKit(w);
   w.items.forEach((it, i) => {
     const ex = M.exById(it.ex);
+    if (noKit) {
+      const set = bestOf(it.logs.filter((s) => s.pr)); if (!set) return;
+      const j = it.logs.indexOf(set), before = bestOf(M.priorSets(it.ex, w, i, j)), rung = rungOf(it.ex);
+      const up = it.logs.some((s) => s.pr === 'rung');
+      out.push({ i, ex, set, kind: up ? 'rung' : set.pr, before, from: up && rung ? rungOf(M.easierLogged(it.ex, w)) : null, e1rm: null });
+      return;
+    }
     let best = null;
     it.logs.forEach((s, j) => {
       if (!s.pr || !isWorking(s)) return;
@@ -88,7 +97,7 @@ function trend(exId, w, limit = 8) {
     .map((x) => {
       const sets = (x.items || []).filter((it) => it.ex === exId).flatMap((it) => it.logs || []).filter(isWorking);
       if (!sets.length) return null;
-      const v = ex.mode === 'time' ? Math.max(...sets.map((s) => s.r)) : Math.max(...sets.map((s) => setE1rm(s, ex, b) ?? effLoad(s, ex, b)));
+      const v = ex.mode === 'time' || M.isNoKit(w) ? Math.max(...sets.map((s) => s.r)) : Math.max(...sets.map((s) => setE1rm(s, ex, b) ?? effLoad(s, ex, b)));
       return { t: Date.parse(x.startedAt), v };
     }).filter(Boolean).sort((a, c) => a.t - c.t);
   return pts.slice(-limit);
@@ -136,11 +145,16 @@ export const summary = {
     if (!w) return `<div class="screen"><div class="empty">${L('التمرين ده مش موجود.', 'This workout doesn\'t exist.')}</div><a class="btn btn-outline mt16" href="#/home">${L('رجوع للرئيسية', 'Back home')}</a></div>`;
     const s = M.settings(), unit = s.unit, map = M.exMap(), b = M.bw();
     const sets = w.items.reduce((a, it) => a + it.logs.filter(isWorking).length, 0);
-    const vol = toDisp(M.volumeOf(w), unit);
+    const noKit = M.isNoKit(w);
+    const vol = noKit ? M.repsOfWorkout(w) : toDisp(M.volumeOf(w), unit);
     const prev = prevSameDay(w);
-    const cmp = compareShared(w, prev, map, b);
+    const cmp = noKit ? compareReps(w, prev, map) : compareShared(w, prev, map, b);
     let cmpHTML = '';
-    if (cmp) {
+    if (cmp && noKit) {
+      const d = cmp.diff;
+      cmpHTML = `<div class="card tint row gap8 mt12" style="padding:10px 14px">${icon('progress', 20, 2.4)}<div class="col" style="gap:0">
+        <span class="bold" style="color:var(--accent)">${d ? L(`${n(`${d > 0 ? '+' : ''}${d}`)} عدّة عن آخر ${en(prev.name)}`, `${d > 0 ? '+' : ''}${d} reps vs last ${en(prev.name)}`) : L(`نفس عدّات آخر ${en(prev.name)}`, `Same reps as last ${en(prev.name)}`)}</span><span class="small" style="color:#D8D8DB">${L('على نفس التمارين بس', 'On the same exercises only')}</span></div></div>`;
+    } else if (cmp) {
       const pct = Math.round(cmp.pct);
       const diff = Math.round(Math.abs(toDisp(cmp.diff, unit)));
       const head = pct !== 0 ? L(`${n(`${pct > 0 ? '+' : ''}${pct}%`)} حجم عن آخر ${en(prev.name)}`, `${pct > 0 ? '+' : ''}${pct}% volume vs last ${en(prev.name)}`) : L(`نفس حجم آخر ${en(prev.name)}`, `Same volume as last ${en(prev.name)}`);
@@ -154,14 +168,16 @@ export const summary = {
     const lines = COACH.workout_summary[kind];
     const prCards = prs.map((x, k) => {
       let sub = '';
-      if (x.kind === 'reps' && x.before) sub = L(`${n(`+${x.set.r - x.before.r}`)} عدّة بنفس الوزن`, `+${x.set.r - x.before.r} reps at the same weight`);
+      if (x.kind === 'rung') sub = L('درجة جديدة', 'New level');
+      else if (noKit && x.kind === 'reps') sub = L('أعلى عدّات في الدرجة دي', 'Most reps at this level');
+      else if (x.kind === 'reps' && x.before) sub = L(`${n(`+${x.set.r - x.before.r}`)} عدّة بنفس الوزن`, `+${x.set.r - x.before.r} reps at the same weight`);
       else if (x.kind === 'time') sub = L('أطول وقت', 'Longest time');
       else if (x.e1rm != null) sub = L(`${en('1RM')} تقديري ${n(Math.round(toDisp(x.e1rm, unit)))}`, `Est. ${en('1RM')} ${Math.round(toDisp(x.e1rm, unit))}`);
       else sub = L('أتقل وزن', 'Heaviest weight');
       return `<div class="card row between rise" style="padding:12px 14px;animation-delay:${280 + k * 50}ms">
         <div class="col" style="gap:2px"><span class="bold">${esc(M.exName(x.ex))}</span>
-          <span class="small muted">${x.before ? `${L('قبلها', 'Before')} ${n(fmtSet(x.before, x.ex, unit))}` : L('أول مرة', 'First time')}</span></div>
-        <div class="col" style="gap:2px;align-items:flex-start"><span style="font-size:20px;font-weight:800;color:var(--accent)">${n(fmtSet(x.set, x.ex, unit))}</span>
+          <span class="small muted">${x.from ? `${L('قبلها', 'Before')} ${esc(isEn() ? x.from.en : x.from.ar)}` : x.before ? `${L('قبلها', 'Before')} ${n(fmtSet(x.before, x.ex, unit, noKit))}` : L('أول مرة', 'First time')}</span></div>
+        <div class="col" style="gap:2px;align-items:flex-start"><span style="font-size:20px;font-weight:800;color:var(--accent)">${noKit && x.ex.mode !== 'time' ? cReps(x.set.r) : n(fmtSet(x.set, x.ex, unit))}</span>
           <span class="xs" style="color:#C9C9CC">${sub}</span></div></div>`;
     }).join('');
     const rest = w.items.map((it, i) => ({ it, i })).filter(({ i }) => !prIdx.has(i));
@@ -182,7 +198,7 @@ export const summary = {
         pill = `<span class="pill sm ${st.dir === 'up' ? 'up' : st.dir === 'down' ? 'down' : ''}">${txt}</span>`;
       }
       return `<div class="row gap8" style="height:40px;border-bottom:1px solid var(--surface2)"><span class="grow">${esc(M.exName(ex))}</span>
-        ${top ? `<span class="xs muted">${L('أعلى', 'Top')} ${n(fmtSet(top, ex, unit))}</span>` : ''}${pill}</div>`;
+        ${top ? `<span class="xs muted">${L('أعلى', 'Top')} ${n(fmtSet(top, ex, unit, noKit))}</span>` : ''}${pill}</div>`;
     }).join('');
     const more = rest.length - shown.length;
     return `<div class="screen" style="display:flex;flex-direction:column;min-height:100dvh">
@@ -193,7 +209,7 @@ export const summary = {
         <span class="small muted">${en(w.name)} · ${dateLong(w.startedAt)}</span></div>
       <div class="grid3 mt16">
         <div class="stat center" style="align-items:center"><span class="n" data-count="${M.durationMin(w)}">${n(M.durationMin(w))}</span><span class="l">${L('دقيقة', 'min')}</span></div>
-        <div class="stat center" style="align-items:center"><span class="n" data-count="${Math.round(vol)}" data-fmt="int">${n(fmtInt(vol))}</span><span class="l">${L(`${unitWord(unit)} حجم كلي`, `${unitWord(unit)} total volume`)}</span></div>
+        <div class="stat center" style="align-items:center"><span class="n" data-count="${Math.round(vol)}" data-fmt="int">${n(fmtInt(vol))}</span><span class="l">${noKit ? L('عدّة في التمرينة', 'total reps') : L(`${unitWord(unit)} حجم كلي`, `${unitWord(unit)} total volume`)}</span></div>
         <div class="stat center" style="align-items:center"><span class="n" data-count="${sets}">${n(sets)}</span><span class="l">${L(sets === 1 || sets > 10 ? 'مجموعة' : 'مجاميع', sets === 1 ? 'set' : 'sets')}</span></div>
       </div>
       ${kcalCard(w)}
@@ -232,11 +248,11 @@ const fmtSetTxt = (s, ex, unit) => (ex.mode === 'time' ? `${s.r}s` : `${toDisp(s
 
 // The best working set of every exercise in the workout, heaviest first (for the card with no PR).
 export function topLifts(w, limit = 4) {
-  const b = M.bw();
+  const b = M.bw(), noKit = M.isNoKit(w);
   return (w.items || []).map((it) => {
     const ex = M.exById(it.ex);
     const top = (it.logs || []).filter(isWorking).reduce((a, s2) => (!a || effLoad(s2, ex, b) > effLoad(a, ex, b) || (effLoad(s2, ex, b) === effLoad(a, ex, b) && s2.r > a.r) ? s2 : a), null);
-    return top ? { ex, set: top, load: ex.mode === 'time' ? 0 : effLoad(top, ex, b) } : null;
+    return top ? { ex, set: top, load: ex.mode === 'time' ? 0 : noKit ? top.r : effLoad(top, ex, b) } : null;
   }).filter(Boolean).sort((a, c) => c.load - a.load).slice(0, limit);
 }
 
@@ -249,24 +265,26 @@ export function cardData(w, prs = []) {
   const pr = prs[0];
   const sets = w.items.reduce((a, it) => a + it.logs.filter(isWorking).length, 0);
   const streak = streakWeeks(M.finished().map((x) => Date.parse(x.startedAt)), Date.parse(w.startedAt));
+  const noKit = M.isNoKit(w), repsTxt = (s, ex) => (ex.mode === 'time' ? `${s.r}s` : pc(s.r, 'عدّة', 'عدّتين', 'عدّات', 'عدّة', 'rep', 'reps'));
+  const val = (s, ex) => (noKit ? repsTxt(s, ex) : fmtSetTxt(s, ex, unit));
   const pts = pr ? trend(pr.ex.id, w) : [];
   return {
-    en: EN, unit, unitTxt: unitWord(unit),
+    en: EN, unit, unitTxt: noKit ? L('عدّة', 'reps') : unitWord(unit),
     date: EN ? `${MONTHS[d0.getMonth()]} ${d0.getDate()}, ${d0.getFullYear()}` : `${d0.getDate()} ${MONTHS[d0.getMonth()]} ${d0.getFullYear()}`,
     prLabel: prs.length === 1 ? L('رقم قياسي جديد', 'NEW PR') : pc(prs.length, '', 'رقمين قياسيين جداد', 'أرقام قياسية جديدة', 'رقم قياسي جديد', 'NEW PR', 'NEW PRs'),
-    doneLabel: L('خلّصت تمرينة', 'WORKOUT DONE'), volumeLabel: L('حجم التمرينة', 'total volume'), minLabel: L('دقيقة', 'min'),
+    doneLabel: L('خلّصت تمرينة', 'WORKOUT DONE'), volumeLabel: noKit ? L('مجموع عدّات التمرينة', 'total reps') : L('حجم التمرينة', 'total volume'), minLabel: L('دقيقة', 'min'),
     pr: pr ? {
       name: M.exName(pr.ex),
-      big: pr.ex.mode === 'time' ? String(pr.set.r) : String(toDisp(pr.set.w, unit)),
-      bigUnit: pr.ex.mode === 'time' ? L('ثانية', 'sec') : unitWord(unit),
-      reps: pr.ex.mode === 'time' ? '' : reps(pr.set.r),
+      big: pr.ex.mode === 'time' || noKit ? String(pr.set.r) : String(toDisp(pr.set.w, unit)),
+      bigUnit: pr.ex.mode === 'time' ? L('ثانية', 'sec') : noKit ? L('عدّة', 'reps') : unitWord(unit),
+      reps: noKit ? (pr.kind === 'rung' ? L('درجة جديدة', 'New level') : L('أعلى عدّات', 'Most reps')) : pr.ex.mode === 'time' ? '' : reps(pr.set.r),
       e1rm: pr.ex.mode !== 'time' && pr.e1rm != null ? (EN ? `Est. 1RM: ${Math.round(toDisp(pr.e1rm, unit))} ${unitWord(unit)}` : `1RM تقديري: ${Math.round(toDisp(pr.e1rm, unit))} ${unitWord(unit)}`) : ''
     } : null,
-    extras: prs.slice(1, 3).map((x) => [M.exName(x.ex), fmtSetTxt(x.set, x.ex, unit)]),
+    extras: prs.slice(1, 3).map((x) => [M.exName(x.ex), val(x.set, x.ex)]),
     more: prs.length > 3 ? L(`+ ${prs.length - 3} كمان`, `+ ${prs.length - 3} more`) : '',
-    workout: { name: String(w.name || ''), minutes: M.durationMin(w), volume: Math.round(toDisp(M.volumeOf(w), unit)).toLocaleString('en-US'), sets,
+    workout: { name: String(w.name || ''), minutes: M.durationMin(w), volume: Math.round(noKit ? M.repsOfWorkout(w) : toDisp(M.volumeOf(w), unit)).toLocaleString('en-US'), sets,
       setsTxt: L(sets === 1 || sets > 10 ? 'مجموعة' : 'مجاميع', sets === 1 ? 'set' : 'sets') },
-    lifts: topLifts(w, 4).map((x) => [M.exName(x.ex), fmtSetTxt(x.set, x.ex, unit)]),
+    lifts: topLifts(w, 4).map((x) => [M.exName(x.ex), val(x.set, x.ex)]),
     streak, streakTxt: pc(streak, '', 'أسبوعين', 'أسابيع', 'أسبوع', 'week', 'weeks'),
     trend: pts.map((p) => p.v),
     trendTxt: EN ? `Last ${pts.length} workouts` : pts.length >= 3 ? `آخر ${pts.length} تمرينات` : 'آخر تمرينين'

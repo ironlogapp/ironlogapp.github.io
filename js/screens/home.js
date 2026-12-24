@@ -1,5 +1,5 @@
 // Home: today's workout (or resume), week strip, streak, quick stats, recent workouts.
-import { icon, esc, toast, en, n, toDisp, fromDisp, unitWord, WEEK_SHORT, WEEKDAYS, MONTHS, cExercises, cWeeks, cDays, fmtW } from '../ui.js';
+import { icon, esc, toast, en, n, toDisp, fromDisp, unitWord, WEEK_SHORT, WEEKDAYS, MONTHS, cExercises, cWeeks, cDays, cReps, fmtW } from '../ui.js';
 import { go, render, nav, open, close, confirm } from '../kit.js';
 import { L } from '../i18n.js';
 import * as M from '../model.js';
@@ -9,7 +9,8 @@ import { openGuide, guideFor, iosShareStep } from '../push-guide.js';
 import { COACH, pick } from '../coach.js';
 import { nextDayIndex, streakWeeks, streakState, weekStart, addDays, dayKey, fmtInt, fmtNum, isWorking } from '../core.js';
 import { showWeighCard, latestWeight, weightPoints } from '../body.js';
-import { suggestPlan, PLAN_VERSION } from '../plan.js';
+import { PLAN_VERSION } from '../plan.js';
+import { isOldPlan, versionFor, programKind, updatedProgram } from '../plan-update.js';
 import { showFeedback, feedbackCard, snoozed } from '../feedback.js';
 import * as api from '../api.js';
 import * as db from '../db.js';
@@ -25,7 +26,8 @@ const isFem = () => M.settings().profile?.gender === 'female';
 
 // A suggested program made with older rules: offer the newer version. Updating keeps every logged weight,
 // and an exercise that stays in the program carries on from its last weight (history is per exercise).
-export const planIsOld = (prog, s) => !!(prog && prog.suggested && (prog.planVersion || 1) < PLAN_VERSION && s.profile && (s.planNoticeHidden || 0) < PLAN_VERSION);
+// Each kind of program (gym, home dumbbells, no equipment) has its own version, and updates only from its own kind.
+export const planIsOld = (prog, s) => !!(isOldPlan(prog, M.exMap()) && s.profile && (programKind(prog, M.exMap()) === 'bodyweight' || (s.planNoticeHidden || 0) < versionFor(programKind(prog, M.exMap()))));
 function planNotice() {
   return `<section class="card tint mt16">
     <div class="bold">${L('فيه نسخة أحدث من برنامجك', 'There\'s a newer version of your program')}</div>
@@ -256,7 +258,7 @@ export const home = {
       const day = prog.days[idx];
       const rows = day.items.slice(0, 3).map((it) => {
         const ex = M.exById(it.ex), lt = M.lastTop(it.ex);
-        return `<div class="row between small" style="padding:6px 0"><span>${esc(M.exName(ex))}</span><span class="muted">${lt ? n(`${ex.mode === 'time' ? '' : fmtW(lt.w, unit) + ' × '}${lt.r}`) : L('أول مرة', 'First time')}</span></div>`;
+        return `<div class="row between small" style="padding:6px 0"><span>${esc(M.exName(ex))}</span><span class="muted">${lt ? n(ex.mode !== 'time' && prog.equipment === 'bodyweight' ? cReps(lt.r) : `${ex.mode === 'time' ? '' : fmtW(lt.w, unit) + ' × '}${lt.r}`) : L('أول مرة', 'First time')}</span></div>`;
       }).join('');
       const more = day.items.length - 3;
       today = `<section class="card glow mt16">
@@ -275,7 +277,8 @@ export const home = {
     }
 
     // stats
-    const vThis = M.weekVolume(0), vLast = M.weekVolume(1);
+    const noKit = M.noKitActive(); // no-equipment program: reps in place of kilos
+    const vThis = noKit ? M.weekReps(0) : M.weekVolume(0), vLast = noKit ? M.weekReps(1) : M.weekVolume(1);
     const pct = vLast > 0 ? Math.round(((vThis - vLast) / vLast) * 100) : null;
     const prs = M.monthPRs();
     let lastPR = '';
@@ -283,13 +286,14 @@ export const home = {
       const w = fin.find((x) => Date.parse(x.startedAt) === prs[0].at);
       const it = w && w.items.find((i) => i.ex === prs[0].ex);
       const set = it && it.logs.filter((x) => x.pr && isWorking(x)).pop();
+      const plain = w && M.isNoKit(w);
       const ex = M.exById(prs[0].ex);
-      lastPR = `${L('آخرهم:', 'Latest:')} ${esc(M.exName(ex))} ${set ? n(ex.mode === 'time' ? `${set.r}s` : `${fmtW(set.w, unit)} × ${set.r}`) : ''}`;
+      lastPR = `${L('آخرهم:', 'Latest:')} ${esc(M.exName(ex))} ${set ? (plain && set.pr === 'rung' ? L('درجة جديدة', 'new level') : n(ex.mode === 'time' ? `${set.r}s` : plain ? cReps(set.r) : `${fmtW(set.w, unit)} × ${set.r}`)) : ''}`;
     }
     const recent = fin.slice(0, 3).map((w) => `<a class="item" href="#/history?d=${dayKey(Date.parse(w.startedAt))}">
         <span class="badge">${icon('dumbbell', 20)}</span>
         <div class="grow col" style="gap:2px"><bdi dir="ltr" class="bold" style="text-align:start">${esc(w.name)}</bdi><span class="small muted">${WEEKDAYS[new Date(w.startedAt).getDay()]} · ${n(M.durationMin(w))} ${L('دقيقة', 'min')}</span></div>
-        <span class="small muted">${n(fmtInt(toDisp(M.volumeOf(w), unit)))} ${unitWord(unit)}</span></a>`).join('');
+        <span class="small muted">${M.isNoKit(w) ? cReps(M.repsOfWorkout(w)) : `${n(fmtInt(toDisp(M.volumeOf(w), unit)))} ${unitWord(unit)}`}</span></a>`).join('');
 
     return `<div class="screen with-nav">
       <div class="row between">
@@ -307,7 +311,7 @@ export const home = {
       ${!open_ && (weigh.saved || showWeighCard(s, now)) ? weighCard(s) : ''}
       <a class="help-link" href="#/help">${icon('info', 16)}${L('مش في المود أو عندك مشكلة النهارده؟', 'Not in the mood or stuck on something today?')}</a>
       <div class="grid2 mt12">
-        <div class="stat"><span class="l">${L('حجم الأسبوع', 'Weekly volume')}</span><span class="n">${n(fmtInt(toDisp(vThis, unit)))} <span class="small muted">${unitWord(unit)}</span></span>
+        <div class="stat"><span class="l">${noKit ? L('عدّات الأسبوع', 'Reps this week') : L('حجم الأسبوع', 'Weekly volume')}</span><span class="n">${noKit ? `${n(fmtInt(vThis))} <span class="small muted">${L('عدّة', 'reps')}</span>` : `${n(fmtInt(toDisp(vThis, unit)))} <span class="small muted">${unitWord(unit)}</span>`}</span>
           <span class="xs ${pct > 0 ? 'accent' : 'muted'}">${pct == null ? L('أول أسبوع ليك', 'Your first week') : L(`${n((pct > 0 ? '+' : '') + pct + '%')} عن الأسبوع اللي فات`, `${(pct > 0 ? '+' : '') + pct}% vs last week`)}</span></div>
         <div class="stat"><span class="l">${L('أرقام قياسية الشهر ده', 'PRs this month')}</span><span class="n">${n(prs.length)}</span>
           <span class="xs muted ellipsis">${prs.length ? lastPR : L('لسه.. أول واحد جاي', 'None yet.. the first one is coming')}</span></div>
@@ -320,8 +324,7 @@ export const home = {
     planUpdate: () => {
       const s = M.settings(), prog = M.activeProgram();
       if (!prog || !s.profile || M.openWorkout()) return;
-      const { program } = suggestPlan(s.profile);
-      M.saveProgram({ ...prog, name: program.name, perWeek: program.perWeek, planVersion: PLAN_VERSION, days: M.cloneProgram(program).days });
+      M.saveProgram(updatedProgram(prog, s.profile, M.exMap(), M.cloneProgram));
       chosenDay = null;
       toast(L('برنامجك اتحدّث.', 'Your program is updated.'));
       render();

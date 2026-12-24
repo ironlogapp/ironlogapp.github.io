@@ -1,5 +1,5 @@
 // History: month calendar of training days, and the chosen day's workouts (edit / delete).
-import { icon, esc, n, en, fmtW, toDisp, unitWord, MONTHS, WEEK_SHORT, dateLong, cWorkouts, cExercises, toast } from '../ui.js';
+import { icon, esc, n, en, fmtW, toDisp, unitWord, MONTHS, WEEK_SHORT, dateLong, cWorkouts, cExercises, cReps, toast } from '../ui.js';
 import { nav, go, render, confirm } from '../kit.js';
 import { L } from '../i18n.js';
 import { dayKey, satIndex, isWorking, fmtInt } from '../core.js';
@@ -36,14 +36,14 @@ export const history = {
     const cards = sel.map((w) => {
       const lines = w.items.slice(0, 4).map((it) => {
         const ex = M.exById(it.ex);
-        const sets = it.logs.filter(isWorking).map((s) => (ex.mode === 'time' ? `${s.r}s` : `${fmtW(s.w, unit)}×${s.r}`)).join(' · ');
+        const sets = it.logs.filter(isWorking).map((s) => (ex.mode === 'time' ? `${s.r}s` : M.isNoKit(w) ? `${s.r}` : `${fmtW(s.w, unit)}×${s.r}`)).join(' · ');
         return `<div class="row between" style="min-height:38px;border-top:1px solid var(--surface2);gap:8px"><span>${esc(M.exName(ex))}</span><span class="small muted" style="text-align:end">${n(sets || '—')}</span></div>`;
       }).join('');
       const more = w.items.length - 4;
       return `<section class="card mt12" style="border-radius:18px">
         <div class="row between" style="align-items:flex-start">
           <div class="col" style="gap:2px"><span class="small muted">${dateLong(w.startedAt)}</span><h2 class="h2">${en(w.name)}</h2>
-            <span class="small" style="color:#C9C9CC">${n(M.durationMin(w))} ${L('دقيقة', 'min')} · ${n(fmtInt(toDisp(M.volumeOf(w), unit)))} ${unitWord(unit)}</span></div>
+            <span class="small" style="color:#C9C9CC">${n(M.durationMin(w))} ${L('دقيقة', 'min')} · ${M.isNoKit(w) ? cReps(M.repsOfWorkout(w)) : `${n(fmtInt(toDisp(M.volumeOf(w), unit)))} ${unitWord(unit)}`}</span></div>
           <div class="row gap6"><button class="btn btn-soft btn-xs" data-a="edit" data-id="${esc(w.id)}">${icon('edit', 15)}${L('عدّل', 'Edit')}</button>
             <button class="icon-btn" style="width:40px;height:40px" data-a="del" data-id="${esc(w.id)}" aria-label="${L('امسح التمرين ده', 'Delete this workout')}">${icon('trash', 16)}</button></div>
         </div>
