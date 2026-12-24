@@ -202,7 +202,7 @@ export function bwProgram(p) {
   const session = homeSession(p);
   const r = suggest({ ...p, session, push: p.push || { beginner: 'p1', intermediate: 'p2', pro: 'p3' }[p.level] || 'p1' });
   const days = r.days.map((d) => ({ name: d.name, items: d.items.map((x, i) => ({ ex: x.ex.id, sets: x.sets, min: x.min, max: x.max, rest: x.rest, fam: x.slot, ...(x.pause ? { pause: true } : {}), ...(x.ss && d.items[i + 1]?.pair === x.pair ? { ss: true } : {}) })) }));
-  return { program: { name: `${SPLIT_NAME[r.wk.split]} · ${p.name}`, perWeek: days.length, author: '', handle: '', suggested: true, equipment: 'bodyweight', made: { days: p.days, session }, planVersion: BW_PLAN_VERSION, days },
+  return { program: { name: `Home · ${SPLIT_NAME[r.wk.split]} · ${p.name}`, perWeek: days.length, author: '', handle: '', suggested: true, equipment: 'bodyweight', made: { days: p.days, session }, planVersion: BW_PLAN_VERSION, days },
     minutes: r.days.map((d) => Math.round(d.min)), warmup: C.time.warmupLine, notes: r.notes.map((k) => (k === 'biceps3none' ? BICEPS3_NONE : biceps3(session))), split: r.wk.split };
 }
 // The lines under the days and time answers, before the program is built (glal, Dec 24). p: what is answered so far.

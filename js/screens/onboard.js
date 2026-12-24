@@ -18,7 +18,7 @@ function fresh() {
   return {
     step: 0, unit, err: {},
     a: p ? {
-      name: p.name, age: String(p.age), height: String(p.height), weight: String(toDisp(p.weight, unit)), gender: p.gender, goal: p.goal,
+      name: p.name, age: String(p.age), height: String(p.height), weight: String(toDisp(s.bodyWeight || p.weight, unit)), gender: p.gender, goal: p.goal,
       years: p.years, level: p.level, days: p.days, session: p.short && p.equipment === 'bodyweight' ? 30 : p.session, equipment: p.equipment, push: p.push || null,
       injuries: [...p.injuries], focus: [...p.focus]
     } : { name: '', age: '', height: '', weight: s.bodyWeight ? String(toDisp(s.bodyWeight, unit)) : '', gender: null, goal: null, years: null, level: null, days: null, session: null, equipment: null, push: null, injuries: [], focus: [] }

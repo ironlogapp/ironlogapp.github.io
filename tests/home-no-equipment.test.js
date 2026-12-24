@@ -189,3 +189,17 @@ test('questions: the place comes before the days, with three places, and the hom
 test('home shows the same minutes as the program page', () => {
   for (const days of [2, 3, 4, 5, 6]) for (const session of [45, 60]) for (const level of Object.keys(LV)) { const r = homePlan({ ...base, days, session, level, push: 'p2' }); assert.deepEqual(r.program.days.map((d) => dayMinutes(d.items)), r.minutes); }
 });
+test('Settings > «غيّر مكان تمرينك»: from gym to no equipment, and back, with both programs kept', async () => {
+  const { onboard: O } = await import('../js/screens/onboard.js'); const tap = (k, v, num) => O.actions.set({ dataset: { f: k, v: String(v), ...(num ? { num: '1' } : {}) } });
+  globalThis.scrollTo = () => {}; globalThis.requestAnimationFrame = (f) => f(); globalThis.history = { replaceState() {}, pushState() {} };
+  M.saveSettings({ profile: { ...base, equipment: 'gym', session: 90 } }); M.activate(M.program(gym.id)); const n0 = M.myPrograms().length;
+  O.enter(); O.actions.prev(); const safe = (f) => { try { f(); } catch (e) { if (!/innerHTML|null|not a function/.test(String(e))) throw e; } };
+  for (let i = 0; i < 3; i++) safe(() => O.actions.next());
+  safe(() => tap('equipment', 'bodyweight')); let v = strip(O.render()); assert.match(v, /بتتمرن فين/); assert.match(v, /كام ضغطة/);
+  safe(() => O.actions.next()); assert.match(strip(O.render()), /بتتمرن فين/, 'the push-up answer is needed');
+  safe(() => tap('push', 'p1')); safe(() => O.actions.next()); v = strip(O.render()); assert.match(v, /30\s+دقيقة/); assert.ok(!/90\s+دقيقة/.test(v));
+  safe(() => O.actions.next()); assert.match(strip(O.render()), /كام يوم/, '90 minutes has to be picked again');
+  safe(() => tap('session', 30, true)); safe(() => O.actions.next()); safe(() => O.actions.next()); v = strip(O.render()); assert.match(v, /جاهز/); assert.ok(!/دكة/.test(v), v.match(/.{30}دكة.{10}/)?.[0]);
+  safe(() => O.actions.accept()); const h = M.activeProgram(); assert.equal(h.equipment, 'bodyweight'); assert.match(h.name, /^Home/); assert.equal(M.myPrograms().length, n0 + 1); assert.ok(M.program(gym.id)); assert.equal(M.settings().profile.session, 45); assert.equal(M.settings().profile.short, true);
+  M.activate(M.program(gym.id)); assert.equal(M.startWorkout(M.program(gym.id), 0).kit, undefined);
+});
