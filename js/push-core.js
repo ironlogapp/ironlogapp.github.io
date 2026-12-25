@@ -83,6 +83,11 @@ export const ANNOUNCEMENTS = [
     id: 'home-no-equipment-2026-12-24', at: '2026-12-24T19:38:00Z', sent: true, // the no-equipment home option went live · his words (spelling tidied), approved Dec 24 «ابعت الإشعار» · went out 19:39Z to 208 phones (172 men incl. phones with no gender set, 36 women), never again
     ar: { title: 'جديد: اتمرن في البيت من غير معدات 🏠', titleF: 'جديد: اتمرني في البيت من غير معدات 🏠', m: 'وعشان عارفين إن أدوات التمرين في البيت ممكن متبقاش متوفرة، زودنالك أوبشن إنك تتمرن في البيت بدون أدوات خالص عشان متكسلش', f: 'وعشان عارفين إن أدوات التمرين في البيت ممكن متبقاش متوفرة، زودنالك أوبشن إنك تتمرني في البيت بدون أدوات خالص عشان متكسليش' },
     en: { title: 'New: train at home with no equipment 🏠', body: 'We know you may not have workout equipment at home, so we\'ve added an option to train at home with no equipment at all. No excuses to skip!' }
+  },
+  {
+    id: 'friday-2026-12-25', at: '2026-12-25T12:54:00Z', // Friday greeting, fits training and rest days · texts approved Dec 25 («2» / «ابعته دلوقتي»)
+    ar: { title: 'جمعة مباركة 🤍', m: 'لو راحتك النهارده، استمتع بيها. ولو يوم تمرين، برنامجك جاهز.', f: 'لو راحتك النهارده، استمتعي بيها. ولو يوم تمرين، برنامجك جاهز.' },
+    en: { title: 'Jumu\'ah Mubarak 🤍', body: 'Resting today? Enjoy it. Training? Your program is ready.' }
   }
 ];
 
