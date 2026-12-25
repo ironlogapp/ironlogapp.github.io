@@ -85,7 +85,7 @@ export const ANNOUNCEMENTS = [
     en: { title: 'New: train at home with no equipment 🏠', body: 'We know you may not have workout equipment at home, so we\'ve added an option to train at home with no equipment at all. No excuses to skip!' }
   },
   {
-    id: 'friday-2026-12-25', at: '2026-12-25T12:54:00Z', // Friday greeting, fits training and rest days · texts approved Dec 25 («2» / «ابعته دلوقتي»)
+    id: 'friday-2026-12-25', at: '2026-12-25T12:54:00Z', sent: true, // Friday greeting, fits training and rest days · texts approved Dec 25 («2» / «ابعته دلوقتي») · went out 12:55Z to 209 phones (174 men incl. phones with no gender set, 35 women), never again
     ar: { title: 'جمعة مباركة 🤍', m: 'لو راحتك النهارده، استمتع بيها. ولو يوم تمرين، برنامجك جاهز.', f: 'لو راحتك النهارده، استمتعي بيها. ولو يوم تمرين، برنامجك جاهز.' },
     en: { title: 'Jumu\'ah Mubarak 🤍', body: 'Resting today? Enjoy it. Training? Your program is ready.' }
   }
