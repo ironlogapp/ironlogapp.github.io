@@ -1,10 +1,10 @@
 // Workout summary (after «خلّصت») and the 1080×1920 share card drawn on a canvas.
 import { icon, esc, n, en, fmtW, toDisp, unitWord, dateLong, plainDate, MONTHS, cSets, cPRs, cExercises, cReps, toast } from '../ui.js';
-import { go, params, open, close, rerenderOverlays, topOverlay } from '../kit.js';
+import { go, params, open, close, render, rerenderOverlays, topOverlay } from '../kit.js';
 import { L, isEn, isFem } from '../i18n.js';
-import { workoutKcal, compareShared, itemStatus, setE1rm, effLoad, isWorking, fmtInt, fmtNum, round2, streakWeeks } from '../core.js';
+import { compareShared, itemStatus, setE1rm, effLoad, isWorking, fmtInt, fmtNum, round2, streakWeeks } from '../core.js';
 import * as M from '../model.js';
-import { latestWeight } from '../body.js';
+import { openCardioSheet } from '../cardio-sheet.js';
 import { coachFor, pick } from '../coach.js';
 import { countUp } from '../fx.js';
 import { dayFocus, stretchCard, cardioCard } from '../conditioning.js';
@@ -17,7 +17,7 @@ import { draw as drawStyled, STYLES, W as CW, H as CH, SCALE } from '../share-ca
 
 // The cardio question's answer per workout (kept while the app is open).
 const cardioAnswer = new Map();
-const cardioHTML = (w) => cardioCard(M.settings().profile?.goal, M.bw(), cardioAnswer.get(w.id), M.settings().profile?.gender, M.isNoKit(w) ? { injuries: [...M.injuries()] } : null);
+const cardioHTML = (w) => { const { kg, known } = M.kgOn(M.workoutDay(w)); return cardioCard(M.settings().profile?.goal, known ? kg : null, cardioAnswer.get(w.id), M.settings().profile?.gender, M.isNoKit(w) ? { injuries: [...M.injuries()] } : null, w.cardio); };
 function answerCardio(a) {
   const w = M.workout(params().id); if (!w) return;
   cardioAnswer.set(w.id, a);
@@ -25,22 +25,23 @@ function answerCardio(a) {
   if (el) { el.outerHTML = cardioHTML(w); document.getElementById('cardio')?.querySelector('button, a')?.focus({ preventScroll: true }); }
 }
 
-// About how many calories the session burned (MET × weight × time), always said to be a rough number.
-const DEFAULT_KG = { male: 75, female: 62 };
+// Logs, changes or deletes cardio on this workout; saving redraws the page, so the calories follow.
+function editCardio(o) {
+  const w = M.workout(params().id); if (!w) return;
+  openCardioSheet({ w, ...o, onDone: (c) => { const x = M.workout(w.id); if (!x) return; M.setCardio(x, c, o.i ?? -1); cardioAnswer.delete(w.id); render(); } });
+}
+
+// About how many calories the session burned (MET × weight × time), the cardio logged with it included. Always said to be rough.
 export function kcalCard(w) {
-  const s = M.settings(), gender = s.profile?.gender === 'female' ? 'female' : 'male';
-  const known = latestWeight(M.bodyLog()) || s.bodyWeight || s.profile?.weight || null;
-  const kg = known || DEFAULT_KG[gender];
-  const working = w.items.flatMap((it) => it.logs.filter(isWorking));
-  const r = workoutKcal({ minutes: M.durationMin(w), sets: working.length, kg, efforts: working.map((x) => x.effort) });
-  if (!r) return '';
-  const fem = isFem();
-  const kgTxt = `${n(Math.round(toDisp(kg, s.unit)))} ${unitWord(s.unit)}`;
-  const sub = known
-    ? L(`رقم تقريبي، محسوب من وزنك (${kgTxt}) ووقت التمرين.`, `A rough number, from your weight (${Math.round(toDisp(kg, s.unit))} ${unitWord(s.unit)}) and workout time.`)
-    : L(`رقم تقريبي على وزن ${kgTxt}. ${fem ? 'سجّلي' : 'سجّل'} وزنك في الإعدادات عشان يبقى أدق.`, `A rough number for ${Math.round(toDisp(kg, s.unit))} ${unitWord(s.unit)}. Add your weight in Settings for a closer one.`);
+  const s = M.settings(), e = M.energyOf(w);
+  if (!e.total) return '';
+  const fem = isFem(), kg = Math.round(toDisp(e.kg, s.unit)), kgTxt = `${n(kg)} ${unitWord(s.unit)}`;
+  const sub = e.known
+    ? L(`رقم تقريبي، محسوب من وزنك (${kgTxt}) ووقت التمرين.`, `A rough number, from your weight (${kg} ${unitWord(s.unit)}) and workout time.`)
+    : L(`رقم تقريبي على وزن ${kgTxt}. ${fem ? 'سجّلي' : 'سجّل'} وزنك في الإعدادات عشان يبقى أدق.`, `A rough number for ${kg} ${unitWord(s.unit)}. Add your weight in Settings for a closer one.`);
   return `<div class="card row gap8 mt12 kcal-card" style="padding:10px 14px"><span style="color:var(--accent);display:flex">${icon('flame', 22, 2.2)}</span><div class="col" style="gap:0">
-    <span class="bold">${L(`${fem ? 'حرقتي' : 'حرقت'} حوالي ${n(r.kcal)} سعرة`, `You burned about ${r.kcal} kcal`)}</span>
+    <span class="bold">${L(`${fem ? 'حرقتي' : 'حرقت'} حوالي ${n(e.total)} سعرة`, `You burned about ${e.total} kcal`)}</span>
+    ${e.cardio ? `<span class="small">${L(`التمرين ${n(e.lift)} + الكارديو ${n(e.cardio)}`, `Workout ${e.lift} + cardio ${e.cardio}`)}</span>` : ''}
     <span class="xs muted">${sub}</span></div></div>`;
 }
 
@@ -220,7 +221,7 @@ export const summary = {
         <span style="width:60px;height:60px;border-radius:50%;background:var(--tint);border:1.5px solid var(--tint-border);color:var(--accent);display:flex;align-items:center;justify-content:center">${icon('trophy', 30, 2)}</span>
         <h1 class="h1" style="margin-top:10px">${esc(pick(lines.title, w.id + 't'))}</h1>
         <p class="small muted2" style="max-width:300px">${esc(pick(lines.subtitle, w.id + 's'))}</p>
-        <span class="small muted">${en(w.name)} · ${dateLong(w.startedAt)}</span></div>
+        <span class="small muted">${en(w.name)} · ${dateLong(M.workoutT(w))}</span></div>
       <div class="grid3 mt16">
         <div class="stat center" style="align-items:center"><span class="n" data-count="${M.durationMin(w)}">${n(M.durationMin(w))}</span><span class="l">${L('دقيقة', 'min')}</span></div>
         <div class="stat center" style="align-items:center"><span class="n" data-count="${Math.round(vol)}" data-fmt="int">${n(fmtInt(vol))}</span><span class="l">${noKit ? L('عدّة في التمرينة', 'total reps') : L(`${unitWord(unit)} حجم كلي`, `${unitWord(unit)} total volume`)}</span></div>
@@ -232,7 +233,8 @@ export const summary = {
       ${noKit ? nextCard(w) : ''}
       ${rows ? `<div class="col mt12" style="gap:4px">${rows}</div>` : ''}
       ${more > 0 ? `<div class="small muted" style="height:40px;display:flex;align-items:center">+ ${cExercises(more)} ${L('كمان', 'more')}</div>` : ''}
-      ${suggestedProgram(w) ? `${stretchCard(dayFocus(w.items, M.exMap()), M.settings().profile?.gender)}${cardioHTML(w)}` : ''}
+      ${suggestedProgram(w) ? `${stretchCard(dayFocus(w.items, M.exMap()), M.settings().profile?.gender)}` : ''}
+      ${cardioHTML(w)}
       <div style="margin-top:auto;padding-top:20px">
         <button class="btn btn-primary" data-a="share">${icon('share', 20, 2.4)}${prs.length ? L(prs.length === 1 ? 'شارك الرقم الجديد' : 'شارك أرقامك الجديدة', prs.length === 1 ? 'Share your new PR' : 'Share your new PRs') : L('شارك تمرينتك', 'Share your workout')}</button>
         <button class="btn btn-outline mt8" data-a="done">${L('تم', 'Done')}</button></div>
@@ -242,6 +244,9 @@ export const summary = {
     done: () => go('/home', true),
     cardioYes: () => answerCardio('yes'),
     cardioNo: () => answerCardio('no'),
+    cardioMore: () => answerCardio('more'),
+    cardioLog: (el) => editCardio({ id: el.dataset.id }),
+    cardioEdit: (el) => editCardio({ i: Number(el.dataset.i) }),
     share: async (el) => {
       const w = M.workout(params().id); if (!w) return;
       el.disabled = true;
@@ -275,11 +280,11 @@ export function topLifts(w, limit = 4) {
 // With no PR: the workout's minutes, volume and sets, and its top lifts.
 // Plain data for the bold card styles (share-card.js).
 export function cardData(w, prs = []) {
-  const unit = M.settings().unit, EN = isEn(), d0 = new Date(w.startedAt);
+  const unit = M.settings().unit, EN = isEn(), d0 = new Date(M.workoutT(w));
   const reps = (r) => (EN ? `× ${r} ${r === 1 ? 'rep' : 'reps'}` : `× ${r} ${r === 1 ? 'عدّة' : r === 2 ? 'عدّتين' : r <= 10 ? 'عدّات' : 'عدّة'}`);
   const pr = prs[0];
   const sets = w.items.reduce((a, it) => a + it.logs.filter(isWorking).length, 0);
-  const streak = streakWeeks(M.finished().map((x) => Date.parse(x.startedAt)), Date.parse(w.startedAt));
+  const streak = streakWeeks(M.finished().map(M.workoutT), M.workoutT(w));
   const noKit = M.isNoKit(w), repsTxt = (s, ex) => (ex.mode === 'time' ? `${s.r}s` : pc(s.r, 'عدّة', 'عدّتين', 'عدّات', 'عدّة', 'rep', 'reps'));
   const val = (s, ex) => (noKit ? repsTxt(s, ex) : fmtSetTxt(s, ex, unit));
   const pts = pr ? trend(pr.ex.id, w) : [];
@@ -338,7 +343,7 @@ export async function drawCard(w, prs = [], style = CARD_STYLE) {
   ctx.save(); ctx.translate(tileX + 6, 28 + 6); ctx.scale(0.75, 0.75); ctx.strokeStyle = C.bg; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
   ctx.beginPath(); [[6, 7, 6, 17], [18, 7, 18, 17], [3, 9, 3, 15], [21, 9, 21, 15], [6, 12, 18, 12]].forEach(([a, b, c, d]) => { ctx.moveTo(a, b); ctx.lineTo(c, d); }); ctx.stroke(); ctx.restore();
   txt('Iron Log', R + fwd * 38, 48, { size: 16, weight: 800, dir: 'ltr' });
-  const d = new Date(w.startedAt);
+  const d = new Date(M.workoutT(w));
   txt(EN ? `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}` : `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`, E, 48, { size: 12, color: C.muted, align: EN ? 'right' : 'left' });
   // pill
   const pill = (t) => {
@@ -426,7 +431,7 @@ export async function drawCard(w, prs = [], style = CARD_STYLE) {
     });
   }
   // streak (2 weeks or more), right above the footer
-  const streak = streakWeeks(M.finished().map((x) => Date.parse(x.startedAt)), Date.parse(w.startedAt));
+  const streak = streakWeeks(M.finished().map(M.workoutT), M.workoutT(w));
   if (streak >= 2) {
     const wk = pc(streak, '', 'أسبوعين', 'أسابيع', 'أسبوع', 'week', 'weeks');
     txt(EN ? `Streak: ${wk} in a row` : `Streak: ${wk} ورا بعض`, R, H - 92, { size: 13, weight: 800, color: C.accent });

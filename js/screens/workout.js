@@ -1,9 +1,9 @@
 // Live workout screen, set sheet, rest timer, swap/notes menu, and the History "edit workout" screen.
-import { icon, esc, en, n, fmtW, toDisp, fromDisp, unitWord, mmss, toast, cSets, cReps } from '../ui.js';
+import { icon, esc, en, n, fmtW, toDisp, fromDisp, unitWord, mmss, toast, cSets, cReps, dateLong } from '../ui.js';
 import { L, isEn, A } from '../i18n.js';
 import { muscleCard } from '../muscles.js';
 import { machineThumb, machineSheet } from '../machines.js';
-import { go, render, open, close, rerenderOverlays, confirm, topbar } from '../kit.js';
+import { go, render, open, close, rerenderOverlays, confirm, topbar, topOverlay } from '../kit.js';
 import { parseNum, incFor, quickSteps, plateBreakdown, round2, isWorking, weightLabel, setE1rm, warmupAny, RPE_VALUES, rpeToEffort, rirOf } from '../core.js';
 import * as M from '../model.js';
 import * as db from '../db.js';
@@ -17,6 +17,10 @@ import { CONFIG as PLAN } from '../plan-config.js';
 import { programKind } from '../plan-update.js';
 import { rungOf } from '../bw-stats.js';
 import { stageLine, noteFor } from '../bw-next.js';
+import { openTimeSheet, clock } from '../time-sheet.js';
+import { openCardioSheet } from '../cardio-sheet.js';
+import { cardioRows } from '../conditioning.js';
+import { applyWhen, isForgotten } from '../when.js';
 
 // Easier swaps (rules version 2): a beginner's program starts with the easier version and can switch back;
 // anyone who logs fewer reps than the bottom of the range on a body-weight move twice in a row is offered the easier one.
@@ -153,8 +157,39 @@ async function keepAwake(on) {
   } catch { wakeLock = null; }
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && location.hash.startsWith('#/workout')) { keepAwake(true); tick(); }
+  if (document.visibilityState === 'visible' && location.hash.startsWith('#/workout')) { keepAwake(true); tick(); askIfForgotten(); }
 });
+
+// ---------------- finishing: check the time and the day, then save ----------------
+const undoneSets = (w) => w.items.reduce((a, it) => a + it.logs.filter((s) => !s.done && s.type !== 'warmup').length, 0);
+// Opens the time sheet for the open workout; saving it finishes the workout and opens the summary.
+// Used by «خلّصت», by the home card of a forgotten workout, and when the app comes back to one.
+export function finishSheet(w) {
+  openTimeSheet({
+    w, undone: undoneSets(w), onSave: (r) => complete(w.id, r),
+    onKeep: () => { const x = M.openWorkout(); if (x && isForgotten(x)) keepTraining(); }
+  });
+}
+export function keepTraining() { const w = M.openWorkout(); if (!w) return; w.resumedAt = new Date().toISOString(); M.saveWorkout(w); }
+function askIfForgotten() { const w = M.openWorkout(); if (w && isForgotten(w) && !topOverlay()) finishSheet(w); }
+function complete(id, r) {
+  const w = M.workout(id); if (!w || w.finishedAt) return;
+  const moved = r.start !== Date.parse(w.startedAt);
+  w.items = w.items.map((it) => ({ ...it, logs: it.logs.filter((s) => s.done) })).filter((it) => it.logs.length);
+  applyWhen(w, r);
+  delete w.cur;
+  M.saveWorkout(w);
+  if (moved) M.recomputePRs();   // it may now sit before or after another workout
+  const saved = M.workout(id);
+  M.advanceNoKit(saved); stopRest(); keepAwake(false);
+  M.playUi('finish');
+  // New records: a notification that stays on the phone (only when the user turned it on).
+  const prItems = saved.items.filter((it) => it.logs.some((s) => s.pr && isWorking(s)));
+  const prCount = saved.items.reduce((a, it) => a + it.logs.filter((s) => s.pr && isWorking(s)).length, 0);
+  if (prCount) push.notifyPR(prCount, M.exName(M.exById(prItems[0].ex)), M.settings().profile?.gender === 'female');
+  push.justFinished(id);
+  go(`/summary/${id}`, true);
+}
 
 // ---------------- helpers ----------------
 function prevSetsFor(exId, w) {
@@ -348,6 +383,7 @@ function afterLiveSave(w, info) {
   }
   // PR flags for this item's working sets (an edit can change later ones too)
   it.logs.forEach((s, j) => { if (s.done) { const pr = M.prFor(w, info.i, j); s.pr = pr ? pr.kind : null; } });
+  if (!info.wasDone) w.lastAt = new Date().toISOString();   // so a forgotten «خلّصت» can still end where the training did
   M.saveWorkout(w);
   if (!info.wasDone) {
     const hasNext = it.logs.some((s) => !s.done) || info.i < w.items.length - 1;
@@ -417,6 +453,7 @@ export const workoutScreen = {
     if (!M.openWorkout()) { go('/home', true); return; }
     clearInterval(ticker); ticker = setInterval(tick, 250);
     keepAwake(true);
+    setTimeout(() => { if (location.hash.startsWith('#/workout')) askIfForgotten(); }, 0);   // after the screen is drawn
   },
   leave() { clearInterval(ticker); keepAwake(false); document.body.classList.remove('resting'); },
   mount() { tick(); flash = null; },
@@ -633,22 +670,7 @@ export const workoutScreen = {
         if (ok) { M.deleteWorkout(w.id); stopRest(); go('/home', true); }
         return;
       }
-      const undone = w.items.reduce((a, it) => a + it.logs.filter((s) => !s.done && s.type !== 'warmup').length, 0);
-      if (undone) {
-        const ok = await confirm({ title: L('خلّصت؟', 'Finished?'), body: L(`لسه فيه ${cSets(undone)} مش متسجلة، ومش هتتحسب.`, `${cSets(undone)} not logged yet, and they won't count.`), ok: L('أيوه خلّصت', 'Yes, finish'), cancel: L('كمّل', 'Keep going') });
-        if (!ok) return;
-      }
-      w.items = w.items.map((it) => ({ ...it, logs: it.logs.filter((s) => s.done) })).filter((it) => it.logs.length);
-      w.finishedAt = new Date().toISOString();
-      delete w.cur;
-      M.saveWorkout(w); M.advanceNoKit(w); stopRest(); keepAwake(false);
-      M.playUi('finish');
-      // New records: a notification that stays on the phone (only when the user turned it on).
-      const prItems = w.items.filter((it) => it.logs.some((s) => s.pr && isWorking(s)));
-      const prCount = w.items.reduce((a, it) => a + it.logs.filter((s) => s.pr && isWorking(s)).length, 0);
-      if (prCount) push.notifyPR(prCount, M.exName(M.exById(prItems[0].ex)), M.settings().profile?.gender === 'female');
-      push.justFinished(w.id);
-      go(`/summary/${w.id}`, true);
+      finishSheet(w);
     }
   }
 };
@@ -691,6 +713,12 @@ export const editWorkout = {
     return `<div class="screen with-bar">
       ${topbar(`${L('عدّل', 'Edit')} <bdi dir="ltr">${esc(draft.name)}</bdi>`, { back: '/history', right: `<button class="btn btn-primary btn-xs" data-a="save">${L('احفظ', 'Save')}</button>` })}
       <p class="small muted mt4">${L('دوس على أي مجموعة تغيّر وزنها أو عدّاتها أو نوعها، أو تمسحها.', 'Tap any set to change its weight, reps or type, or to delete it.')}</p>
+      <div class="card mt12" style="padding:12px 14px"><div class="row between gap8"><div class="col" style="gap:2px"><span class="bold">${dateLong(M.workoutT(draft))}</span>
+        <span class="small muted">${L('من', 'From')} ${clock(draft.startedAt)} ${L('لـ', 'to')} ${clock(draft.finishedAt)} · ${n(M.durationMin(draft))} ${L('دقيقة', 'min')}</span></div>
+        <button class="btn btn-soft btn-xs" data-a="when">${icon('clock', 15)}${L('غيّر الوقت', 'Change time')}</button></div></div>
+      <div class="card mt12" style="padding:12px 14px"><div class="row between gap8"><span class="bold">${L('الكارديو', 'Cardio')}</span>
+        <button class="btn btn-soft btn-xs" data-a="cardioAdd">${icon('plus', 15, 2.6)}${L('ضيف كارديو', 'Add cardio')}</button></div>
+        ${draft.cardio?.length ? cardioRows(draft.cardio, M.kgOn(M.workoutDay(draft)).kg) : ''}</div>
       ${items || `<div class="empty">${L('مفيش تمارين في التمرين ده.', 'No exercises in this workout.')}</div>`}
       <button class="btn btn-outline mt16" data-a="addEx">${icon('plus', 18, 2.6)}${L('ضيف تمرين', 'Add exercise')}</button>
       <button class="btn btn-danger mt12" data-a="delAll">${icon('trash', 18)}${L('امسح التمرين كله', 'Delete the whole workout')}</button>
@@ -717,11 +745,14 @@ export const editWorkout = {
       render();
       if (ids.length) openSetSheet({ w: draft, i: first, j: 0, live: false, onSaved: () => render() });
     } }),
+    when: () => openTimeSheet({ w: draft, onSave: (r) => { applyWhen(draft, r); render(); } }),
+    cardioAdd: () => openCardioSheet({ w: draft, onDone: (c) => { M.setCardio(draft, c, -1, { save: false }); render(); } }),
+    cardioEdit: (el) => { const i = Number(el.dataset.i); openCardioSheet({ w: draft, i, onDone: (c) => { M.setCardio(draft, c, i, { save: false }); render(); } }); },
     save: () => {
       draft.items = draft.items.map((it) => ({ ...it, logs: it.logs.filter((s) => s.done) })).filter((it) => it.logs.length);
       if (!draft.items.length) { toast(L('التمرين فاضي.. لو عايز تمسحه دوس «امسح التمرين كله»', 'The workout is empty.. to delete it, tap "Delete the whole workout"')); render(); return; }
       M.saveWorkout(draft); M.recomputePRs();
-      toast(L('اتحفظت التعديلات', 'Changes saved')); go(`/history?d=${draft.startedAt.slice(0, 10)}`, true);
+      toast(L('اتحفظت التعديلات', 'Changes saved')); go(`/history?d=${M.workoutDay(draft)}`, true);
     },
     delAll: async () => {
       const ok = await confirm({ title: L('تمسح التمرين ده كله؟', 'Delete this whole workout?'), body: L('مش هيرجع تاني، وهيتمسح من كل أجهزتك.', 'It can\'t be brought back, and it will be deleted from all your devices.'), ok: L('امسحه', 'Delete'), danger: true });

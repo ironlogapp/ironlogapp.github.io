@@ -125,6 +125,16 @@ export function kcalPerMin(met, kg) {
   const w = kg > 0 ? kg : DEFAULT_KG;
   return Math.round(((met * 3.5 * w) / 200) * 10) / 10;
 }
+// ---------- cardio that was done: kept on the workout as cardio: [{ id, min }] ----------
+export const cardioById = (id) => CARDIO.find((c) => c.id === id) || HOME_CARDIO.find((c) => c.id === id) || null;
+export const cardioName = (id) => { const c = cardioById(id); return c ? (isEn() ? c.en : c.ar) : L('كارديو', 'Cardio'); };
+// What can be logged: the machines (and a walk outside) at the gym, the no-machine list at home.
+export const cardioChoices = (home = null) => (home ? homeCardio(home.injuries) : [...CARDIO, cardioById('briskwalk')]);
+// Rough calories to the nearest 5, or null for a move with no published number.
+export function cardioKcal({ id, min }, kg) {
+  const c = cardioById(id);
+  return c && c.met && min > 0 ? Math.max(5, Math.round((c.met * 3.5 * (kg > 0 ? kg : DEFAULT_KG) / 200) * min / 5) * 5) : null;
+}
 // How much cardio for the goal: sessions a week and minutes each.
 export function cardioPlan(goal) {
   return goal === 'cut' ? { perWeek: 3, min: 20, max: 30 } : { perWeek: 2, min: 15, max: 20 };
@@ -187,16 +197,34 @@ const MACHINE_SVG = {
 };
 export const machineSvg = (id) => `<svg viewBox="0 0 64 48" width="64" height="48" aria-hidden="true" class="machine">${MACHINE_SVG[id] || ''}</svg>`;
 
+// The logged cardio as rows; each opens to change or delete it. attrs: extra data for the button (which workout).
+export function cardioRows(done, kg, attrs = '') {
+  return `<div class="col mt8">${done.map((c, i) => {
+    const k = cardioKcal(c, kg);
+    return `<button class="cardio-row" data-a="cardioEdit" data-i="${i}"${attrs}><span class="grow">${esc(cardioName(c.id))} · ${n(c.min)} ${L('دقيقة', 'min')}</span><span class="small muted">${k ? L(`حوالي ${n(k)} سعرة`, `about ${k} kcal`) : L('من غير رقم سعرات', 'no calorie number')}</span>${icon('edit', 14)}</button>`;
+  }).join('')}</div>`;
+}
+
 // Summary screen: first a question, then the machines (yes) or a kind word (no).
 // answer: undefined | 'yes' | 'no'. gender: 'female' for the women's videos, else the men's.
-// home: { injuries } for the no-equipment program, so no machine is shown.
-export function cardioCard(goal, kg, answer, gender, home = null) {
+// home: { injuries } for the no-equipment program, so no machine is shown. done: the cardio already logged on this workout.
+export function cardioCard(goal, kg, answer, gender, home = null, done = []) {
+  const known = kg > 0;
+  if (!known) kg = gender === 'female' ? 62 : DEFAULT_KG;
+  if (done.length && answer !== 'more') {
+    return `<div class="card cond mt12" id="cardio"><div class="row gap8">${icon('check', 18, 2.8)}<span class="bold grow">${L('الكارديو اتسجّل', 'Cardio logged')}</span></div>
+      ${cardioRows(done, kg)}
+      <button class="btn btn-ghost btn-sm mt12" data-a="cardioMore">${icon('plus', 16, 2.6)}${L('ضيف كارديو كمان', 'Add more cardio')}</button></div>`;
+  }
+  const log = (id) => `<button class="btn btn-soft btn-xs" data-a="cardioLog" data-id="${id}" aria-label="${L(`سجّل ${esc(cardioName(id))}`, `Log ${esc(cardioName(id))}`)}">${L('سجّل', 'Log')}</button>`;
+  const logNote = `<p class="xs muted2 mt8">${L('خلّص الكارديو ودوس «سجّل» قدّام اللي عملته. ولو قفلت الصفحة، هتلاقي «ضيف كارديو» في السجل.', 'Finish your cardio, then tap Log next to it. If you close this page, "Add cardio" is in History.')}</p>`;
   const p = cardioPlan(goal);
   const plan = L(`${n(`${p.min}–${p.max}`)} دقيقة · ${p.perWeek === 2 ? 'مرتين' : `${n(p.perWeek)} مرات`} في الأسبوع`, `${p.min}–${p.max} min · ${p.perWeek} times a week`);
   if (!answer) {
     return `<div class="card cond mt12" id="cardio"><div class="row gap8">${icon('flame', 18)}<span class="bold grow">${L('هتكمّل بكارديو النهارده؟', 'Up for some cardio today?')}</span></div>
       <p class="small muted2 mt8">${L(`${n(p.min)} دقيقة بس وتقفل يومك صح، وقلبك ونَفَسك هيشكروك.`, `Just ${p.min} minutes to finish the day strong. Your heart and lungs will thank you.`)}</p>
-      <div class="grid2 mt12"><button class="btn btn-primary btn-sm" data-a="cardioYes">${L('أيوه، يلا', 'Yes, let\'s go')}</button><button class="btn btn-ghost btn-sm" data-a="cardioNo">${L('مش النهارده', 'Not today')}</button></div></div>`;
+      <div class="grid2 mt12"><button class="btn btn-primary btn-sm" data-a="cardioYes">${L('أيوه، يلا', 'Yes, let\'s go')}</button><button class="btn btn-ghost btn-sm" data-a="cardioNo">${L('مش النهارده', 'Not today')}</button></div>
+      <button class="link small mt12" data-a="cardioYes">${L('عملته خلاص؟ سجّله', 'Already did it? Log it')}</button></div>`;
   }
   if (answer === 'no') {
     return `<div class="card cond mt12" id="cardio"><div class="row gap8">${icon('flame', 18)}<span class="bold grow">${L('ولا يهمك', 'No problem')}</span></div>
@@ -204,11 +232,12 @@ export function cardioCard(goal, kg, answer, gender, home = null) {
       <button class="btn btn-ghost btn-sm mt8" data-a="cardioYes">${L('غيّرت رأيي، يلا', 'Changed my mind, let\'s go')}</button></div>`;
   }
   if (home) {
-    const list = homeCardio(home.injuries).map((c) => `<li class="machine-row"><span class="col grow" style="gap:2px"><span class="bold">${esc(isEn() ? c.en : c.ar)}</span><span class="xs muted2">${esc(isEn() ? c.how[1] : A(c.how[0]))}</span>${c.met ? `<span class="xs muted">${L(`حوالي ${n(kcalPerMin(c.met, kg))} سعرة في ${c.work ? 'دقيقة الشغل من غير الراحة' : 'الدقيقة'}`, `about ${kcalPerMin(c.met, kg)} kcal a minute${c.work ? ' of work, rest not counted' : ''}`)}</span>` : ''}</span></li>`).join('');
+    const list = homeCardio(home.injuries).map((c) => `<li class="machine-row"><span class="col grow" style="gap:2px"><span class="bold">${esc(isEn() ? c.en : c.ar)}</span><span class="xs muted2">${esc(isEn() ? c.how[1] : A(c.how[0]))}</span>${c.met ? `<span class="xs muted">${L(`حوالي ${n(kcalPerMin(c.met, kg))} سعرة في ${c.work ? 'دقيقة الشغل من غير الراحة' : 'الدقيقة'}`, `about ${kcalPerMin(c.met, kg)} kcal a minute${c.work ? ' of work, rest not counted' : ''}`)}</span>` : ''}</span>${log(c.id)}</li>`).join('');
     const k = Math.floor(Math.random() * HOME_CHEER_AR.length);
     return `<div class="card cond mt12" id="cardio"><div class="row gap8">${icon('flame', 18)}<span class="bold grow">${L('كارديو من غير أجهزة', 'Cardio with no machines')}</span></div>
       <p class="xs muted mt4">${plan}</p>
       <p class="small mt8">${esc(isEn() ? HOME_CHEER_EN[k] : A(HOME_CHEER_AR[k]))}</p>
+      ${logNote}
       <ul class="machine-list mt8">${list}</ul>
       ${home.injuries?.some((x) => x !== 'none') ? `<p class="xs muted2 mt8">${L('شيلنا اللي ممكن يضغط على إصابتك. لو حسيت بوجع، وقّف.', 'We left out what could strain your injury. If anything hurts, stop.')}</p>` : ''}
       <p class="xs muted3 mt8">${L('السعرات رقم تقريبي.', 'Calories are an estimate.')}</p></div>`;
@@ -216,12 +245,13 @@ export function cardioCard(goal, kg, answer, gender, home = null) {
   const rows = CARDIO.map((c) => {
     const name = isEn() ? c.en : c.ar;
     return `<li class="machine-row">${machineSvg(c.id)}<span class="col grow" style="gap:2px"><span class="bold">${esc(name)}</span><span class="xs muted2">${L(`حوالي ${n(kcalPerMin(c.met, kg))} سعرة في الدقيقة`, `about ${kcalPerMin(c.met, kg)} kcal a minute`)}</span></span>
-      <a class="icon-btn" href="${esc(yt(genderId(CARDIO_IDS, c.id, gender)))}" target="_blank" rel="noopener noreferrer" aria-label="${L(`فيديو ${esc(name)}`, `Video: ${esc(name)}`)}">${icon('play', 16)}</a></li>`;
+      <a class="icon-btn" href="${esc(yt(genderId(CARDIO_IDS, c.id, gender)))}" target="_blank" rel="noopener noreferrer" aria-label="${L(`فيديو ${esc(name)}`, `Video: ${esc(name)}`)}">${icon('play', 16)}</a>${log(c.id)}</li>`;
   }).join('');
   return `<div class="card cond mt12" id="cardio"><div class="row gap8">${icon('flame', 18)}<span class="bold grow">${L('اختار جهازك', 'Pick a machine')}</span></div>
     <p class="xs muted mt4">${plan}</p>
     <p class="small mt8">${esc(cheer())}</p>
+    ${logNote}
     <ul class="machine-list mt8">${rows}</ul>
-    <p class="xs muted3 mt8">${kg > 0 ? L('السعرات محسوبة على وزنك وسرعة متوسطة، والرقم تقريبي.', 'Calories are based on your body weight at a moderate pace. It\'s an estimate.') : L('السعرات محسوبة على وزن متوسط لحد ما تسجّل وزنك، والرقم تقريبي.', 'Calories use an average body weight until you add yours. It\'s an estimate.')}</p>
+    <p class="xs muted3 mt8">${known ? L('السعرات محسوبة على وزنك وسرعة متوسطة، والرقم تقريبي.', 'Calories are based on your body weight at a moderate pace. It\'s an estimate.') : L('السعرات محسوبة على وزن متوسط لحد ما تسجّل وزنك، والرقم تقريبي.', 'Calories use an average body weight until you add yours. It\'s an estimate.')}</p>
     ${volNote()}</div>`;
 }

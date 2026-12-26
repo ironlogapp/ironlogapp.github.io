@@ -1,5 +1,5 @@
 // Home: today's workout (or resume), week strip, streak, quick stats, recent workouts.
-import { icon, esc, toast, en, n, toDisp, fromDisp, unitWord, WEEK_SHORT, WEEKDAYS, MONTHS, cExercises, cWeeks, cDays, cReps, fmtW } from '../ui.js';
+import { icon, esc, toast, en, n, toDisp, fromDisp, unitWord, WEEK_SHORT, WEEKDAYS, MONTHS, cExercises, cWeeks, cDays, cReps, fmtW, dateLong } from '../ui.js';
 import { go, render, nav, open, close, confirm } from '../kit.js';
 import { L } from '../i18n.js';
 import * as M from '../model.js';
@@ -17,6 +17,9 @@ import * as api from '../api.js';
 import * as db from '../db.js';
 import { pwCardVisible, pwCardHidden } from '../core.js';
 import { pw, pwFields, setOnSaved, resetPw } from '../password.js';
+import { isForgotten } from '../when.js';
+import { clock } from '../time-sheet.js';
+import { finishSheet, keepTraining } from './workout.js';
 
 let chosenDay = null; // index override for today's card
 let nudgeBusy = false;
@@ -217,6 +220,17 @@ function estMinutes(day, home) {
 export function resumeCard(w) {
   const done = (w.items || []).reduce((a, it) => a + (it.logs || []).filter((s) => s.done && s.type !== 'warmup').length, 0);
   const total = (w.items || []).reduce((a, it) => a + (it.logs || []).filter((s) => s.type !== 'warmup').length, 0);
+  // Left open with sets in it and nothing logged for a while: offer to save it with its own time.
+  if (isForgotten(w)) {
+    return `<section class="card tint glow mt16">
+    <div class="small bold accent">${L('نسيت تدوس «خلّصت»؟', 'Forgot to tap Finish?')}</div>
+    <div class="row between mt8"><h2 class="h2" style="color:var(--text)">${en(w.name)}</h2><span class="small">${L(`${n(done)} من ${n(total)} مجموعة`, `${done} of ${total} sets`)}</span></div>
+    <p class="small mt8">${w.lastAt ? L(`آخر مجموعة اتسجلت ${dateLong(w.lastAt)} الساعة ${clock(w.lastAt)}.`, `Your last set was logged ${dateLong(w.lastAt)} at ${clock(w.lastAt)}.`) : L(`التمرين ده مفتوح من ${dateLong(w.startedAt)}.`, `This workout has been open since ${dateLong(w.startedAt)}.`)}</p>
+    <button class="btn btn-primary mt16" data-a="closeForgotten">${icon('check', 18, 2.8)}${L('احفظه بوقته', 'Save it with its time')}</button>
+    <button class="btn btn-ghost mt8" data-a="stillOn">${L('لسه بتمرن، كمّل', 'Still training, continue')}</button>
+    <button class="btn btn-ghost mt4" data-a="discard">${L('مش عايزه، امسحه', 'I don\'t want it, delete it')}</button>
+  </section>`;
+  }
   return `<section class="card tint glow mt16">
     <div class="small bold accent">${L('كمّل تمرينك', 'Finish your workout')}</div>
     <div class="row between mt8"><h2 class="h2" style="color:var(--text)">${en(w.name)}</h2><span class="small">${L('بدأته', 'Started')} ${new Date(w.startedAt).toDateString() === new Date().toDateString() ? L('النهارده', 'today') : esc(WEEKDAYS[new Date(w.startedAt).getDay()])}</span></div>
@@ -235,7 +249,7 @@ export const home = {
     const fin = M.finished();
     const prog = M.activeProgram();
     const open_ = M.openWorkout();
-    const times = fin.map((w) => Date.parse(w.startedAt));
+    const times = fin.map(M.workoutT);
     const streak = streakWeeks(times, now);
     const sState = streakState(times, now);
     const d = new Date();
@@ -244,7 +258,7 @@ export const home = {
 
     // week strip
     const wsT = weekStart(now);
-    const trained = new Set(fin.map((w) => dayKey(Date.parse(w.startedAt))));
+    const trained = new Set(fin.map(M.workoutDay));
     const todayK = dayKey(now);
     const week = WEEK_SHORT.map((lab, i) => {
       const t = addDays(wsT, i), k = dayKey(t), dd = new Date(t).getDate();
@@ -292,9 +306,9 @@ export const home = {
       const ex = M.exById(prs[0].ex);
       lastPR = `${L('آخرهم:', 'Latest:')} ${esc(M.exName(ex))} ${set ? (plain && set.pr === 'rung' ? L('درجة جديدة', 'new level') : plain && ex.mode !== 'time' ? cReps(set.r) : n(ex.mode === 'time' ? `${set.r}s` : `${fmtW(set.w, unit)} × ${set.r}`)) : ''}`;
     }
-    const recent = fin.slice(0, 3).map((w) => `<a class="item" href="#/history?d=${dayKey(Date.parse(w.startedAt))}">
+    const recent = fin.slice(0, 3).map((w) => `<a class="item" href="#/history?d=${M.workoutDay(w)}">
         <span class="badge">${icon('dumbbell', 20)}</span>
-        <div class="grow col" style="gap:2px"><bdi dir="ltr" class="bold" style="text-align:start">${esc(w.name)}</bdi><span class="small muted">${WEEKDAYS[new Date(w.startedAt).getDay()]} · ${n(M.durationMin(w))} ${L('دقيقة', 'min')}</span></div>
+        <div class="grow col" style="gap:2px"><bdi dir="ltr" class="bold" style="text-align:start">${esc(w.name)}</bdi><span class="small muted">${WEEKDAYS[new Date(M.workoutT(w)).getDay()]} · ${n(M.durationMin(w))} ${L('دقيقة', 'min')}</span></div>
         <span class="small muted">${M.isNoKit(w) ? cReps(M.repsOfWorkout(w)) : `${n(fmtInt(toDisp(M.volumeOf(w), unit)))} ${unitWord(unit)}`}</span></a>`).join('');
 
     return `<div class="screen with-nav">
@@ -407,6 +421,8 @@ export const home = {
         actions: { day: (el) => { chosenDay = Number(el.dataset.i); close(); render(); } }
       });
     },
+    closeForgotten: () => { const w = M.openWorkout(); if (w) finishSheet(w); },
+    stillOn: () => { keepTraining(); go('/workout'); },
     discard: async () => {
       const ok = await confirm({ title: L('تمسح التمرين ده؟', 'Delete this workout?'), body: L('المجاميع اللي سجلتها فيه هتتمسح.', 'The sets you logged in it will be deleted.'), ok: L('امسحه', 'Delete'), danger: true });
       if (ok) { const w = M.openWorkout(); if (w) M.deleteWorkout(w.id); render(); }

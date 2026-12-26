@@ -97,10 +97,10 @@ test('decide: reminder on the chosen day and hour, in the user\'s own time zone'
   assert.deepEqual(P.decide(base(), RIY('2026-12-17T16:59')), []);
   const r = P.decide(base(), RIY('2026-12-17T17:07'));
   assert.equal(r.length, 1);
-  assert.deepEqual(r[0], { kind: 'remind', data: { dayName: 'Upper' }, day: '2026-12-17' });
+  assert.deepEqual(r[0], { kind: 'remind', data: { dayName: 'Upper', v: P.variantOf('remind', '2026-12-17', [4]) }, day: '2026-12-17' });
   assert.equal(P.decide(base(), RIY('2026-12-17T19:59')).length, 1);     // late run still sends
   assert.equal(P.decide(base(), RIY('2026-12-17T20:00')).length, 0);     // window closed
-  assert.deepEqual(P.decide(base(), RIY('2026-12-16T17:07')), [{ kind: 'rest', data: {}, day: '2026-12-16' }]);   // not a chosen day: rest-day message
+  assert.deepEqual(P.decide(base(), RIY('2026-12-16T17:07')), [{ kind: 'rest', data: { v: P.variantOf('rest', '2026-12-16', [4]) }, day: '2026-12-16' }]);   // not a chosen day: rest-day message
   assert.equal(P.decide(base({ last_remind: '2026-12-16' }), RIY('2026-12-16T18:07')).length, 0);   // one of the two per day
   assert.equal(P.decide(base({ recent: [{ started_at: '2026-12-16T05:00:00Z' }] }), RIY('2026-12-16T17:07')).length, 0);   // trained on a rest day: nothing
   assert.equal(P.decide(base({ last_remind: '2026-12-17' }), RIY('2026-12-17T18:07')).length, 0);   // already sent
@@ -246,7 +246,7 @@ test('sender: sends what is due, marks it, drops gone phones, logs counts only',
   assert.match(sent.opt.headers.Authorization, /^vapid t=/);
   assert.equal(sent.opt.headers['Content-Encoding'], 'aes128gcm');
   const payload = JSON.parse(decrypt(sent.opt.body, a.priv, a.auth));
-  assert.equal(payload.title, 'النهارده يوم تمرين 💪'); assert.equal(payload.tag, 'remind');
+  assert.equal(payload.title, P.REMINDERS[P.variantOf('remind', '2026-12-17', [4])].t); assert.equal(payload.tag, 'remind');
   assert.deepEqual(w.calls.map((x) => x.fn).sort(), ['push_drop', 'push_log_add', 'push_mark', 'push_targets', 'push_test_targets']);
   const saved = w.calls.find((x) => x.fn === 'push_log_add').args;
   assert.deepEqual(saved, { items: [{ kind: 'remind', label: null, sent: 1, failed: 0, gone: 1, men: 1, women: 0 }] });
@@ -398,7 +398,7 @@ test('sender: the rest-day message is marked and logged as the day\'s reminder',
   const a = newSub('https://fcm.googleapis.com/fcm/send/aaaaaaaaaaaa');
   const w = fakeWorld([{ endpoint: a.endpoint, p256dh: a.p256dh, auth: a.auth, user_id: 'u', is_admin: false, ...base() }], () => 201);
   await run({ url: 'https://x.supabase.co/', serviceKey: 'sb_secret_abc', pub: v.pub, priv: v.priv, subject: 'https://ironlogapp.github.io', now: RIY('2026-12-16T17:07'), fetchFn: w.fetchFn, log: () => {} });
-  assert.equal(JSON.parse(decrypt(w.pushes[0].opt.body, a.priv, a.auth)).title, 'النهارده يوم راحة 🤍');
+  assert.equal(JSON.parse(decrypt(w.pushes[0].opt.body, a.priv, a.auth)).title, P.REST_NOTES[P.variantOf('rest', '2026-12-16', [4])].t);
   assert.deepEqual(w.calls.find((x) => x.fn === 'push_mark').args, { ep: a.endpoint, kind: 'remind', day: '2026-12-16' });
   assert.deepEqual(w.calls.find((x) => x.fn === 'push_log_add').args.items[0], { kind: 'remind', label: 'rest-day', sent: 1, failed: 0, gone: 0, men: 1, women: 0 });
 });

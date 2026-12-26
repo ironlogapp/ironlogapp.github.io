@@ -1,7 +1,7 @@
 // Iron Log — domain layer on top of local storage: settings, exercises, programs, workouts.
 import * as db from './db.js';
 import {
-  suggest, incFor, detectPR, isWorking, warmupPlan, UNIT_DEFAULTS, workoutVolume, round2, KG_PER_LB, setE1rm, effLoad, weekStart, addDays, dayKey
+  suggest, incFor, detectPR, isWorking, warmupPlan, UNIT_DEFAULTS, workoutVolume, round2, KG_PER_LB, setE1rm, effLoad, weekStart, addDays, dayKey, workoutDay, workoutT, workoutKcal
 } from './core.js';
 import { SEED_EXERCISES, STARTER_PROGRAMS, starterDayName } from './seed.js';
 import { isEn, L, lang, setFemSource } from './i18n.js';
@@ -14,6 +14,7 @@ import { programKind } from './plan-update.js';
 import { HOME_EXERCISES, HOME_NAMES } from './seed-home.js';
 import { advance, shift, goalOf, stageOf, isHomeRung } from './bw-next.js';
 import { BY_ID, blocked } from './bw-ladders.js';
+import { cardioKcal } from './conditioning.js';
 
 // ---------- settings (synced) ----------
 export const DEFAULT_SETTINGS = {
@@ -134,6 +135,35 @@ export function deleteBodyDay(day) {
 export const hideWeighCard = (now = Date.now()) => saveSettings({ bodyCardHidden: weekKey(now) });
 export const volumeOf = (w) => workoutVolume(w, exMap(), bw());
 export const durationMin = (w) => Math.max(1, Math.round(((w.finishedAt ? Date.parse(w.finishedAt) : Date.now()) - Date.parse(w.startedAt)) / 60000));
+
+export { workoutDay, workoutT };
+// Days that already have a finished workout (the time sheet uses it for a start after midnight).
+export const trainedDays = (exceptId = null) => new Set(finished().filter((w) => w.id !== exceptId).map(workoutDay));
+
+// ---------- calories (always rough): the workout itself, and the cardio logged on it ----------
+// The body weight on that day: the last one logged up to it, else the first known. known: false = an average weight.
+const DEFAULT_KG = { male: 75, female: 62 };
+export function kgOn(day = dayKey(Date.now())) {
+  const s = settings(), log = bodyLog().filter((e) => e.w != null);
+  const upTo = log.filter((e) => e.d <= day).pop();
+  const kg = upTo?.w || log[0]?.w || s.bodyWeight || s.profile?.weight || null;
+  return { kg: kg || DEFAULT_KG[s.profile?.gender === 'female' ? 'female' : 'male'], known: !!kg };
+}
+export function energyOf(w) {
+  const { kg, known } = kgOn(workoutDay(w));
+  const working = (w.items || []).flatMap((it) => (it.logs || []).filter(isWorking));
+  const lift = workoutKcal({ minutes: durationMin(w), sets: working.length, kg, efforts: working.map((x) => x.effort) })?.kcal || 0;
+  const cardio = (w.cardio || []).reduce((a, c) => a + (cardioKcal(c, kg) || 0), 0);
+  return { lift, cardio, total: lift + cardio, kg, known };
+}
+// Add, change (i) or remove (entry = null) a cardio entry of a workout. Works on a draft too (save: false).
+export function setCardio(w, entry, i = -1, { save = true } = {}) {
+  const list = (w.cardio || []).slice();
+  if (!entry) list.splice(i, 1); else if (i >= 0) list[i] = entry; else list.push(entry);
+  if (list.length) w.cardio = list.slice(0, 6); else delete w.cardio;
+  if (save) saveWorkout(w);
+  return w;
+}
 
 // Past sessions for one exercise, newest first: [{at, sets, workoutId}]
 export function historyFor(exId, beforeT = Infinity, excludeId = null) {
@@ -295,13 +325,13 @@ export function recomputePRs() {
 // ---------- stats ----------
 export function weekVolume(offsetWeeks = 0) {
   const ws = addDays(weekStart(Date.now()), -7 * offsetWeeks), we = addDays(ws, 7);
-  return finished().filter((w) => { const t = Date.parse(w.startedAt); return t >= ws && t < we; }).reduce((a, w) => a + volumeOf(w), 0);
+  return finished().filter((w) => { const t = workoutT(w); return t >= ws && t < we; }).reduce((a, w) => a + volumeOf(w), 0);
 }
 // The no-equipment program counts reps: this week's, from its own workouts.
 export const noKitActive = () => programKind(activeProgram(), exMap()) === 'bodyweight';
 export function weekReps(offsetWeeks = 0) {
   const ws = addDays(weekStart(Date.now()), -7 * offsetWeeks), we = addDays(ws, 7);
-  return finished().filter((w) => { const t = Date.parse(w.startedAt); return isNoKit(w) && t >= ws && t < we; }).reduce((a, w) => a + workoutReps(w, exMap()).reps, 0);
+  return finished().filter((w) => { const t = workoutT(w); return isNoKit(w) && t >= ws && t < we; }).reduce((a, w) => a + workoutReps(w, exMap()).reps, 0);
 }
 export const repsOfWorkout = (w) => workoutReps(w, exMap()).reps;
 export { isNoKit };
@@ -318,7 +348,7 @@ export function monthPRs() {
   const d = new Date(); const ms = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
   const list = [];
   for (const w of finished()) {
-    if (Date.parse(w.startedAt) < ms) continue;
+    if (workoutT(w) < ms) continue;
     for (const it of w.items || []) {
       const best = (it.logs || []).filter((s) => s.pr && isWorking(s));
       if (best.length) list.push({ at: Date.parse(w.startedAt), ex: it.ex });

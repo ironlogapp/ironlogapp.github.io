@@ -668,3 +668,13 @@ body.ptr-snap #app > .screen > :not(.bottom-bar) { transition: transform .25s ea
 .gp-banner { min-height: 118px; gap: 12px; } .gp-banner .gp-note { margin-top: 0; }
 .ask .gp-n { text-align: start; }
 @media (max-width: 350px) { .gp-n { font-size: 10.5px; } .gp-n small { font-size: 8.5px; } .gp-row { padding: 4px; } .gp-s { padding: 6px 4px 9px; } }
+
+/* ---------- the time sheet and logged cardio ---------- */
+.day-opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.day-opt { padding: 10px 6px; justify-content: center; text-align: center; font-size: 15px; }
+.day-opt.on .muted { color: var(--accent); }
+.ts-native { text-align: center; direction: ltr; -webkit-appearance: none; appearance: none; height: 48px; font-weight: 700; }
+.ts-native::-webkit-date-and-time-value { text-align: center; }
+.cardio-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; border-top: 1px solid var(--surface2); text-align: start; font-weight: 700; font-size: 14px; }
+.cardio-row svg { flex: none; color: var(--muted); }
+.machine-row .btn-xs { flex: none; }
