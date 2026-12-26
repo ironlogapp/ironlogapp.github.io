@@ -90,7 +90,7 @@ export const ANNOUNCEMENTS = [
     en: { title: 'Jumu\'ah Mubarak 🤍', body: 'Resting today? Enjoy it. Training? Your program is ready.' }
   },
   {
-    id: 'cardio-calories-2026-12-26', at: '2026-12-26T19:33:00Z', // cardio calories and calories by day went live · his words (tidied), approved Dec 26 «ابعته»
+    id: 'cardio-calories-2026-12-26', at: '2026-12-26T19:33:00Z', sent: true, // cardio calories and calories by day went live · his words (tidied), approved Dec 26 «ابعته» · went out 19:34Z to 212 phones (176 men incl. phones with no gender set, 36 women), never again
     ar: { title: 'جديد في Iron Log 🔥', m: 'دلوقتي تقدر تعرف حرقت حوالي كام سعرة في الكارديو بعد التمرين، وتتابع سعرات تمرينك كل يوم من السجل 💪', f: 'دلوقتي تقدري تعرفي حرقتي حوالي كام سعرة في الكارديو بعد التمرين، وتتابعي سعرات تمرينك كل يوم من السجل 💪' },
     en: { title: 'New in Iron Log 🔥', body: 'You can now see about how many calories you burned in cardio after your workout, and follow your workout calories day by day in History 💪' }
   }
