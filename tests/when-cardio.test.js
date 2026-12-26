@@ -134,6 +134,7 @@ test('cardio card: a log button for every choice, the logged list instead of the
   const home = cardioCard('cut', 80, 'yes', 'female', { injuries: ['none'] }); for (const c of HOME_CARDIO) assert.match(home, new RegExp(`data-id="${c.id}"`)); assert.doesNotMatch(home, /data-id="rower"/);
   const done = cardioCard('cut', 80, 'yes', 'male', null, [{ id: 'walk', min: 20 }]); assert.match(done, /الكارديو اتسجّل/); assert.match(done, /cardioMore/); assert.doesNotMatch(done, /cardioLog/);
   assert.match(cardioCard('cut', 80, 'more', 'male', null, [{ id: 'walk', min: 20 }]), /cardioLog/);
+  assert.match(cardioCard('cut', 80, undefined, 'male', null, [], true), /بعد التمرين ده/); assert.doesNotMatch(cardioCard('cut', 80, undefined, 'male', null, [], true), /النهارده/);
   assert.ok(cardioChoices().some((c) => c.id === 'briskwalk') && cardioChoices({ injuries: ['knee'] }).every((c) => c.id !== 'rope'));
   assert.match(cardioRows([{ id: 'march', min: 10 }], 80), /من غير رقم سعرات/);
 });

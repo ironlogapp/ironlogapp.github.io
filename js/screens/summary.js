@@ -2,7 +2,7 @@
 import { icon, esc, n, en, fmtW, toDisp, unitWord, dateLong, plainDate, MONTHS, cSets, cPRs, cExercises, cReps, toast } from '../ui.js';
 import { go, params, open, close, render, rerenderOverlays, topOverlay } from '../kit.js';
 import { L, isEn, isFem } from '../i18n.js';
-import { compareShared, itemStatus, setE1rm, effLoad, isWorking, fmtInt, fmtNum, round2, streakWeeks } from '../core.js';
+import { dayKey, compareShared, itemStatus, setE1rm, effLoad, isWorking, fmtInt, fmtNum, round2, streakWeeks } from '../core.js';
 import * as M from '../model.js';
 import { openCardioSheet } from '../cardio-sheet.js';
 import { coachFor, pick } from '../coach.js';
@@ -17,7 +17,7 @@ import { draw as drawStyled, STYLES, W as CW, H as CH, SCALE } from '../share-ca
 
 // The cardio question's answer per workout (kept while the app is open).
 const cardioAnswer = new Map();
-const cardioHTML = (w) => { const { kg, known } = M.kgOn(M.workoutDay(w)); return cardioCard(M.settings().profile?.goal, known ? kg : null, cardioAnswer.get(w.id), M.settings().profile?.gender, M.isNoKit(w) ? { injuries: [...M.injuries()] } : null, w.cardio); };
+const cardioHTML = (w) => { const { kg, known } = M.kgOn(M.workoutDay(w)); return cardioCard(M.settings().profile?.goal, known ? kg : null, cardioAnswer.get(w.id), M.settings().profile?.gender, M.isNoKit(w) ? { injuries: [...M.injuries()] } : null, w.cardio, M.workoutDay(w) !== dayKey(Date.now())); };
 function answerCardio(a) {
   const w = M.workout(params().id); if (!w) return;
   cardioAnswer.set(w.id, a);

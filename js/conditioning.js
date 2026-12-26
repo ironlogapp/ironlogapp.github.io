@@ -208,7 +208,8 @@ export function cardioRows(done, kg, attrs = '') {
 // Summary screen: first a question, then the machines (yes) or a kind word (no).
 // answer: undefined | 'yes' | 'no'. gender: 'female' for the women's videos, else the men's.
 // home: { injuries } for the no-equipment program, so no machine is shown. done: the cardio already logged on this workout.
-export function cardioCard(goal, kg, answer, gender, home = null, done = []) {
+// past: the workout is from an earlier day, so the card asks about it and doesn't say «today».
+export function cardioCard(goal, kg, answer, gender, home = null, done = [], past = false) {
   const known = kg > 0;
   if (!known) kg = gender === 'female' ? 62 : DEFAULT_KG;
   if (done.length && answer !== 'more') {
@@ -220,6 +221,11 @@ export function cardioCard(goal, kg, answer, gender, home = null, done = []) {
   const logNote = `<p class="xs muted2 mt8">${L('خلّص الكارديو ودوس «سجّل» قدّام اللي عملته. ولو قفلت الصفحة، هتلاقي «ضيف كارديو» في السجل.', 'Finish your cardio, then tap Log next to it. If you close this page, "Add cardio" is in History.')}</p>`;
   const p = cardioPlan(goal);
   const plan = L(`${n(`${p.min}–${p.max}`)} دقيقة · ${p.perWeek === 2 ? 'مرتين' : `${n(p.perWeek)} مرات`} في الأسبوع`, `${p.min}–${p.max} min · ${p.perWeek} times a week`);
+  if (!answer && past) {
+    return `<div class="card cond mt12" id="cardio"><div class="row gap8">${icon('flame', 18)}<span class="bold grow">${L('عملت كارديو بعد التمرين ده؟', 'Did cardio after this workout?')}</span></div>
+      <p class="small muted2 mt8">${L('سجّله وسعراته هتتحسب على نفس اليوم.', 'Log it and its calories count for that day.')}</p>
+      <button class="btn btn-ghost btn-sm mt12" data-a="cardioYes">${icon('plus', 16, 2.6)}${L('سجّل الكارديو', 'Log cardio')}</button></div>`;
+  }
   if (!answer) {
     return `<div class="card cond mt12" id="cardio"><div class="row gap8">${icon('flame', 18)}<span class="bold grow">${L('هتكمّل بكارديو النهارده؟', 'Up for some cardio today?')}</span></div>
       <p class="small muted2 mt8">${L(`${n(p.min)} دقيقة بس وتقفل يومك صح، وقلبك ونَفَسك هيشكروك.`, `Just ${p.min} minutes to finish the day strong. Your heart and lungs will thank you.`)}</p>

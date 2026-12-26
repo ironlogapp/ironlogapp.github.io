@@ -228,7 +228,7 @@ export function resumeCard(w) {
     <p class="small mt8">${w.lastAt ? L(`آخر مجموعة اتسجلت ${dateLong(w.lastAt)} الساعة ${clock(w.lastAt)}.`, `Your last set was logged ${dateLong(w.lastAt)} at ${clock(w.lastAt)}.`) : L(`التمرين ده مفتوح من ${dateLong(w.startedAt)}.`, `This workout has been open since ${dateLong(w.startedAt)}.`)}</p>
     <button class="btn btn-primary mt16" data-a="closeForgotten">${icon('check', 18, 2.8)}${L('احفظه بوقته', 'Save it with its time')}</button>
     <button class="btn btn-ghost mt8" data-a="stillOn">${L('لسه بتمرن، كمّل', 'Still training, continue')}</button>
-    <button class="btn btn-ghost mt4" data-a="discard">${L('مش عايزه، امسحه', 'I don\'t want it, delete it')}</button>
+    <button class="btn btn-ghost mt8" data-a="discard">${L('مش عايزه، امسحه', 'I don\'t want it, delete it')}</button>
   </section>`;
   }
   return `<section class="card tint glow mt16">
