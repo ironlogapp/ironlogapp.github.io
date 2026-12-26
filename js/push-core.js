@@ -88,6 +88,11 @@ export const ANNOUNCEMENTS = [
     id: 'friday-2026-12-25', at: '2026-12-25T12:54:00Z', sent: true, // Friday greeting, fits training and rest days · texts approved Dec 25 («2» / «ابعته دلوقتي») · went out 12:55Z to 209 phones (174 men incl. phones with no gender set, 35 women), never again
     ar: { title: 'جمعة مباركة 🤍', m: 'لو راحتك النهارده، استمتع بيها. ولو يوم تمرين، برنامجك جاهز.', f: 'لو راحتك النهارده، استمتعي بيها. ولو يوم تمرين، برنامجك جاهز.' },
     en: { title: 'Jumu\'ah Mubarak 🤍', body: 'Resting today? Enjoy it. Training? Your program is ready.' }
+  },
+  {
+    id: 'cardio-calories-2026-12-26', at: '2026-12-26T19:33:00Z', // cardio calories and calories by day went live · his words (tidied), approved Dec 26 «ابعته»
+    ar: { title: 'جديد في Iron Log 🔥', m: 'دلوقتي تقدر تعرف حرقت حوالي كام سعرة في الكارديو بعد التمرين، وتتابع سعرات تمرينك كل يوم من السجل 💪', f: 'دلوقتي تقدري تعرفي حرقتي حوالي كام سعرة في الكارديو بعد التمرين، وتتابعي سعرات تمرينك كل يوم من السجل 💪' },
+    en: { title: 'New in Iron Log 🔥', body: 'You can now see about how many calories you burned in cardio after your workout, and follow your workout calories day by day in History 💪' }
   }
 ];
 
