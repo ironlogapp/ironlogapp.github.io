@@ -22,13 +22,13 @@ test('text: men and women, first name, one web link, «إلغاء» footer, noth
     'بقالك أكتر من أسبوع مافتحتش Iron Log، فحبينا نطمن إنك بخير.',
     'لو كنت تعبان أو مشغول، خد وقتك، وكل حاجة سجّلتها محفوظة زي ما سبتها.',
     'ولو في حاجة ضايقتك في البرنامج، رد على الإيميل ده وقولنا.',
-    'ربنا يحفظك 🤲', '', 'فريق Iron Log', 'ironlogapp.github.io · @ahmedgalal.fit', '',
+    'مستنيينك 💪', '', 'فريق Iron Log', 'ironlogapp.github.io · @ahmedgalal.fit', '',
     'ولو مش حابب توصلك إيميلات مننا، رد بكلمة «إلغاء».'].join('\n'));
   assert.equal(f.text, ['إزيك يا سارة؟',
     'بقالك أكتر من أسبوع مافتحتيش Iron Log، فحبينا نطمن إنك بخير.',
     'لو كنتِ تعبانة أو مشغولة، خدي وقتك، وكل حاجة سجّلتيها محفوظة زي ما سبتيها.',
     'ولو في حاجة ضايقتك في البرنامج، ردي على الإيميل ده وقوليلنا.',
-    'ربنا يحفظك 🤲', '', 'فريق Iron Log', 'ironlogapp.github.io · @ahmedgalal.fit', '',
+    'مستنيينك 💪', '', 'فريق Iron Log', 'ironlogapp.github.io · @ahmedgalal.fit', '',
     'ولو مش حابة توصلك إيميلات مننا، ردي بكلمة «إلغاء».'].join('\n'));
   for (const x of [m, f]) {
     assert.equal((x.html.match(/<a href="https/g) || []).length, 1);
