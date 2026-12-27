@@ -51,7 +51,7 @@ export function awayMail({ name = '', gender = null } = {}) {
 export function canAwayMail(u, now = Date.now()) {
   if (!canMail(u) || !isAway(u, now)) return false;
   if (needsOnboard(u)) return false;
-  return Math.max(ms(u.onboard_mailed), ms(u.followup_mailed)) < awayCutoff(now);
+  return Math.max(ms(u.onboard_mailed), ms(u.followup_mailed), ms(u.first_mailed)) < awayCutoff(now);
 }
 export function awayBatch(users, size = AWAY_BATCH, now = Date.now()) {
   const room = Math.max(0, size - sentToday((users || []).map((u) => u.away_mailed), now));

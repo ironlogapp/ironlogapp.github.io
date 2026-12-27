@@ -1,0 +1,45 @@
+# Sends ONE batch (50 at most) of the one-time «محتاج مساعدة في أول تمرينة؟» email to people who signed up at
+# least 3 days ago and have no workout on their account. Never runs by itself: only when the admin presses Run
+# workflow and types the batch code shown in the admin panel (المستخدمين ← لسه ما بدأوش). Code TEST sends it to
+# the admin's own address only; each batch sends him one extra copy too. His address is looked up when it runs.
+# Each person once, never to anyone who replied «إلغاء», whose mail came back, or who got another email of ours
+# in the last week. The log shows counts only.
+name: First workout email (one batch)
+
+on:
+  workflow_dispatch:
+    inputs:
+      code:
+        description: 'كود الدفعة من لوحة الأدمن (أو TEST عشان يوصلك انت بس)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: first-mail
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Send one batch
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          GMAIL_USER: ironlog21@gmail.com
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          # The inbox that sends the sign-in codes: its bounces are read too (optional).
+          CODES_GMAIL_USER: ${{ vars.CODES_GMAIL_USER }}
+          CODES_GMAIL_APP_PASSWORD: ${{ secrets.CODES_GMAIL_APP_PASSWORD }}
+          BATCH_CODE: ${{ inputs.code }}
+        run: node scripts/first-mail.mjs

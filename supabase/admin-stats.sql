@@ -165,6 +165,9 @@ end $$;
 -- shows who never finished their details and the next batch; the GitHub sender sends it.
 -- name is only used to tell who finished (the name is a required step), and to greet people.
 -- Dec 24 2026: also the «غابوا أسبوع» filter and its «بنطمن عليك 🤍» email (last_seen, last_sync, away_mailed).
+-- Dec 27 2026: also the «لسه ما بدأوش» filter and its «محتاج مساعدة في أول تمرينة؟» email (never_logged, first_mailed).
+-- never_logged is only a yes/no: is there any workout on the account, even one started or deleted. The
+-- workouts themselves are never opened here, and nothing about them leaves this function.
 -- ============================================================
 create or replace function public.admin_users_mail()
 returns jsonb language plpgsql stable security definer set search_path = public as $$
@@ -180,6 +183,8 @@ begin
       'last_seen', p.last_seen, 'last_sync', (select max(x.updated_at) from records x where x.user_id = u.id),
       'followup_mailed', u.raw_app_meta_data->>'followup_sent_at',
       'away_mailed', u.raw_app_meta_data->>'away_mail_sent_at',
+      'never_logged', not exists (select 1 from records w where w.user_id = u.id and w.kind = 'workout'),
+      'first_mailed', u.raw_app_meta_data->>'first_mail_sent_at',
       'mailed', u.raw_app_meta_data->>'users_mail_sent_at',
       'onboard_mailed', u.raw_app_meta_data->>'onboard_mail_sent_at',
       'optout', u.raw_app_meta_data->>'mail_optout',
@@ -190,6 +195,13 @@ begin
     left join records r on r.user_id = u.id and r.kind = 'settings' and r.id = 'main' and r.deleted_at is null
     where u.email_confirmed_at is not null and u.email is not null), '[]'::jsonb);
 end $$;
+
+-- The same yes/no for the GitHub sender of that email: the ids of accounts with no workout, nothing else.
+create or replace function public.users_never_logged()
+returns jsonb language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(p.id), '[]'::jsonb) from profiles p
+  where not exists (select 1 from records w where w.user_id = p.id and w.kind = 'workout');
+$$;
 
 -- The admin marks (or unmarks) someone who replied «إلغاء» (no more emails) or whose mail came back.
 create or replace function public.admin_mark_mail(target_email text, what text, on_ boolean)
@@ -250,10 +262,10 @@ from (values ('2026-12-18T09:35:15Z'::timestamptz, 'jumuah-kahf-2026-12-18', 4),
              ('2026-12-18T11:07:24Z'::timestamptz, 'jumuah-salawat-2026-12-18', 9)) v(at, label, sent)
 where not exists (select 1 from public.push_log where at < '2026-12-18T12:00:00Z');
 
-revoke all on function public.push_log_add(jsonb), public.admin_push_stats(), public.admin_user_insights(),
+revoke all on function public.push_log_add(jsonb), public.users_never_logged(), public.admin_push_stats(), public.admin_user_insights(),
   public.admin_unconfirmed_users(), public.admin_mark_bounced(text, boolean),
   public.admin_users_mail(), public.admin_mark_mail(text, text, boolean), public.feedback_send(text, text), public.admin_feedback() from public, anon, authenticated;
-grant execute on function public.push_log_add(jsonb) to service_role;
+grant execute on function public.push_log_add(jsonb), public.users_never_logged() to service_role;
 grant execute on function public.admin_push_stats(), public.admin_user_insights(), public.admin_unconfirmed_users(),
   public.admin_mark_bounced(text, boolean), public.admin_users_mail(), public.admin_mark_mail(text, text, boolean),
   public.feedback_send(text, text), public.admin_feedback() to authenticated;

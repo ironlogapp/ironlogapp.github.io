@@ -17,6 +17,7 @@ import { bytesToB64u, b64uToBytes } from '../push-core.js';
 import { analyze, nextBatch, batchCode, sentToday } from '../unconfirmed.js';
 import { onboardBatch, onboardStats, needsOnboard } from '../onboardmail.js';
 import { awayBatch, awayStats, isAway, lastOpen } from '../awaymail.js';
+import { firstBatch, firstStats, isNew } from '../firstmail.js';
 import { feedbackAdminHTML } from '../feedback.js';
 import { usageHTML, segments, mailable, DEFAULT_FILTERS, FILTERS } from '../usage.js';
 
@@ -24,7 +25,7 @@ let keys = null;   // made on this phone, shown once, never saved anywhere
 const st = { tab: 'users', ins: null, ierr: '', pstats: null, perr: '', ploading: false, stats: null, users: null, q: '', filter: 'all', open: null, err: '', loading: false, vq: '', vg: 'male', un: null, uerr: '', ureason: 'all', um: null, umerr: '', fb: null, fberr: '', us: null, userr: '', usloading: false, uf: { ...DEFAULT_FILTERS }, useg: null, uidle: 14, umore: false };
 let usageReq = 0;
 let searchT = null;
-const LOCAL = ['unconfirmed', 'onboard', 'away'];   // filters whose whole list is already on the phone: search without asking again
+const LOCAL = ['unconfirmed', 'onboard', 'away', 'first'];   // filters whose whole list is already on the phone: search without asking again
 
 async function loadUnconfirmed() {
   st.loading = true; st.uerr = ''; render();
@@ -41,6 +42,7 @@ async function load() {
   if (st.filter === 'unconfirmed') return loadUnconfirmed();
   if (st.filter === 'onboard') return loadOnboard();
   if (st.filter === 'away') return loadOnboard('away_mailed');
+  if (st.filter === 'first') return loadOnboard('never_logged');
   st.loading = true; st.err = ''; render();
   try {
     const [stats, users] = await Promise.all([api.adminStats(), api.adminUsers(st.q.trim(), st.filter)]);
@@ -138,8 +140,8 @@ export const admin = {
       ${insightsHTML(st.ins, { err: st.ierr })}
       ${feedbackAdminHTML(st.fb, { err: st.fberr })}
       <div class="search mt16">${icon('search', 18)}<input type="search" placeholder="${L('دوّر بالإيميل', 'Search by email')}" value="${esc(st.q)}" data-in="q" data-keep="q"></div>
-      <div class="chips mt12">${[['all', L('الكل', 'All')], ['active', L('نشط', 'Active')], ['blocked', L('مقفول', 'Blocked')], ['pro', 'Pro'], ['unconfirmed', L('ما أكدوش الكود', 'Never confirmed')], ['onboard', L('ما كمّلوش بياناتهم', 'Details not finished')], ['away', L('غابوا أسبوع', 'Away a week')]].map(([k, l]) => `<button class="chip ${st.filter === k ? 'on' : ''}" style="height:36px" data-a="filter" data-v="${k}">${k === 'pro' ? en(l) : l}</button>`).join('')}</div>
-      ${st.filter === 'unconfirmed' ? unconfirmedHTML(st.un, { err: st.uerr, loading: st.loading, q: st.q, reason: st.ureason }) : st.filter === 'onboard' ? onboardHTML(st.um, { err: st.umerr, loading: st.loading, q: st.q }) : st.filter === 'away' ? awayHTML(st.um, { err: st.umerr, loading: st.loading, q: st.q }) : `
+      <div class="chips mt12">${[['all', L('الكل', 'All')], ['active', L('نشط', 'Active')], ['blocked', L('مقفول', 'Blocked')], ['pro', 'Pro'], ['unconfirmed', L('ما أكدوش الكود', 'Never confirmed')], ['onboard', L('ما كمّلوش بياناتهم', 'Details not finished')], ['away', L('غابوا أسبوع', 'Away a week')], ['first', L('لسه ما بدأوش', 'Not started yet')]].map(([k, l]) => `<button class="chip ${st.filter === k ? 'on' : ''}" style="height:36px" data-a="filter" data-v="${k}">${k === 'pro' ? en(l) : l}</button>`).join('')}</div>
+      ${st.filter === 'unconfirmed' ? unconfirmedHTML(st.un, { err: st.uerr, loading: st.loading, q: st.q, reason: st.ureason }) : st.filter === 'onboard' ? onboardHTML(st.um, { err: st.umerr, loading: st.loading, q: st.q }) : st.filter === 'away' ? awayHTML(st.um, { err: st.umerr, loading: st.loading, q: st.q }) : st.filter === 'first' ? firstHTML(st.um, { err: st.umerr, loading: st.loading, q: st.q }) : `
       ${st.err ? `<div class="empty mt16">${st.err}<br><button class="link mt8" data-a="reload">${L('جرّب تاني', 'Try again')}</button></div>` : ''}
       ${st.loading && !st.users ? '<div class="center mt24"><span class="spinner"></span></div>' : ''}
       <div class="mt8">${users || (st.users && !st.err ? `<div class="empty mt16">${L('مفيش حد بالبحث ده.', 'Nobody matches this search.')}</div>` : '')}</div>
@@ -353,6 +355,29 @@ export function awayHTML(users, state = {}) {
       ${batch.length ? batchLine(batch, 'Week away email') : sentToday(users.map((u) => u.away_mailed), now) ? doneToday : ''}
     </div>
     <div class="mt8">${rows || `<div class="empty mt16">${group.length ? L('مفيش حد بالبحث ده.', 'Nobody matches this search.') : L('محدش غاب أسبوع لحد دلوقتي.', 'Nobody has been away for a week yet.')}</div>`}</div>
+    ${found.length > 200 ? `<p class="xs muted3 mt8">${L('بيظهر أول 200 بس.. دوّر بالاسم أو الإيميل عشان توصل لحد معيّن.', 'Only the first 200 show. Search by name or email to find someone.')}</p>` : ''}`;
+}
+// People with no workout on their account 3 days after signing up: count, the «أول تمرينة» batch, who.
+// Whether there is a workout comes from the server as a yes/no.
+export function firstHTML(users, state = {}) {
+  if (state.err) return unconfirmedHTML(null, { err: state.err });
+  if (!users) return state.loading ? '<div class="center mt24"><span class="spinner"></span></div>' : '';
+  const now = state.now || Date.now(), s = firstStats(users, now), batch = firstBatch(users, undefined, now);
+  const q = String(state.q || '').trim().toLowerCase();
+  const group = users.filter((u) => !u.admin && !u.blocked && isNew(u, now));
+  const found = group.filter((u) => !q || u.email.includes(q) || String(u.name || '').toLowerCase().includes(q)).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  const rows = found.slice(0, 200).map((u) => `<div class="card mt8" style="padding:12px">
+      <div class="bold ellipsis ltr" dir="ltr" style="text-align:start">${esc(u.email)}</div>
+      <div class="xs muted mt4">${u.name ? esc(u.name) + ' · ' : ''}${L('سجّل', 'Joined')} ${dateShort(u.created_at)}${u.first_mailed ? ' · ' + L('وصله الإيميل', 'Got the email') : ''}${u.bounced ? ' · ' + L('الإيميل رجع', 'Bounced') : ''}${u.optout ? ' · ' + L('رد «إلغاء»', 'Said «إلغاء»') : ''}</div>
+      ${u.optout ? '' : `<button class="link xs mt8" data-a="markMail" data-email="${esc(u.email)}" data-w="optout" data-v="1">${L('رد بـ«إلغاء»', 'Replied «إلغاء»')}</button>`}
+    </div>`).join('');
+  return `<div class="card tint mt16">
+      <div class="row between"><span class="bold">${L('عندهم حساب ولسه ما بدأوش', 'Signed up, not started yet')}</span><span class="bold">${n(fmtInt(s.group))}</span></div>
+      <p class="xs muted mt4">${L(`إيميل «أول تمرينة»: اتبعت ${n(fmtInt(s.mailed))} من ${n(fmtInt(s.can))}.`, `«أول تمرينة» email: sent ${n(fmtInt(s.mailed))} of ${n(fmtInt(s.can))}.`)}</p>
+      ${s.waiting ? `<p class="xs muted mt4">${L(`لسه هيوصلهم «بنطمن عليك» الأول: ${n(fmtInt(s.waiting))}. دورهم هنا بعده بأسبوع.`, `${n(fmtInt(s.waiting))} get the «بنطمن عليك» email first, and this one a week later.`)}</p>` : ''}
+      ${batch.length ? batchLine(batch, 'First workout email') : sentToday(users.map((u) => u.first_mailed), now) ? doneToday : ''}
+    </div>
+    <div class="mt8">${rows || `<div class="empty mt16">${group.length ? L('مفيش حد بالبحث ده.', 'Nobody matches this search.') : L('كل اللي سجّلوا بدأوا.', 'Everyone who signed up has started.')}</div>`}</div>
     ${found.length > 200 ? `<p class="xs muted3 mt8">${L('بيظهر أول 200 بس.. دوّر بالاسم أو الإيميل عشان توصل لحد معيّن.', 'Only the first 200 show. Search by name or email to find someone.')}</p>` : ''}`;
 }
 const doneToday = `<p class="xs muted mt8">${L('دفعة النهارده اتبعتت، والجاية بكره.', "Today's batch went out; the next one is tomorrow.")}</p>`;

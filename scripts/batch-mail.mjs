@@ -1,4 +1,4 @@
-// Iron Log — one batch of a one-time email, shared by the batch senders (onboard-mail.mjs, away-mail.mjs). Each run sends
+// Iron Log — one batch of a one-time email, shared by the batch senders (onboard-mail.mjs, away-mail.mjs, first-mail.mjs). Each run sends
 // only the exact batch the admin panel shows, and only with that batch's code; each person once, one
 // batch a day, never to anyone who replied «إلغاء» or whose mail came back. Code TEST goes to the app's
 // own mailbox only. The Actions log of a public repo is public: counts only, never emails.
@@ -11,7 +11,8 @@ const env = (k) => (process.env[k] || '').trim();
 const noAddress = (s) => String(s).replace(/[^\s<>()"']+@[^\s<>()"']+/g, '***');
 
 // activeSince (ms, optional): also notes who synced anything since then, as last_sync.
-export async function loadUsers({ base, headers, fetchFn, activeSince = null }) {
+// neverLogged (optional): also notes who has no workout, as never_logged. The database answers with ids only.
+export async function loadUsers({ base, headers, fetchFn, activeSince = null, neverLogged = false }) {
   const get = async (path) => {
     const res = await fetchFn(`${base}${path}`, { headers });
     const text = await res.text();
@@ -38,6 +39,12 @@ export async function loadUsers({ base, headers, fetchFn, activeSince = null }) 
   const info = new Map((await rows('/rest/v1/records?kind=eq.settings&id=eq.main&deleted_at=is.null&select=user_id,name:data->profile->>name,gender:data->profile->>gender')).map((r) => [r.user_id, r]));
   const since = activeSince == null ? null : new Date(activeSince).toISOString();
   const active = new Set(since ? (await rows(`/rest/v1/records?updated_at=gte.${since}&select=user_id&order=user_id,kind,id`)).map((r) => r.user_id) : []);
+  let never = null;
+  if (neverLogged) {
+    const ids = await get('/rest/v1/rpc/users_never_logged');
+    if (!Array.isArray(ids)) throw new Error('could not tell who has no workout');
+    never = new Set(ids);
+  }
   return users.filter((u) => u.email_confirmed_at && u.email && prof.has(u.id)).map((u) => {
     const p = prof.get(u.id), i = info.get(u.id) || {};
     return {
@@ -46,6 +53,7 @@ export async function loadUsers({ base, headers, fetchFn, activeSince = null }) 
       blocked: p.status === 'blocked', admin: !!p.is_admin,
       last_seen: p.last_seen || null, last_sync: active.has(u.id) ? since : null,
       followup_mailed: u.app_metadata?.followup_sent_at || null, away_mailed: u.app_metadata?.away_mail_sent_at || null,
+      first_mailed: u.app_metadata?.first_mail_sent_at || null, ...(never ? { never_logged: never.has(u.id) } : {}),
       mailed: u.app_metadata?.users_mail_sent_at || null, onboard_mailed: u.app_metadata?.onboard_mail_sent_at || null, optout: u.app_metadata?.mail_optout || null, bounced: u.app_metadata?.followup_bounced || null,
       bounce_reason: u.app_metadata?.bounce_reason || null
     };
@@ -54,7 +62,7 @@ export async function loadUsers({ base, headers, fetchFn, activeSince = null }) 
 
 // One batch of a one-time email, shared by the senders. cfg says which email, which people and where
 // "already got it" is kept: { field, key, batch(users), stats(users), mail(user), tests: [user,…] },
-// and optionally activeSince(now) (see loadUsers), doneText (the log line when nobody is left) and
+// and optionally activeSince(now) and neverLogged (see loadUsers), doneText (the log line when nobody is left) and
 // adminCopy: the admin's own address gets the email, alone with code TEST (instead of tests) and as one
 // extra copy with each batch, never counted, marked or part of the code.
 export async function sendBatch(cfg, {
@@ -71,7 +79,7 @@ export async function sendBatch(cfg, {
   const headers = { apikey: serviceKey, 'Content-Type': 'application/json' };
   if (serviceKey.startsWith('eyJ')) headers.Authorization = `Bearer ${serviceKey}`;
 
-  const load = () => loadUsers({ base, headers, fetchFn, activeSince: cfg.activeSince ? cfg.activeSince(now) : null });
+  const load = () => loadUsers({ base, headers, fetchFn, activeSince: cfg.activeSince ? cfg.activeSince(now) : null, neverLogged: !!cfg.neverLogged });
   // The one admin account, or null when there isn't exactly one: never a guess.
   const theAdmin = (list) => { const a = list.filter((u) => u.admin && !u.blocked && validAddress(u.email)); return a.length === 1 ? a[0] : null; };
 
