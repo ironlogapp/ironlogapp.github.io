@@ -1,15 +1,16 @@
-# Sends ONE batch (25 at most) of the one-time «بنطمن عليك 🤍» email to people who haven't opened the app
+# Sends ONE batch (50 at most) of the one-time «بنطمن عليك 🤍» email to people who haven't opened the app
 # for more than a week. Never runs by itself: only when the admin presses Run workflow and types the batch
-# code shown in the admin panel (المستخدمين ← غابوا أسبوع). Code TEST sends the men's and the women's version
-# to the app's own mailbox only. Each person once, never to anyone who replied «إلغاء» or whose mail came
-# back. The log shows counts only.
+# code shown in the admin panel (المستخدمين ← غابوا أسبوع). Code TEST sends it to the
+# admin's own address only, to see whether it lands in the inbox or in Spam; each batch sends him one extra
+# copy too. His address is looked up when it runs. Each person once, never to anyone who replied «إلغاء» or
+# whose mail came back. The log shows counts only.
 name: Week away email (one batch)
 
 on:
   workflow_dispatch:
     inputs:
       code:
-        description: 'كود الدفعة من لوحة الأدمن (أو TEST لإيميل تجربة لإيميل البرنامج)'
+        description: 'كود الدفعة من لوحة الأدمن (أو TEST عشان يوصلك انت بس)'
         required: true
         type: string
 

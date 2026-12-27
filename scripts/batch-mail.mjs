@@ -7,6 +7,8 @@ import { open, validAddress, mailExtras } from './smtp.mjs';
 import { findBouncesBoth, markBounces, codesAccount } from './bounces.mjs';
 
 const env = (k) => (process.env[k] || '').trim();
+// A mail server's error can repeat an address; the log is public, so none ever gets through.
+const noAddress = (s) => String(s).replace(/[^\s<>()"']+@[^\s<>()"']+/g, '***');
 
 // activeSince (ms, optional): also notes who synced anything since then, as last_sync.
 export async function loadUsers({ base, headers, fetchFn, activeSince = null }) {
@@ -52,19 +54,38 @@ export async function loadUsers({ base, headers, fetchFn, activeSince = null }) 
 
 // One batch of a one-time email, shared by the senders. cfg says which email, which people and where
 // "already got it" is kept: { field, key, batch(users), stats(users), mail(user), tests: [user,…] },
-// and optionally activeSince(now) (see loadUsers) and doneText (the log line when nobody is left).
+// and optionally activeSince(now) (see loadUsers), doneText (the log line when nobody is left) and
+// adminCopy: the admin's own address gets the email, alone with code TEST (instead of tests) and as one
+// extra copy with each batch, never counted, marked or part of the code.
 export async function sendBatch(cfg, {
   url = env('SUPABASE_URL'), serviceKey = env('SUPABASE_SERVICE_KEY'),
   user = env('GMAIL_USER'), pass = env('GMAIL_APP_PASSWORD').replace(/\s+/g, ''), code = env('BATCH_CODE'),
   fetchFn = fetch, smtp = open, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), gapMs = 20000,
-  bounceFn = (a) => findBouncesBoth({ ...a, log }), afterWaitMs = 180000, now = Date.now(), log = console.log
+  bounceFn = null, afterWaitMs = 180000, now = Date.now(), log: rawLog = console.log
 } = {}) {
+  const log = (s) => rawLog(noAddress(s));
+  const findAll = bounceFn || ((a) => findBouncesBoth({ ...a, log }));
   if (!url || !serviceKey) { log('Supabase is not set up (SUPABASE_URL or SUPABASE_SERVICE_KEY missing). Nothing sent.'); return { sent: 0, stop: 'setup' }; }
   if (!user || !pass) { log('GMAIL_APP_PASSWORD is not in GitHub Secrets yet. Nothing sent.'); return { sent: 0, stop: 'setup' }; }
   const base = url.replace(/\/+$/, '');
   const headers = { apikey: serviceKey, 'Content-Type': 'application/json' };
   if (serviceKey.startsWith('eyJ')) headers.Authorization = `Bearer ${serviceKey}`;
 
+  const load = () => loadUsers({ base, headers, fetchFn, activeSince: cfg.activeSince ? cfg.activeSince(now) : null });
+  // The one admin account, or null when there isn't exactly one: never a guess.
+  const theAdmin = (list) => { const a = list.filter((u) => u.admin && !u.blocked && validAddress(u.email)); return a.length === 1 ? a[0] : null; };
+
+  // The real email to the admin's own address, nobody else: does it land in the inbox or in Spam?
+  if (code.toUpperCase() === 'TEST' && cfg.adminCopy) {
+    const me = theAdmin(await load());
+    if (!me) { log('Could not tell which account is the admin (there must be exactly one). Nothing sent.'); return { sent: 0, stop: 'setup' }; }
+    const conn = await smtp({ user, pass, fromName: 'Iron Log' });
+    const m = cfg.mail(me);
+    await conn.send(me.email, m.subject, m.text, m.html, mailExtras(user));
+    await conn.close();
+    log("Test: 1 email sent to the admin's own address. Nobody else got anything.");
+    return { sent: 1, stop: 'test' };
+  }
   // A look at the real email in the app's own inbox, nobody else.
   if (code.toUpperCase() === 'TEST') {
     const conn = await smtp({ user, pass, fromName: 'Iron Log' });
@@ -77,10 +98,10 @@ export async function sendBatch(cfg, {
     return { sent: cfg.tests.length, stop: 'test' };
   }
 
-  const users = await loadUsers({ base, headers, fetchFn, activeSince: cfg.activeSince ? cfg.activeSince(now) : null });
+  const users = await load();
   // Mail that came back: marked, so it is never sent again.
   const sync = async () => {
-    try { const n = await markBounces({ bounces: await bounceFn({ user, pass }), users, self: [user, ...codesAccount().map((a) => a.user)], base, headers, fetchFn }); if (n) log(`Bounces found and marked: ${n}.`); return n; }
+    try { const n = await markBounces({ bounces: await findAll({ user, pass }), users, self: [user, ...codesAccount().map((a) => a.user)], base, headers, fetchFn }); if (n) log(`Bounces found and marked: ${n}.`); return n; }
     catch (e) { log(`Could not read bounces: ${String(e.message || e).slice(0, 120)}`); return 0; }
   };
   const st = cfg.stats(users, now);
@@ -102,6 +123,12 @@ export async function sendBatch(cfg, {
   let sent = 0, conn = null;
   try {
     conn = await smtp({ user, pass, fromName: 'Iron Log' });
+    const me = cfg.adminCopy && send.length ? theAdmin(users) : null;
+    if (me) {
+      // A problem with the admin's copy never holds back the batch.
+      try { const m = cfg.mail(me); await conn.send(me.email, m.subject, m.text, m.html, mailExtras(user)); log("One extra copy sent to the admin's own address."); await sleep(gapMs); }
+      catch (e) { log(`The admin's copy did not go out: ${String(e.message || e).slice(0, 80)}`); await conn.close(); conn = await smtp({ user, pass, fromName: 'Iron Log' }); }
+    }
     for (const u of send) {
       if (!validAddress(u.email)) continue;
       const m = cfg.mail(u);

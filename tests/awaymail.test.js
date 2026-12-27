@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { awayMail, awayBatch, awayStats, awayCutoff, isAway, firstName, AWAY_BATCH, batchCode } from '../js/awaymail.js';
-import { onboardBatch } from '../js/onboardmail.js';
+import { onboardBatch, ONBOARD_BATCH } from '../js/onboardmail.js';
+import { BATCH } from '../js/unconfirmed.js';
 import { run } from '../scripts/away-mail.mjs';
 
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
@@ -57,7 +58,7 @@ function world(now = NOW) {
   const auth = [], profiles = [], records = [];
   const add = (i, seen, { meta = {}, p = {}, name = 'محمد', gender = 'male', sync = null, confirmed = true } = {}) => {
     const id = 'u' + i;
-    auth.push({ id, email: `user${i}@gmail.com`, email_confirmed_at: confirmed ? T(40) : null, created_at: T(40 - i / 10), app_metadata: meta });
+    auth.push({ id, email: `user${i}@gmail.com`, email_confirmed_at: confirmed ? T(40) : null, created_at: T(40 - i / 100), app_metadata: meta });
     if (confirmed) profiles.push({ id, status: p.status || 'active', is_admin: !!p.is_admin, last_seen: T(seen) });
     records.push({ user_id: id, kind: 'settings', updated_at: T(sync ?? seen), name, gender });
   };
@@ -73,7 +74,7 @@ function world(now = NOW) {
   add(9, 20, { meta: { followup_sent_at: T(3) } });
   add(10, 20, { name: '', meta: { onboard_mail_sent_at: T(12) } });   // got that one long ago
   add(11, 20, { name: 'سارة', gender: 'female' });
-  for (let i = 12; i < 40; i++) add(i, 10);
+  for (let i = 12; i < 67; i++) add(i, 10);
   const puts = [];
   const fetchFn = async (url, opts = {}) => {
     const u = new URL(url);
@@ -99,7 +100,7 @@ function world(now = NOW) {
       last_seen: p.last_seen, last_sync: r.updated_at, followup_mailed: m.followup_sent_at || null, away_mailed: m.away_mail_sent_at || null,
       mailed: null, onboard_mailed: m.onboard_mail_sent_at || null, optout: m.mail_optout || null, bounced: m.followup_bounced || null };
   });
-  return { fetchFn, puts, asAdmin, auth };
+  return { fetchFn, puts, asAdmin, auth, profiles };
 }
 const sm = () => { const sent = []; return { sent, smtp: async () => ({ send: async (to, s, t, h) => { sent.push({ to, s, t, h }); }, close: async () => {} }) }; };
 const base = { url: 'https://x.supabase.co', serviceKey: 'sb_secret_x', user: 'ironlog21@gmail.com', pass: 'p', sleep: async () => {}, log: () => {}, bounceFn: async () => [], afterWaitMs: 0 };
@@ -115,40 +116,69 @@ test('a week: more than 7 full days, and the list stays the same all day', () =>
 
 test('who: only people away, never admins, blocked, «إلغاء», bounced, or emailed this week', () => {
   const users = world().asAdmin(), b = awayBatch(users, undefined, NOW), s = awayStats(users, NOW);
-  assert.equal(AWAY_BATCH, 25); assert.equal(b.length, 25);
+  assert.equal(AWAY_BATCH, 50); assert.equal(b.length, 50);
+  assert.equal(ONBOARD_BATCH, 25); assert.equal(BATCH, 25);   // the other two emails keep theirs
   const ids = awayBatch(users, 999, NOW).map((u) => +u.email.match(/\d+/)[0]).sort((a, z) => a - z);
-  assert.deepEqual(ids, [10, 11, ...Array.from({ length: 28 }, (_, i) => i + 12)]);
-  assert.equal(s.can, 30); assert.equal(s.mailed, 0);
+  assert.deepEqual(ids, [10, 11, ...Array.from({ length: 55 }, (_, i) => i + 12)]);
+  assert.equal(s.can, 57); assert.equal(s.mailed, 0);
   // Nobody is in line for this email and «فاضلك خطوة» at once.
   const other = new Set(onboardBatch(users, 999, NOW).map((u) => u.email));
   assert.ok(!awayBatch(users, 999, NOW).some((u) => other.has(u.email)));
 });
 
-test('sender: TEST to the app inbox only; wrong code nothing; the panel\'s batch once, 25 a day', async () => {
+const ME = 'user0@gmail.com';   // the admin in the fake world
+test('sender: TEST goes to the admin\'s own address only, the real email, nothing marked', async () => {
   const now = Date.now(), w = world(now), m = sm(), logs = [];
-  assert.equal((await run({ ...base, now, code: 'TEST', fetchFn: w.fetchFn, smtp: m.smtp })).stop, 'test');
-  assert.deepEqual(m.sent.map((x) => x.to), ['ironlog21@gmail.com', 'ironlog21@gmail.com']);
-  m.sent.length = 0;
+  const r = await run({ ...base, now, code: 'TEST', fetchFn: w.fetchFn, smtp: m.smtp, log: (x) => logs.push(x) });
+  assert.equal(r.stop, 'test');
+  assert.deepEqual(m.sent.map((x) => x.to), [ME]);
+  const real = awayMail({ name: 'محمد', gender: 'male' });
+  assert.equal(m.sent[0].s, real.subject); assert.equal(m.sent[0].t, real.text); assert.equal(m.sent[0].h, real.html);
+  assert.equal(w.puts.length, 0);
+  assert.ok(!/@gmail|user0|محمد/.test(logs.join(' ')));
+  // Two admins, or none: nobody gets anything.
+  const w2 = world(now); w2.profiles.find((p) => p.id === 'u1').is_admin = true; m.sent.length = 0;
+  assert.equal((await run({ ...base, now, code: 'TEST', fetchFn: w2.fetchFn, smtp: m.smtp })).stop, 'setup');
+  assert.equal(m.sent.length, 0);
+});
+
+test('sender: wrong code nothing; the panel\'s batch once, 50 a day, plus one copy to the admin', async () => {
+  const now = Date.now(), w = world(now), m = sm(), logs = [];
   assert.equal((await run({ ...base, now, code: 'NOPE', fetchFn: w.fetchFn, smtp: m.smtp })).stop, 'code');
   assert.equal(m.sent.length, 0);
   const seen = awayBatch(w.asAdmin(), undefined, now);
+  assert.ok(!seen.some((u) => u.email === ME), 'the admin is not in the batch, so not in its code');
   const r = await run({ ...base, now, code: batchCode(seen.map((u) => u.email)), fetchFn: w.fetchFn, smtp: m.smtp, log: (x) => logs.push(x) });
-  assert.equal(r.sent, 25, logs.join('\n'));
-  assert.deepEqual(m.sent.map((x) => x.to), seen.map((u) => u.email));
+  assert.equal(r.sent, 50, logs.join('\n'));
+  assert.deepEqual(m.sent.map((x) => x.to), [ME, ...seen.map((u) => u.email)]);
+  assert.ok(!w.puts.includes('u0'), 'his copy is never marked');
   assert.match(m.sent.find((x) => x.to === 'user11@gmail.com').t, /إزيك يا سارة؟\nبقالك أكتر من أسبوع مافتحتيش/);
   assert.match(m.sent.find((x) => x.to === 'user10@gmail.com').t, /^أهلًا، إزيك؟/);
   assert.ok(!/@gmail|محمد|سارة/.test(logs.join(' ')), 'no emails or names in the public log');
-  assert.match(logs.join(' '), /Left after this batch: 5/);
+  assert.match(logs.join(' '), /Left after this batch: 7/);
+  m.sent.length = 0;
   assert.equal((await run({ ...base, now, code: 'X', fetchFn: w.fetchFn, smtp: m.smtp })).stop, 'today');
+  assert.equal(m.sent.length, 0);
   const next = awayBatch(w.asAdmin(), undefined, now + 86400e3);
   assert.equal((await run({ ...base, now: now + 86400e3, code: batchCode(next.map((u) => u.email)), fetchFn: w.fetchFn, smtp: m.smtp })).sent, next.length);
-  assert.equal(new Set(m.sent.map((x) => x.to)).size, m.sent.length, 'nobody twice');
+  assert.ok(!m.sent.some((x) => seen.some((u) => u.email === x.to)), 'nobody twice');
+});
+
+test('sender: a problem with the admin\'s copy never stops the batch, and an address in an error never reaches the log', async () => {
+  const now = Date.now(), w = world(now), logs = [], got = [];
+  const smtp = async () => ({ send: async (to) => { if (to === ME) throw new Error('SMTP 550: 5.1.1 <' + ME + '> refused'); got.push(to); }, close: async () => {} });
+  const seen = awayBatch(w.asAdmin(), undefined, now);
+  const r = await run({ ...base, now, code: batchCode(seen.map((u) => u.email)), fetchFn: w.fetchFn, smtp, log: (x) => logs.push(x) });
+  assert.equal(r.sent, 50); assert.equal(got.length, 50);
+  assert.match(logs.join(' '), /copy did not go out: SMTP 550/);
+  assert.ok(!/@gmail/.test(logs.join(' ')));
 });
 
 test('admin: a «غابوا أسبوع» filter with the count, the batch code and one how-to line', () => {
   const users = world().asAdmin(), t = text(A.awayHTML(users, { now: NOW }));
-  assert.match(t, /مافتحوش من أكتر من أسبوع 35/);
-  assert.match(t, /اتبعت 0 من 30/);
+  assert.match(t, /مافتحوش من أكتر من أسبوع 62/);
+  assert.match(t, /اتبعت 0 من 57/);
+  assert.match(t, /كود الدفعة \( ?50 ?، الأقدم الأول\)/);
   assert.ok(t.includes(batchCode(awayBatch(users, undefined, NOW).map((u) => u.email))));
   assert.match(t, /Week away email/);
   assert.doesNotMatch(t, /user1@gmail\.com|user6@gmail\.com|user0@gmail\.com/);

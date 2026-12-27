@@ -76,7 +76,7 @@ export async function open({ user, pass, fromName = '', host = 'smtp.gmail.com',
     if (line != null) sock.write(line + '\r\n');
     let r;
     try { r = await p; } finally { sock.setTimeout(0); }
-    if (!ok.includes(r.code)) throw new Error(`SMTP ${r.code}${line && line.startsWith('AUTH') ? '' : ': ' + r.text.slice(0, 120)}`);
+    if (!ok.includes(r.code)) throw new Error(`SMTP ${r.code}${line && line.startsWith('AUTH') ? '' : ': ' + r.text.replace(/[^\s<>]+@[^\s<>]+/g, '***').slice(0, 120)}`);
     return r;
   };
 

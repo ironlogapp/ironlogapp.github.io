@@ -1,6 +1,6 @@
 // The one-time «بنطمن عليك 🤍» email to people who haven't opened Iron Log for more than a week (Dec 24 2026).
 // Sent only from GitHub Actions (.github/workflows/away-mail.yml) when the admin runs it with the code of
-// the batch the admin panel shows. 25 a day at most, each person once; anyone who replied «إلغاء» or whose
+// the batch the admin panel shows. 50 a day at most (his pick, Dec 27), each person once; anyone who replied «إلغاء» or whose
 // mail came back is never emailed. This file only builds the text and picks the batch; it sends nothing.
 //
 // "Away" goes by the last time they opened the app or their phone synced anything, never by their workouts:
@@ -9,7 +9,7 @@ import { batchCode, mailHTML, signatureText, sentToday } from './unconfirmed.js'
 import { canMail } from './onboardmail.js';
 export { batchCode };
 
-export const AWAY_BATCH = 25;
+export const AWAY_BATCH = 50;
 export const AWAY_DAYS = 7;
 
 // Counted from the start of today (UTC), so the list and its code stay the same all day long
