@@ -21,13 +21,13 @@ test('text: men and women, first name, one web link, «إلغاء» footer, noth
   assert.equal(m.subject, 'بنطمن عليك 🤍');
   assert.equal(m.text, ['إزيك يا محمد؟',
     'بقالك أكتر من أسبوع مافتحتش Iron Log، فحبينا نطمن إنك بخير.',
-    'لو كنت تعبان أو مشغول، خد وقتك، وكل حاجة سجّلتها محفوظة زي ما سبتها.',
+    'لو كنت تعبان أو مشغول، خد وقتك، وحسابك وبرنامجك محفوظين زي ما سبتهم.',
     'ولو في حاجة ضايقتك في البرنامج، رد على الإيميل ده وقولنا.',
     'مستنيينك 💪', '', 'فريق Iron Log', 'ironlogapp.github.io · @ahmedgalal.fit', '',
     'ولو مش حابب توصلك إيميلات مننا، رد بكلمة «إلغاء».'].join('\n'));
   assert.equal(f.text, ['إزيك يا سارة؟',
     'بقالك أكتر من أسبوع مافتحتيش Iron Log، فحبينا نطمن إنك بخير.',
-    'لو كنتِ تعبانة أو مشغولة، خدي وقتك، وكل حاجة سجّلتيها محفوظة زي ما سبتيها.',
+    'لو كنتِ تعبانة أو مشغولة، خدي وقتك، وحسابك وبرنامجك محفوظين زي ما سبتيهم.',
     'ولو في حاجة ضايقتك في البرنامج، ردي على الإيميل ده وقوليلنا.',
     'مستنيينك 💪', '', 'فريق Iron Log', 'ironlogapp.github.io · @ahmedgalal.fit', '',
     'ولو مش حابة توصلك إيميلات مننا، ردي بكلمة «إلغاء».'].join('\n'));
@@ -69,10 +69,10 @@ function world(now = NOW) {
   add(4, 20, { p: { status: 'blocked' } });
   add(5, 20, { confirmed: false });
   add(6, 20, { sync: 2 });                                     // app left open in the background: their phone still syncs
-  add(7, 20, { name: '' });                                    // no details: waits for the «فاضلك خطوة» email
+  add(7, 20, { name: '' });                                    // no details: the «فاضلك خطوة» email is theirs
   add(8, 20, { meta: { onboard_mail_sent_at: T(3) } });        // got another email this week
   add(9, 20, { meta: { followup_sent_at: T(3) } });
-  add(10, 20, { name: '', meta: { onboard_mail_sent_at: T(12) } });   // got that one long ago
+  add(10, 20, { name: '', meta: { onboard_mail_sent_at: T(12) } });   // …even long after they got it
   add(11, 20, { name: 'سارة', gender: 'female' });
   for (let i = 12; i < 67; i++) add(i, 10);
   const puts = [];
@@ -119,8 +119,8 @@ test('who: only people away, never admins, blocked, «إلغاء», bounced, or 
   assert.equal(AWAY_BATCH, 50); assert.equal(b.length, 50);
   assert.equal(ONBOARD_BATCH, 25); assert.equal(BATCH, 25);   // the other two emails keep theirs
   const ids = awayBatch(users, 999, NOW).map((u) => +u.email.match(/\d+/)[0]).sort((a, z) => a - z);
-  assert.deepEqual(ids, [10, 11, ...Array.from({ length: 55 }, (_, i) => i + 12)]);
-  assert.equal(s.can, 57); assert.equal(s.mailed, 0);
+  assert.deepEqual(ids, [11, ...Array.from({ length: 55 }, (_, i) => i + 12)]);
+  assert.equal(s.can, 56); assert.equal(s.mailed, 0);
   // Nobody is in line for this email and «فاضلك خطوة» at once.
   const other = new Set(onboardBatch(users, 999, NOW).map((u) => u.email));
   assert.ok(!awayBatch(users, 999, NOW).some((u) => other.has(u.email)));
@@ -153,9 +153,8 @@ test('sender: wrong code nothing; the panel\'s batch once, 50 a day, plus one co
   assert.deepEqual(m.sent.map((x) => x.to), [ME, ...seen.map((u) => u.email)]);
   assert.ok(!w.puts.includes('u0'), 'his copy is never marked');
   assert.match(m.sent.find((x) => x.to === 'user11@gmail.com').t, /إزيك يا سارة؟\nبقالك أكتر من أسبوع مافتحتيش/);
-  assert.match(m.sent.find((x) => x.to === 'user10@gmail.com').t, /^أهلًا، إزيك؟/);
   assert.ok(!/@gmail|محمد|سارة/.test(logs.join(' ')), 'no emails or names in the public log');
-  assert.match(logs.join(' '), /Left after this batch: 7/);
+  assert.match(logs.join(' '), /Left after this batch: 6/);
   m.sent.length = 0;
   assert.equal((await run({ ...base, now, code: 'X', fetchFn: w.fetchFn, smtp: m.smtp })).stop, 'today');
   assert.equal(m.sent.length, 0);
@@ -177,7 +176,7 @@ test('sender: a problem with the admin\'s copy never stops the batch, and an add
 test('admin: a «غابوا أسبوع» filter with the count, the batch code and one how-to line', () => {
   const users = world().asAdmin(), t = text(A.awayHTML(users, { now: NOW }));
   assert.match(t, /مافتحوش من أكتر من أسبوع 62/);
-  assert.match(t, /اتبعت 0 من 57/);
+  assert.match(t, /اتبعت 0 من 56/);
   assert.match(t, /كود الدفعة \( ?50 ?، الأقدم الأول\)/);
   assert.ok(t.includes(batchCode(awayBatch(users, undefined, NOW).map((u) => u.email))));
   assert.match(t, /Week away email/);

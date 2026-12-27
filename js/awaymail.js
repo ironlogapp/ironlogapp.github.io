@@ -6,7 +6,7 @@
 // "Away" goes by the last time they opened the app or their phone synced anything, never by their workouts:
 // the app tells people nobody sees their workouts.
 import { batchCode, mailHTML, signatureText, sentToday } from './unconfirmed.js';
-import { canMail } from './onboardmail.js';
+import { canMail, needsOnboard } from './onboardmail.js';
 export { batchCode };
 
 export const AWAY_BATCH = 50;
@@ -36,8 +36,8 @@ export function awayMail({ name = '', gender = null } = {}) {
     nm ? `إزيك يا ${nm}؟` : 'أهلًا، إزيك؟',
     f ? 'بقالك أكتر من أسبوع مافتحتيش Iron Log، فحبينا نطمن إنك بخير.'
       : 'بقالك أكتر من أسبوع مافتحتش Iron Log، فحبينا نطمن إنك بخير.',
-    f ? 'لو كنتِ تعبانة أو مشغولة، خدي وقتك، وكل حاجة سجّلتيها محفوظة زي ما سبتيها.'
-      : 'لو كنت تعبان أو مشغول، خد وقتك، وكل حاجة سجّلتها محفوظة زي ما سبتها.',
+    f ? 'لو كنتِ تعبانة أو مشغولة، خدي وقتك، وحسابك وبرنامجك محفوظين زي ما سبتيهم.'
+      : 'لو كنت تعبان أو مشغول، خد وقتك، وحسابك وبرنامجك محفوظين زي ما سبتهم.',
     f ? 'ولو في حاجة ضايقتك في البرنامج، ردي على الإيميل ده وقوليلنا.'
       : 'ولو في حاجة ضايقتك في البرنامج، رد على الإيميل ده وقولنا.',
     'مستنيينك 💪'
@@ -47,10 +47,10 @@ export function awayMail({ name = '', gender = null } = {}) {
 }
 
 // Who can get it now: away, allowed to get mail, and not emailed by us in the last week.
-// No saved name means the «فاضلك خطوة» email is theirs: this one waits until a week after that.
+// No saved name means no program yet (this email says it's safe): the «فاضلك خطوة» email is theirs, not this one.
 export function canAwayMail(u, now = Date.now()) {
   if (!canMail(u) || !isAway(u, now)) return false;
-  if (!String(u.name || '').trim() && !u.onboard_mailed) return false;
+  if (needsOnboard(u)) return false;
   return Math.max(ms(u.onboard_mailed), ms(u.followup_mailed)) < awayCutoff(now);
 }
 export function awayBatch(users, size = AWAY_BATCH, now = Date.now()) {
