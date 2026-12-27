@@ -2,6 +2,7 @@
 // One text per movement pattern; every exercise points at a pattern (seed-more.js carries its own).
 import { isEn, A } from './i18n.js';
 import { MORE_ROWS } from './seed-more.js';
+import { HOME_GUIDE } from './guide-home.js';
 
 const P72 = {
   barbell_bench_press: 'bench', incline_barbell_bench_press: 'incline_press', db_bench_press: 'bench', incline_db_press: 'incline_press',
@@ -22,7 +23,7 @@ const P72 = {
   cable_crunch: 'crunch', hanging_leg_raise: 'leg_raise_hang', ab_wheel_rollout: 'ab_wheel', plank: 'plank', floor_crunch: 'crunch'
 };
 const PATTERN_OF = { ...P72, ...Object.fromEntries(MORE_ROWS.map((r) => [r[0], r[9]])) };
-export const patternOf = (ex) => (ex && !ex.custom && PATTERN_OF[ex.id]) || '';
+export const patternOf = (ex) => (ex && !ex.custom && (HOME_GUIDE[ex.id] ? 'home' : PATTERN_OF[ex.id])) || '';
 
 // [steps ar, mistakes ar, steps en, mistakes en]; lines split on |
 const T = {
@@ -245,7 +246,7 @@ T.leg_curl_standing = T.leg_curl;
 const split = (x) => x.split('|');
 // { steps: [...], mistakes: [...] } in the app language, or null for custom exercises.
 export function guideFor(ex) {
-  const t = T[patternOf(ex)];
+  const t = (ex && !ex.custom && HOME_GUIDE[ex.id]) || T[patternOf(ex)];
   if (!t) return null;
   return isEn() ? { steps: split(t[2]), mistakes: split(t[3]) } : { steps: split(t[0]).map(A), mistakes: split(t[1]).map(A) };
 }

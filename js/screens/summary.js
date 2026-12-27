@@ -1,22 +1,23 @@
 // Workout summary (after «خلّصت») and the 1080×1920 share card drawn on a canvas.
-import { icon, esc, n, en, fmtW, toDisp, unitWord, dateLong, plainDate, MONTHS, cSets, cPRs, cExercises, toast } from '../ui.js';
-import { go, params, open, close, rerenderOverlays, topOverlay } from '../kit.js';
+import { icon, esc, n, en, fmtW, toDisp, unitWord, dateLong, plainDate, MONTHS, cSets, cPRs, cExercises, cReps, toast } from '../ui.js';
+import { go, params, open, close, render, rerenderOverlays, topOverlay } from '../kit.js';
 import { L, isEn, isFem } from '../i18n.js';
-import { workoutKcal, compareShared, itemStatus, setE1rm, effLoad, isWorking, fmtInt, fmtNum, round2, streakWeeks } from '../core.js';
+import { dayKey, compareShared, itemStatus, setE1rm, effLoad, isWorking, fmtInt, fmtNum, round2, streakWeeks } from '../core.js';
 import * as M from '../model.js';
-import { latestWeight } from '../body.js';
-import { COACH, pick } from '../coach.js';
+import { openCardioSheet } from '../cardio-sheet.js';
+import { coachFor, pick } from '../coach.js';
 import { countUp } from '../fx.js';
 import { dayFocus, stretchCard, cardioCard } from '../conditioning.js';
 import * as push from '../push.js';
 import { askSheet } from '../push-ask.js';
+import { bestOf, compareReps, rungOf } from '../bw-stats.js';
 import { openGuide } from '../push-guide.js';
 import { draw as drawStyled, STYLES, W as CW, H as CH, SCALE } from '../share-card.js';
 
 
 // The cardio question's answer per workout (kept while the app is open).
 const cardioAnswer = new Map();
-const cardioHTML = (w) => cardioCard(M.settings().profile?.goal, M.bw(), cardioAnswer.get(w.id), M.settings().profile?.gender);
+const cardioHTML = (w) => { const { kg, known } = M.kgOn(M.workoutDay(w)); return cardioCard(M.settings().profile?.goal, known ? kg : null, cardioAnswer.get(w.id), M.settings().profile?.gender, M.isNoKit(w) ? { injuries: [...M.injuries()] } : null, w.cardio, M.workoutDay(w) !== dayKey(Date.now())); };
 function answerCardio(a) {
   const w = M.workout(params().id); if (!w) return;
   cardioAnswer.set(w.id, a);
@@ -24,39 +25,62 @@ function answerCardio(a) {
   if (el) { el.outerHTML = cardioHTML(w); document.getElementById('cardio')?.querySelector('button, a')?.focus({ preventScroll: true }); }
 }
 
-// About how many calories the session burned (MET × weight × time), always said to be a rough number.
-const DEFAULT_KG = { male: 75, female: 62 };
+// Logs, changes or deletes cardio on this workout; saving redraws the page, so the calories follow.
+function editCardio(o) {
+  const w = M.workout(params().id); if (!w) return;
+  openCardioSheet({ w, ...o, onDone: (c) => { const x = M.workout(w.id); if (!x) return; M.setCardio(x, c, o.i ?? -1); cardioAnswer.delete(w.id); render(); } });
+}
+
+// About how many calories the session burned (MET × weight × time), the cardio logged with it included. Always said to be rough.
 export function kcalCard(w) {
-  const s = M.settings(), gender = s.profile?.gender === 'female' ? 'female' : 'male';
-  const known = latestWeight(M.bodyLog()) || s.bodyWeight || s.profile?.weight || null;
-  const kg = known || DEFAULT_KG[gender];
-  const working = w.items.flatMap((it) => it.logs.filter(isWorking));
-  const r = workoutKcal({ minutes: M.durationMin(w), sets: working.length, kg, efforts: working.map((x) => x.effort) });
-  if (!r) return '';
-  const fem = isFem();
-  const kgTxt = `${n(Math.round(toDisp(kg, s.unit)))} ${unitWord(s.unit)}`;
-  const sub = known
-    ? L(`رقم تقريبي، محسوب من وزنك (${kgTxt}) ووقت التمرين.`, `A rough number, from your weight (${Math.round(toDisp(kg, s.unit))} ${unitWord(s.unit)}) and workout time.`)
-    : L(`رقم تقريبي على وزن ${kgTxt}. ${fem ? 'سجّلي' : 'سجّل'} وزنك في الإعدادات عشان يبقى أدق.`, `A rough number for ${Math.round(toDisp(kg, s.unit))} ${unitWord(s.unit)}. Add your weight in Settings for a closer one.`);
+  const s = M.settings(), e = M.energyOf(w);
+  if (!e.total) return '';
+  const fem = isFem(), kg = Math.round(toDisp(e.kg, s.unit)), kgTxt = `${n(kg)} ${unitWord(s.unit)}`;
+  const sub = e.known
+    ? L(`رقم تقريبي، محسوب من وزنك (${kgTxt}) ووقت التمرين.`, `A rough number, from your weight (${kg} ${unitWord(s.unit)}) and workout time.`)
+    : L(`رقم تقريبي على وزن ${kgTxt}. ${fem ? 'سجّلي' : 'سجّل'} وزنك في الإعدادات عشان يبقى أدق.`, `A rough number for ${kg} ${unitWord(s.unit)}. Add your weight in Settings for a closer one.`);
   return `<div class="card row gap8 mt12 kcal-card" style="padding:10px 14px"><span style="color:var(--accent);display:flex">${icon('flame', 22, 2.2)}</span><div class="col" style="gap:0">
-    <span class="bold">${L(`${fem ? 'حرقتي' : 'حرقت'} حوالي ${n(r.kcal)} سعرة`, `You burned about ${r.kcal} kcal`)}</span>
+    <span class="bold">${L(`${fem ? 'حرقتي' : 'حرقت'} حوالي ${n(e.total)} سعرة`, `You burned about ${e.total} kcal`)}</span>
+    ${e.cardio ? `<span class="small">${L(`التمرين ${n(e.lift)} + الكارديو ${n(e.cardio)}`, `Workout ${e.lift} + cardio ${e.cardio}`)}</span>` : ''}
     <span class="xs muted">${sub}</span></div></div>`;
 }
 
+// What the no-equipment program changed for next time (bw-next.js).
+function nextCard(w) {
+  const list = (w.next || []).map((c) => {
+    const to = M.exById(c.to), nm = esc(M.exName(to));
+    if (c.say === 'up') return [true, L(`طلعت لـ «${nm}»`, `Moved up to ${nm}`)];
+    if (c.say === 'down') return [false, L(`نرجع لـ «${nm}» لحد ما العدّات تثبت`, `Back to ${nm} until the reps settle`)];
+    if (c.say === 'pause') return [true, L(`${nm}: نفس التمرين بوقفة ثانيتين`, `${nm}: same exercise with a 2-second pause`)];
+    if (c.say === 'slow') return [true, L(`${nm}: نزول في 3 ثواني`, `${nm}: lower for 3 seconds`)];
+    if (c.say === 'set') return [true, L(`${nm}: زوّدنا مجموعة`, `${nm}: one more set`)];
+    return [false, L(`${nm}: رجّعناه خطوة أسهل`, `${nm}: one step easier`)];
+  });
+  if (!list.length) return '';
+  return `<h2 class="h3" style="margin:16px 0 8px">${L('المرة الجاية', 'Next time')}</h2><div class="card col" style="gap:8px;padding:12px 14px">${list.map(([up, t]) => `<div class="row gap8 small">${icon(up ? 'progress' : 'info', 16, 2.2)}<span>${t}</span></div>`).join('')}</div>`;
+}
 const suggestedProgram = (w) => !!(w.programId && M.program(w.programId)?.suggested);
 
 function prevSameDay(w) {
   if (!w.dayId) return null;
   return M.finished().find((x) => x.id !== w.id && x.dayId === w.dayId && Date.parse(x.startedAt) < Date.parse(w.startedAt)) || null;
 }
-const fmtSet = (s, ex, unit) => (ex.mode === 'time' ? `${s.r}s` : `${fmtW(s.w, unit)} × ${s.r}`);
+// noKit: a workout from the no-equipment program shows reps, never "0 kg".
+const fmtSet = (s, ex, unit, noKit = false) => (ex.mode === 'time' ? `${s.r}s` : noKit ? `${s.r}` : `${fmtW(s.w, unit)} × ${s.r}`);
 
 // One PR entry per exercise: the best flagged set, with what it beat.
 export function prsOf(w) {
   const out = [];
-  const b = M.bw();
+  const b = M.bw(), noKit = M.isNoKit(w);
   w.items.forEach((it, i) => {
     const ex = M.exById(it.ex);
+    if (noKit) {
+      const set = bestOf(it.logs.filter((s) => s.pr)); if (!set) return;
+      const j = it.logs.indexOf(set), before = bestOf(M.priorSets(it.ex, w, i, j)), rung = rungOf(it.ex);
+      const up = it.logs.some((s) => s.pr === 'rung');
+      out.push({ i, ex, set, kind: up ? 'rung' : set.pr, before, from: up && rung ? rungOf(M.easierLogged(it.ex, w)) : null, e1rm: null });
+      return;
+    }
     let best = null;
     it.logs.forEach((s, j) => {
       if (!s.pr || !isWorking(s)) return;
@@ -88,7 +112,7 @@ function trend(exId, w, limit = 8) {
     .map((x) => {
       const sets = (x.items || []).filter((it) => it.ex === exId).flatMap((it) => it.logs || []).filter(isWorking);
       if (!sets.length) return null;
-      const v = ex.mode === 'time' ? Math.max(...sets.map((s) => s.r)) : Math.max(...sets.map((s) => setE1rm(s, ex, b) ?? effLoad(s, ex, b)));
+      const v = ex.mode === 'time' || M.isNoKit(w) ? Math.max(...sets.map((s) => s.r)) : Math.max(...sets.map((s) => setE1rm(s, ex, b) ?? effLoad(s, ex, b)));
       return { t: Date.parse(x.startedAt), v };
     }).filter(Boolean).sort((a, c) => a.t - c.t);
   return pts.slice(-limit);
@@ -136,11 +160,16 @@ export const summary = {
     if (!w) return `<div class="screen"><div class="empty">${L('التمرين ده مش موجود.', 'This workout doesn\'t exist.')}</div><a class="btn btn-outline mt16" href="#/home">${L('رجوع للرئيسية', 'Back home')}</a></div>`;
     const s = M.settings(), unit = s.unit, map = M.exMap(), b = M.bw();
     const sets = w.items.reduce((a, it) => a + it.logs.filter(isWorking).length, 0);
-    const vol = toDisp(M.volumeOf(w), unit);
+    const noKit = M.isNoKit(w);
+    const vol = noKit ? M.repsOfWorkout(w) : toDisp(M.volumeOf(w), unit);
     const prev = prevSameDay(w);
-    const cmp = compareShared(w, prev, map, b);
+    const cmp = noKit ? compareReps(w, prev, map) : compareShared(w, prev, map, b);
     let cmpHTML = '';
-    if (cmp) {
+    if (cmp && noKit) {
+      const d = cmp.diff;
+      cmpHTML = `<div class="card tint row gap8 mt12" style="padding:10px 14px">${icon('progress', 20, 2.4)}<div class="col" style="gap:0">
+        <span class="bold" style="color:var(--accent)">${d ? L(`${n(`${d > 0 ? '+' : ''}${d}`)} عدّة عن آخر ${en(prev.name)}`, `${d > 0 ? '+' : ''}${d} reps vs last ${en(prev.name)}`) : L(`نفس عدّات آخر ${en(prev.name)}`, `Same reps as last ${en(prev.name)}`)}</span><span class="small" style="color:#D8D8DB">${L('على نفس التمارين بس', 'On the same exercises only')}</span></div></div>`;
+    } else if (cmp) {
       const pct = Math.round(cmp.pct);
       const diff = Math.round(Math.abs(toDisp(cmp.diff, unit)));
       const head = pct !== 0 ? L(`${n(`${pct > 0 ? '+' : ''}${pct}%`)} حجم عن آخر ${en(prev.name)}`, `${pct > 0 ? '+' : ''}${pct}% volume vs last ${en(prev.name)}`) : L(`نفس حجم آخر ${en(prev.name)}`, `Same volume as last ${en(prev.name)}`);
@@ -151,17 +180,19 @@ export const summary = {
     const prs = prsOf(w);
     const prIdx = new Set(prs.map((x) => x.i));
     const kind = prs.length ? 'with_prs' : cmp && cmp.pct > 0 ? 'progressed_no_pr' : 'maintenance_or_comeback';
-    const lines = COACH.workout_summary[kind];
+    const lines = coachFor(noKit).workout_summary[kind];
     const prCards = prs.map((x, k) => {
       let sub = '';
-      if (x.kind === 'reps' && x.before) sub = L(`${n(`+${x.set.r - x.before.r}`)} عدّة بنفس الوزن`, `+${x.set.r - x.before.r} reps at the same weight`);
+      if (x.kind === 'rung') sub = L('درجة جديدة', 'New level');
+      else if (noKit && x.kind === 'reps') sub = L('أعلى عدّات في الدرجة دي', 'Most reps at this level');
+      else if (x.kind === 'reps' && x.before) sub = L(`${n(`+${x.set.r - x.before.r}`)} عدّة بنفس الوزن`, `+${x.set.r - x.before.r} reps at the same weight`);
       else if (x.kind === 'time') sub = L('أطول وقت', 'Longest time');
       else if (x.e1rm != null) sub = L(`${en('1RM')} تقديري ${n(Math.round(toDisp(x.e1rm, unit)))}`, `Est. ${en('1RM')} ${Math.round(toDisp(x.e1rm, unit))}`);
       else sub = L('أتقل وزن', 'Heaviest weight');
       return `<div class="card row between rise" style="padding:12px 14px;animation-delay:${280 + k * 50}ms">
         <div class="col" style="gap:2px"><span class="bold">${esc(M.exName(x.ex))}</span>
-          <span class="small muted">${x.before ? `${L('قبلها', 'Before')} ${n(fmtSet(x.before, x.ex, unit))}` : L('أول مرة', 'First time')}</span></div>
-        <div class="col" style="gap:2px;align-items:flex-start"><span style="font-size:20px;font-weight:800;color:var(--accent)">${n(fmtSet(x.set, x.ex, unit))}</span>
+          <span class="small muted">${x.from ? `${L('قبلها', 'Before')} ${esc(isEn() ? x.from.en : x.from.ar)}` : x.before ? `${L('قبلها', 'Before')} ${n(fmtSet(x.before, x.ex, unit, noKit))}` : L('أول مرة', 'First time')}</span></div>
+        <div class="col" style="gap:2px;align-items:flex-start"><span style="font-size:20px;font-weight:800;color:var(--accent)">${noKit && x.ex.mode !== 'time' ? cReps(x.set.r) : n(fmtSet(x.set, x.ex, unit))}</span>
           <span class="xs" style="color:#C9C9CC">${sub}</span></div></div>`;
     }).join('');
     const rest = w.items.map((it, i) => ({ it, i })).filter(({ i }) => !prIdx.has(i));
@@ -182,7 +213,7 @@ export const summary = {
         pill = `<span class="pill sm ${st.dir === 'up' ? 'up' : st.dir === 'down' ? 'down' : ''}">${txt}</span>`;
       }
       return `<div class="row gap8" style="height:40px;border-bottom:1px solid var(--surface2)"><span class="grow">${esc(M.exName(ex))}</span>
-        ${top ? `<span class="xs muted">${L('أعلى', 'Top')} ${n(fmtSet(top, ex, unit))}</span>` : ''}${pill}</div>`;
+        ${top ? `<span class="xs muted">${L('أعلى', 'Top')} ${n(fmtSet(top, ex, unit, noKit))}</span>` : ''}${pill}</div>`;
     }).join('');
     const more = rest.length - shown.length;
     return `<div class="screen" style="display:flex;flex-direction:column;min-height:100dvh">
@@ -190,18 +221,20 @@ export const summary = {
         <span style="width:60px;height:60px;border-radius:50%;background:var(--tint);border:1.5px solid var(--tint-border);color:var(--accent);display:flex;align-items:center;justify-content:center">${icon('trophy', 30, 2)}</span>
         <h1 class="h1" style="margin-top:10px">${esc(pick(lines.title, w.id + 't'))}</h1>
         <p class="small muted2" style="max-width:300px">${esc(pick(lines.subtitle, w.id + 's'))}</p>
-        <span class="small muted">${en(w.name)} · ${dateLong(w.startedAt)}</span></div>
+        <span class="small muted">${en(w.name)} · ${dateLong(M.workoutT(w))}</span></div>
       <div class="grid3 mt16">
         <div class="stat center" style="align-items:center"><span class="n" data-count="${M.durationMin(w)}">${n(M.durationMin(w))}</span><span class="l">${L('دقيقة', 'min')}</span></div>
-        <div class="stat center" style="align-items:center"><span class="n" data-count="${Math.round(vol)}" data-fmt="int">${n(fmtInt(vol))}</span><span class="l">${L(`${unitWord(unit)} حجم كلي`, `${unitWord(unit)} total volume`)}</span></div>
+        <div class="stat center" style="align-items:center"><span class="n" data-count="${Math.round(vol)}" data-fmt="int">${n(fmtInt(vol))}</span><span class="l">${noKit ? L('عدّة في التمرينة', 'total reps') : L(`${unitWord(unit)} حجم كلي`, `${unitWord(unit)} total volume`)}</span></div>
         <div class="stat center" style="align-items:center"><span class="n" data-count="${sets}">${n(sets)}</span><span class="l">${L(sets === 1 || sets > 10 ? 'مجموعة' : 'مجاميع', sets === 1 ? 'set' : 'sets')}</span></div>
       </div>
       ${kcalCard(w)}
       ${cmpHTML}
       ${prs.length ? `<h2 class="h3" style="margin:16px 0 8px">${cPRs(prs.length)}</h2><div class="col" style="gap:8px">${prCards}</div>` : ''}
+      ${noKit ? nextCard(w) : ''}
       ${rows ? `<div class="col mt12" style="gap:4px">${rows}</div>` : ''}
       ${more > 0 ? `<div class="small muted" style="height:40px;display:flex;align-items:center">+ ${cExercises(more)} ${L('كمان', 'more')}</div>` : ''}
-      ${suggestedProgram(w) ? `${stretchCard(dayFocus(w.items, M.exMap()), M.settings().profile?.gender)}${cardioHTML(w)}` : ''}
+      ${suggestedProgram(w) ? `${stretchCard(dayFocus(w.items, M.exMap()), M.settings().profile?.gender)}` : ''}
+      ${cardioHTML(w)}
       <div style="margin-top:auto;padding-top:20px">
         <button class="btn btn-primary" data-a="share">${icon('share', 20, 2.4)}${prs.length ? L(prs.length === 1 ? 'شارك الرقم الجديد' : 'شارك أرقامك الجديدة', prs.length === 1 ? 'Share your new PR' : 'Share your new PRs') : L('شارك تمرينتك', 'Share your workout')}</button>
         <button class="btn btn-outline mt8" data-a="done">${L('تم', 'Done')}</button></div>
@@ -211,6 +244,9 @@ export const summary = {
     done: () => go('/home', true),
     cardioYes: () => answerCardio('yes'),
     cardioNo: () => answerCardio('no'),
+    cardioMore: () => answerCardio('more'),
+    cardioLog: (el) => editCardio({ id: el.dataset.id }),
+    cardioEdit: (el) => editCardio({ i: Number(el.dataset.i) }),
     share: async (el) => {
       const w = M.workout(params().id); if (!w) return;
       el.disabled = true;
@@ -232,11 +268,11 @@ const fmtSetTxt = (s, ex, unit) => (ex.mode === 'time' ? `${s.r}s` : `${toDisp(s
 
 // The best working set of every exercise in the workout, heaviest first (for the card with no PR).
 export function topLifts(w, limit = 4) {
-  const b = M.bw();
+  const b = M.bw(), noKit = M.isNoKit(w);
   return (w.items || []).map((it) => {
     const ex = M.exById(it.ex);
     const top = (it.logs || []).filter(isWorking).reduce((a, s2) => (!a || effLoad(s2, ex, b) > effLoad(a, ex, b) || (effLoad(s2, ex, b) === effLoad(a, ex, b) && s2.r > a.r) ? s2 : a), null);
-    return top ? { ex, set: top, load: ex.mode === 'time' ? 0 : effLoad(top, ex, b) } : null;
+    return top ? { ex, set: top, load: ex.mode === 'time' ? 0 : noKit ? top.r : effLoad(top, ex, b) } : null;
   }).filter(Boolean).sort((a, c) => c.load - a.load).slice(0, limit);
 }
 
@@ -244,29 +280,31 @@ export function topLifts(w, limit = 4) {
 // With no PR: the workout's minutes, volume and sets, and its top lifts.
 // Plain data for the bold card styles (share-card.js).
 export function cardData(w, prs = []) {
-  const unit = M.settings().unit, EN = isEn(), d0 = new Date(w.startedAt);
+  const unit = M.settings().unit, EN = isEn(), d0 = new Date(M.workoutT(w));
   const reps = (r) => (EN ? `× ${r} ${r === 1 ? 'rep' : 'reps'}` : `× ${r} ${r === 1 ? 'عدّة' : r === 2 ? 'عدّتين' : r <= 10 ? 'عدّات' : 'عدّة'}`);
   const pr = prs[0];
   const sets = w.items.reduce((a, it) => a + it.logs.filter(isWorking).length, 0);
-  const streak = streakWeeks(M.finished().map((x) => Date.parse(x.startedAt)), Date.parse(w.startedAt));
+  const streak = streakWeeks(M.finished().map(M.workoutT), M.workoutT(w));
+  const noKit = M.isNoKit(w), repsTxt = (s, ex) => (ex.mode === 'time' ? `${s.r}s` : pc(s.r, 'عدّة', 'عدّتين', 'عدّات', 'عدّة', 'rep', 'reps'));
+  const val = (s, ex) => (noKit ? repsTxt(s, ex) : fmtSetTxt(s, ex, unit));
   const pts = pr ? trend(pr.ex.id, w) : [];
   return {
-    en: EN, unit, unitTxt: unitWord(unit),
+    en: EN, unit, unitTxt: noKit ? L('عدّة', 'reps') : unitWord(unit),
     date: EN ? `${MONTHS[d0.getMonth()]} ${d0.getDate()}, ${d0.getFullYear()}` : `${d0.getDate()} ${MONTHS[d0.getMonth()]} ${d0.getFullYear()}`,
     prLabel: prs.length === 1 ? L('رقم قياسي جديد', 'NEW PR') : pc(prs.length, '', 'رقمين قياسيين جداد', 'أرقام قياسية جديدة', 'رقم قياسي جديد', 'NEW PR', 'NEW PRs'),
-    doneLabel: L('خلّصت تمرينة', 'WORKOUT DONE'), volumeLabel: L('حجم التمرينة', 'total volume'), minLabel: L('دقيقة', 'min'),
+    doneLabel: L('خلّصت تمرينة', 'WORKOUT DONE'), volumeLabel: noKit ? L('مجموع عدّات التمرينة', 'total reps') : L('حجم التمرينة', 'total volume'), minLabel: L('دقيقة', 'min'),
     pr: pr ? {
       name: M.exName(pr.ex),
-      big: pr.ex.mode === 'time' ? String(pr.set.r) : String(toDisp(pr.set.w, unit)),
-      bigUnit: pr.ex.mode === 'time' ? L('ثانية', 'sec') : unitWord(unit),
-      reps: pr.ex.mode === 'time' ? '' : reps(pr.set.r),
+      big: pr.ex.mode === 'time' || noKit ? String(pr.set.r) : String(toDisp(pr.set.w, unit)),
+      bigUnit: pr.ex.mode === 'time' ? L('ثانية', 'sec') : noKit ? L('عدّة', 'reps') : unitWord(unit),
+      reps: noKit ? (pr.kind === 'rung' ? L('درجة جديدة', 'New level') : L('أعلى عدّات', 'Most reps')) : pr.ex.mode === 'time' ? '' : reps(pr.set.r),
       e1rm: pr.ex.mode !== 'time' && pr.e1rm != null ? (EN ? `Est. 1RM: ${Math.round(toDisp(pr.e1rm, unit))} ${unitWord(unit)}` : `1RM تقديري: ${Math.round(toDisp(pr.e1rm, unit))} ${unitWord(unit)}`) : ''
     } : null,
-    extras: prs.slice(1, 3).map((x) => [M.exName(x.ex), fmtSetTxt(x.set, x.ex, unit)]),
+    extras: prs.slice(1, 3).map((x) => [M.exName(x.ex), val(x.set, x.ex)]),
     more: prs.length > 3 ? L(`+ ${prs.length - 3} كمان`, `+ ${prs.length - 3} more`) : '',
-    workout: { name: String(w.name || ''), minutes: M.durationMin(w), volume: Math.round(toDisp(M.volumeOf(w), unit)).toLocaleString('en-US'), sets,
+    workout: { name: String(w.name || ''), minutes: M.durationMin(w), volume: Math.round(noKit ? M.repsOfWorkout(w) : toDisp(M.volumeOf(w), unit)).toLocaleString('en-US'), sets,
       setsTxt: L(sets === 1 || sets > 10 ? 'مجموعة' : 'مجاميع', sets === 1 ? 'set' : 'sets') },
-    lifts: topLifts(w, 4).map((x) => [M.exName(x.ex), fmtSetTxt(x.set, x.ex, unit)]),
+    lifts: topLifts(w, 4).map((x) => [M.exName(x.ex), val(x.set, x.ex)]),
     streak, streakTxt: pc(streak, '', 'أسبوعين', 'أسابيع', 'أسبوع', 'week', 'weeks'),
     trend: pts.map((p) => p.v),
     trendTxt: EN ? `Last ${pts.length} workouts` : pts.length >= 3 ? `آخر ${pts.length} تمرينات` : 'آخر تمرينين'
@@ -305,7 +343,7 @@ export async function drawCard(w, prs = [], style = CARD_STYLE) {
   ctx.save(); ctx.translate(tileX + 6, 28 + 6); ctx.scale(0.75, 0.75); ctx.strokeStyle = C.bg; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
   ctx.beginPath(); [[6, 7, 6, 17], [18, 7, 18, 17], [3, 9, 3, 15], [21, 9, 21, 15], [6, 12, 18, 12]].forEach(([a, b, c, d]) => { ctx.moveTo(a, b); ctx.lineTo(c, d); }); ctx.stroke(); ctx.restore();
   txt('Iron Log', R + fwd * 38, 48, { size: 16, weight: 800, dir: 'ltr' });
-  const d = new Date(w.startedAt);
+  const d = new Date(M.workoutT(w));
   txt(EN ? `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}` : `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`, E, 48, { size: 12, color: C.muted, align: EN ? 'right' : 'left' });
   // pill
   const pill = (t) => {
@@ -393,7 +431,7 @@ export async function drawCard(w, prs = [], style = CARD_STYLE) {
     });
   }
   // streak (2 weeks or more), right above the footer
-  const streak = streakWeeks(M.finished().map((x) => Date.parse(x.startedAt)), Date.parse(w.startedAt));
+  const streak = streakWeeks(M.finished().map(M.workoutT), M.workoutT(w));
   if (streak >= 2) {
     const wk = pc(streak, '', 'أسبوعين', 'أسابيع', 'أسبوع', 'week', 'weeks');
     txt(EN ? `Streak: ${wk} in a row` : `Streak: ${wk} ورا بعض`, R, H - 92, { size: 13, weight: 800, color: C.accent });

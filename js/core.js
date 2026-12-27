@@ -280,6 +280,11 @@ export function weekStart(t) { const d = new Date(t); d.setHours(0, 0, 0, 0); d.
 export function addDays(t, n) { const d = new Date(t); d.setDate(d.getDate() + n); return d.getTime(); }
 export const dayKey = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
+// The day a workout counts for: the one the person confirmed (w.day), else the calendar day it started on.
+// workoutT is noon of that day, for the week and month sums.
+export const workoutDay = (w) => (typeof w.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(w.day) ? w.day : dayKey(Date.parse(w.startedAt)));
+export const workoutT = (w) => new Date(`${workoutDay(w)}T12:00:00`).getTime();
+
 export function streakWeeks(finishedTimes, now) {
   const weeks = new Set(finishedTimes.map((t) => weekStart(t)));
   let w = weekStart(now);
@@ -309,7 +314,7 @@ export function weeklySets(workouts, exMap, now) {
   const ws = weekStart(now), we = addDays(ws, 7);
   const out = {};
   for (const w of workouts) {
-    const t = Date.parse(w.startedAt);
+    const t = workoutT(w);
     if (!(t >= ws && t < we)) continue;
     for (const it of w.items || []) {
       const ex = exMap[it.ex]; if (!ex) continue;
@@ -383,7 +388,7 @@ export function lbScores(workouts, period, now = Date.now()) {
   for (const w of workouts || []) {
     const at = Date.parse(w.startedAt);
     if (!w.finishedAt || !Number.isFinite(at) || at < since || at > now + 864e5) continue;
-    days.add(new Date(at).toISOString().slice(0, 10));
+    days.add(workoutDay(w));   // was the UTC day: 1 PM and 1 AM the next day counted as one
     const logs = (w.items || []).flatMap((it) => it.logs || []).filter((s) => s.done !== false);
     prs += Math.min(20, logs.filter((s) => s.pr).length);
     sets += Math.min(60, logs.filter((s) => s.type !== 'warmup').length);
@@ -403,7 +408,7 @@ export function toCSV(workouts, exMap, unit, bw) {
     for (const it of w.items || []) {
       const ex = exMap[it.ex] || { name_en: it.ex, name_ar: it.ex, mode: 'total' };
       (it.logs || []).filter((s) => s.done !== false).forEach((s, i) => rows.push([
-        dayKey(Date.parse(w.startedAt)), w.name, ex.name_en, ex.name_ar, i + 1, s.type, s.w, s.r, s.effort ?? '', s.rpe ?? '',
+        workoutDay(w), w.name, ex.name_en, ex.name_ar, i + 1, s.type, s.w, s.r, s.effort ?? '', s.rpe ?? '',
         setE1rm(s, ex, bw) ?? '', s.pr ? 1 : 0
       ]));
     }

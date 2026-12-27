@@ -18,7 +18,7 @@ function sessions(exId) {
     const items = (w.items || []).filter((it) => it.ex === exId);
     const sets = items.flatMap((it) => it.logs || []).filter(isWorking);
     if (!sets.length) return null;
-    const best = ex.mode === 'time' ? Math.max(...sets.map((s) => s.r)) : Math.max(...sets.map((s) => setE1rm(s, ex, b) ?? effLoad(s, ex, b)));
+    const best = ex.mode === 'time' || M.isHomeEx(exId) ? Math.max(...sets.map((s) => s.r)) : Math.max(...sets.map((s) => setE1rm(s, ex, b) ?? effLoad(s, ex, b)));
     const vol = items.reduce((a, it) => a + itemVolume(it, ex, b), 0);
     return { t: Date.parse(w.startedAt), best, vol, sets };
   }).filter(Boolean).sort((a, c) => a.t - c.t);
@@ -210,12 +210,12 @@ export const progress = {
     if (!st.ex) {
       return `<div class="screen with-nav">${head}<div class="empty mt24">${L('لسه مفيش تمرينات متسجلة.. خلّص أول تمرين وهتشوف تقدمك هنا.', 'No workouts logged yet. Finish your first one to see your progress here.')}</div></div>${nav('/progress')}`;
     }
-    const ex = M.exById(st.ex), timeMode = ex.mode === 'time';
+    const ex = M.exById(st.ex), timeMode = ex.mode === 'time', repsOnly = !timeMode && M.isHomeEx(st.ex);
     const all = sessions(st.ex);
     const t0 = Date.now() - st.range * 864e5;
     const pts = all.filter((p) => p.t >= t0);
-    const uw = timeMode ? L('ثانية', 'sec') : unitWord(unit);
-    const val = (v) => (timeMode ? v : toDisp(v, unit));
+    const uw = timeMode ? L('ثانية', 'sec') : repsOnly ? L('عدّة', 'reps') : unitWord(unit);
+    const val = (v) => (timeMode || repsOnly ? v : toDisp(v, unit));
     let top = '', chartHTML = '';
     if (pts.length) {
       const lastV = val(pts[pts.length - 1].best);
@@ -223,10 +223,10 @@ export const progress = {
       const diff = Math.round((lastV - firstV) * 10) / 10;
       const rl = rangeLabel(RANGES.find((r) => r[0] === st.range));
       top = `<div class="row between mt16" style="align-items:flex-end">
-        <div class="col" style="gap:0"><span class="small muted">${timeMode ? L('أطول وقت', 'Longest time') : L(`${en('1RM')} تقديري`, `Estimated ${en('1RM')}`)}</span>
+        <div class="col" style="gap:0"><span class="small muted">${timeMode ? L('أطول وقت', 'Longest time') : repsOnly ? L('أكتر عدّات في مجموعة', 'Most reps in a set') : L(`${en('1RM')} تقديري`, `Estimated ${en('1RM')}`)}</span>
           <span style="font-size:40px;font-weight:800;line-height:1.1">${n(fmtNum(Math.round(lastV * 10) / 10))} <span style="font-size:16px;font-weight:500">${uw}</span></span></div>
         ${pts.length > 1 ? `<span class="bold" style="font-size:14px;color:${diff >= 0 ? 'var(--accent)' : 'var(--muted2)'};padding-bottom:6px">${n(diff > 0 ? `+${fmtNum(diff)}` : fmtNum(diff))} ${uw} ${L('في', 'in')} ${rl}</span>` : ''}</div>`;
-      chartHTML = `<div class="mt8">${chart(pts, unit, timeMode, st.range)}</div>`;
+      chartHTML = `<div class="mt8">${chart(pts, unit, timeMode || repsOnly, st.range)}</div>`;
     } else {
       top = `<div class="empty mt16">${L(`مفيش ${esc(ex.name_ar)} في المدة دي.`, `No ${esc(M.exName(ex))} in this period.`)}${all.length ? L(' جرّب مدة أطول.', ' Try a longer range.') : ''}</div>`;
     }
@@ -237,6 +237,8 @@ export const progress = {
       if (timeMode) {
         const best = Math.max(...sets.map((s) => s.r));
         cards = `<div class="stat" style="padding:10px"><span class="l" style="font-size:12px">${L('أطول وقت', 'Longest time')}</span><span class="n" style="font-size:18px">${n(`${best}s`)}</span></div>`;
+      } else if (repsOnly) {
+        cards = `<div class="stat" style="padding:10px"><span class="l" style="font-size:12px">${L('أكتر عدّات في مجموعة', 'Most reps in a set')}</span><span class="n" style="font-size:18px">${n(Math.max(...sets.map((s) => s.r)))}</span></div>`;
       } else {
         const heavy = sets.reduce((a, s) => (!a || effLoad(s, ex, b) > effLoad(a, ex, b) || (effLoad(s, ex, b) === effLoad(a, ex, b) && s.r > a.r) ? s : a), null);
         // most reps at the weight used most often

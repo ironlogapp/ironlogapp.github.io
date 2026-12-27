@@ -78,6 +78,21 @@ export const ANNOUNCEMENTS = [
     id: 'air-quality-2026-12-24', at: '2026-12-24T09:00:00Z', sent: true, // went out 09:02Z to 209 phones (172 men incl. phones with no gender set, 37 women), never again · Egypt air pollution warning, today only · texts approved Dec 24 («يلا» / «ابعته») · men's text to men, women's to women
     ar: { title: 'خلي بالك من الجو النهارده 😷🤍', m: 'الهوا في مصر ملوث النهارده 🌫 بلاش تتمرن أو تجري في الشارع 🏃‍♂️ خصوصًا بالليل والصبح بدري. ولو عندك تعب في القلب أو الصدر ماتنزلش غير للضرورة، والبس كمامة 😷 ربنا يحفظك 🤲', f: 'الهوا في مصر ملوث النهارده 🌫 بلاش تتمرني أو تجري في الشارع، خصوصًا بالليل والصبح بدري. ولو عندك تعب في القلب أو الصدر ماتنزليش غير للضرورة، والبسي كمامة 😷 ربنا يحفظك 🤲' },
     en: { title: 'Take care with the air today 😷🤍', body: 'The air in Egypt is polluted today 🌫 Avoid training or running outdoors 🏃‍♂️, especially at night and early in the morning. If you have heart or chest problems, only go out when you must, and wear a mask 😷 May God keep you safe 🤲', bodyF: 'The air in Egypt is polluted today 🌫 Avoid training or running outdoors, especially at night and early in the morning. If you have heart or chest problems, only go out when you must, and wear a mask 😷 May God keep you safe 🤲' }
+  },
+  {
+    id: 'home-no-equipment-2026-12-24', at: '2026-12-24T19:38:00Z', sent: true, // the no-equipment home option went live · his words (spelling tidied), approved Dec 24 «ابعت الإشعار» · went out 19:39Z to 208 phones (172 men incl. phones with no gender set, 36 women), never again
+    ar: { title: 'جديد: اتمرن في البيت من غير معدات 🏠', titleF: 'جديد: اتمرني في البيت من غير معدات 🏠', m: 'وعشان عارفين إن أدوات التمرين في البيت ممكن متبقاش متوفرة، زودنالك أوبشن إنك تتمرن في البيت بدون أدوات خالص عشان متكسلش', f: 'وعشان عارفين إن أدوات التمرين في البيت ممكن متبقاش متوفرة، زودنالك أوبشن إنك تتمرني في البيت بدون أدوات خالص عشان متكسليش' },
+    en: { title: 'New: train at home with no equipment 🏠', body: 'We know you may not have workout equipment at home, so we\'ve added an option to train at home with no equipment at all. No excuses to skip!' }
+  },
+  {
+    id: 'friday-2026-12-25', at: '2026-12-25T12:54:00Z', sent: true, // Friday greeting, fits training and rest days · texts approved Dec 25 («2» / «ابعته دلوقتي») · went out 12:55Z to 209 phones (174 men incl. phones with no gender set, 35 women), never again
+    ar: { title: 'جمعة مباركة 🤍', m: 'لو راحتك النهارده، استمتع بيها. ولو يوم تمرين، برنامجك جاهز.', f: 'لو راحتك النهارده، استمتعي بيها. ولو يوم تمرين، برنامجك جاهز.' },
+    en: { title: 'Jumu\'ah Mubarak 🤍', body: 'Resting today? Enjoy it. Training? Your program is ready.' }
+  },
+  {
+    id: 'cardio-calories-2026-12-26', at: '2026-12-26T19:33:00Z', sent: true, // cardio calories and calories by day went live · his words (tidied), approved Dec 26 «ابعته» · went out 19:34Z to 212 phones (176 men incl. phones with no gender set, 36 women), never again
+    ar: { title: 'جديد في Iron Log 🔥', m: 'دلوقتي تقدر تعرف حرقت حوالي كام سعرة في الكارديو بعد التمرين، وتتابع سعرات تمرينك كل يوم من السجل 💪', f: 'دلوقتي تقدري تعرفي حرقتي حوالي كام سعرة في الكارديو بعد التمرين، وتتابعي سعرات تمرينك كل يوم من السجل 💪' },
+    en: { title: 'New in Iron Log 🔥', body: 'You can now see about how many calories you burned in cardio after your workout, and follow your workout calories day by day in History 💪' }
   }
 ];
 
@@ -115,7 +130,8 @@ export function browserOf(ua = '') {
   // Screen too (Share → Add to Home Screen), and notifications work from there just like from Safari.
   if (ios) {
     const app = /CriOS/.test(u) ? 'chrome' : /EdgiOS/.test(u) ? 'edge' : /FxiOS/.test(u) ? 'firefox' : /OPiOS|OPT\//.test(u) ? 'opera' : 'safari';
-    return { name: app === 'safari' ? 'safari' : 'ios-other', app, ios, android: false };
+    // ver: Safari's own version. The iPhone's number in there is frozen at 18_6 since iOS 26, so it can't be used.
+    return { name: app === 'safari' ? 'safari' : 'ios-other', app, ver: app === 'safari' ? Number((/Version\/(\d+)/.exec(u) || [])[1]) || 0 : 0, ios, android: false };
   }
   if (/SamsungBrowser/.test(u)) return { name: 'samsung', ios, android };
   if (/EdgA\/|Edg\//.test(u)) return { name: 'edge', ios, android };
@@ -123,6 +139,17 @@ export function browserOf(ua = '') {
   if (/Firefox\//.test(u)) return { name: 'firefox', ios, android };
   if (/Chrome\//.test(u)) return { name: 'chrome', ios, android };
   return { name: 'other', ios, android };
+}
+// Who made the phone, from its model name ("SM-S918B"), for the battery step in the notifications guide.
+// null = the phone didn't say. Honor kept Huawei's model names and settings; Realme and OnePlus share Oppo's.
+export function brandOf(model = '') {
+  const m = String(model || '').trim();
+  if (!m) return null;
+  if (/^(SM-|GT-|SAMSUNG|Galaxy)/i.test(m)) return 'samsung';
+  if (/^(Redmi|POCO|Xiaomi|Mi )/i.test(m) || /^M\d{4}[A-Z]/.test(m) || /^2\d{3,}[0-9A-Z]*$/.test(m)) return 'xiaomi';
+  if (/^(CPH|RMX|OPPO|realme|OnePlus)/i.test(m)) return 'oppo';
+  if (/^(HUAWEI|HONOR)/i.test(m) || /^[A-Z]{3}-[A-Z]{1,2}\w*$/.test(m)) return 'huawei';
+  return 'other';
 }
 // On Android, notifications are sure only in Chrome and Firefox. Samsung Internet, Edge, Opera and others
 // may hang or never deliver, so their messages point to Chrome.
@@ -238,8 +265,8 @@ export function decide(sub, now = Date.now()) {
   if (p.remind && L.hour >= p.hour && L.hour < p.hour + SEND_WINDOW_H && sub.last_remind !== L.day) {
     // Already trained (or training) today: nothing.
     const today = recent.some((w) => dayOf(w.started_at) === L.day || (w.finished_at && dayOf(w.finished_at) === L.day));
-    if (!today && p.days.includes(L.weekday)) out.push({ kind: 'remind', data: { dayName: nextDayName(sub.program, recent) }, day: L.day });
-    else if (!today) out.push({ kind: 'rest', data: {}, day: L.day });
+    if (!today && p.days.includes(L.weekday)) out.push({ kind: 'remind', data: { dayName: nextDayName(sub.program, recent), v: variantOf('remind', L.day, p.days) }, day: L.day });
+    else if (!today) out.push({ kind: 'rest', data: { v: variantOf('rest', L.day, p.days) }, day: L.day });
   }
 
   if (p.weekly && L.weekday === WEEKLY_DAY && !NO_WEEKLY_DAYS.includes(L.day) && L.hour >= WEEKLY_HOUR && L.hour < WEEKLY_HOUR + SEND_WINDOW_H && sub.last_weekly !== L.day) {
@@ -277,23 +304,91 @@ function countAr(k, one, two, few, many) {
 }
 const plural = (k, w, ws) => `${k} ${k === 1 ? w : ws}`;
 
+// ---------- 14 messages for training days and 14 for rest days ----------
+// Texts by glal's ask (Dec 26 2026): nobody gets the same one every time.
+// {d} = the workout's name ("تمرين Upper A"), or «تمرينك» without one. m / f = to a man / to a woman.
+// tf = a title of its own for women, only when it differs. u = where a tap goes (Home when left out).
+export const REMINDERS = [
+  { t: 'النهارده يوم تمرين 💪', m: 'متنساش {d} النهارده بعد ما تخلص شغلك أو دراستك 💪 جسمك ونفسيتك هيشكروك بعدين.', f: 'متنسيش {d} النهارده بعد ما تخلصي شغلك أو دراستك 💪 جسمك ونفسيتك هيشكروكي بعدين.',
+    en: ['Training day today 💪', "Don't forget your {d} today after work or study. Your body and mind will thank you later."] },
+  { t: 'أول 5 دقايق بس هي الصعبة', m: 'ابدأ أول مجموعة، والباقي هييجي لوحده. {d} مستنيك.', f: 'ابدئي أول مجموعة، والباقي هييجي لوحده. {d} مستنيكي.',
+    en: ['Only the first 5 minutes are hard', 'Start the first set and the rest will follow. Your {d} is waiting.'] },
+  { t: 'فاكر رقمك المرة اللي فاتت؟ 👀', tf: 'فاكرة رقمك المرة اللي فاتت؟ 👀', m: 'البرنامج فاكره ومجهزلك هدف النهارده. افتح {d} وشوفه.', f: 'البرنامج فاكره ومجهزلك هدف النهارده. افتحي {d} وشوفيه.',
+    en: ['Remember your last numbers? 👀', 'The app does, and today\'s target is ready. Open your {d} and see it.'] },
+  { t: 'عدّة واحدة زيادة تكفي', m: 'مش لازم تكسر الدنيا النهارده. زوّد عدّة واحدة بس عن المرة اللي فاتت في {d}.', f: 'مش لازم تكسري الدنيا النهارده. زوّدي عدّة واحدة بس عن المرة اللي فاتت في {d}.',
+    en: ['One extra rep is enough', 'No need to go crazy today. Just beat last time by one rep in your {d}.'] },
+  { t: 'يومك كان طويل؟', m: 'التمرين أحسن حاجة تفصل بيها دماغك. {d} مستنيك.', f: 'التمرين أحسن حاجة تفصلي بيها دماغك. {d} مستنيكي.',
+    en: ['Long day?', 'A workout is the best way to switch off. Your {d} is waiting.'] },
+  { t: 'معادك مع نفسك النهارده ⏰', m: 'وقت ليك انت بس، من غير شغل ولا موبايل. {d} جاهز، ادخل وابدأ.', f: 'وقت ليكي انتي بس، من غير شغل ولا موبايل. {d} جاهز، ادخلي وابدئي.',
+    en: ['Your time with yourself ⏰', 'Time that\'s only yours, no work and no scrolling. Your {d} is ready.'] },
+  { t: 'مش في المود؟ عادي', m: 'المود بييجي بعد أول مجموعة، مش قبلها. افتح {d} وجرّب.', f: 'المود بييجي بعد أول مجموعة، مش قبلها. افتحي {d} وجرّبي.',
+    en: ['Not in the mood? That\'s fine', 'The mood comes after the first set, not before it. Open your {d} and try.'] },
+  { t: 'وقتك ضيق النهارده؟', m: 'العب أول تمرينين بس من {d} واقفل. تمرينة قصيرة أحسن من ولا حاجة.', f: 'العبي أول تمرينين بس من {d} واقفلي. تمرينة قصيرة أحسن من ولا حاجة.',
+    en: ['Short on time today?', 'Do just the first two exercises of your {d}. A short workout beats none.'] },
+  { t: 'الـ Streak بتاعك مستنيك 🔥', tf: 'الـ Streak بتاعك مستنيكي 🔥', m: 'أسبوع ورا أسبوع، وده اللي بيفرق. {d} جاهز.', f: 'أسبوع ورا أسبوع، وده اللي بيفرق. {d} جاهز.',
+    en: ['Your Streak is waiting 🔥', 'Week after week is what makes the difference. Your {d} is ready.'] },
+  { t: 'الخطة جاهزة، فاضل التنفيذ 📐', m: 'جسمك مشروع، و{d} هو خطوة النهارده. نفّذ وسجّل.', f: 'جسمك مشروع، و{d} هو خطوة النهارده. نفّذي وسجّلي.',
+    en: ['The plan is ready, now do it 📐', 'Your body is a project, and your {d} is today\'s step. Do it and log it.'] },
+  { t: 'اللي بيكسب هو اللي بيكمّل', m: 'مفيش تمرينة سحرية، فيه تمرينة ورا تمرينة. الدور النهارده على {d}.', f: 'مفيش تمرينة سحرية، فيه تمرينة ورا تمرينة. الدور النهارده على {d}.',
+    en: ['The one who keeps going wins', 'There\'s no magic workout, only one after another. Today it\'s your {d}.'] },
+  { t: 'فاكر إحساسك بعد التمرين؟ 😌', tf: 'فاكرة إحساسك بعد التمرين؟ 😌', m: 'كل مرة بتقول «كويس إني اتمرنت». يلا على {d}.', f: 'كل مرة بتقولي «كويس إني اتمرنت». يلا على {d}.',
+    en: ['Remember how you feel after? 😌', 'Every time you say "glad I trained". Time for your {d}.'] },
+  { t: 'نسختك بعد شهرين بتتبني النهارده', m: 'كل مجموعة بتسجّلها بتقرّبك منها. {d} مستنيك.', f: 'كل مجموعة بتسجّليها بتقرّبك منها. {d} مستنيكي.',
+    en: ['You in two months starts today', 'Every set you log gets you closer. Your {d} is waiting.'] },
+  { t: 'يلا بينا يا بطل 💪', tf: 'يلا بينا يا بطلة 💪', m: '{d} جاهز بأرقامه. ادخل، سجّل، واكسر رقمك.', f: '{d} جاهز بأرقامه. ادخلي، سجّلي، واكسري رقمك.',
+    en: ['Let\'s go, champ 💪', 'Your {d} is ready with its numbers. Get in, log it, beat your record.'] }
+];
+export const REST_NOTES = [
+  { t: 'النهارده يوم راحة 🤍', m: 'العضلات بتكبر وانت مرتاح، فاستمتع بيه، انت تستاهل.', f: 'العضلات بتكبر وانتي مرتاحة، فاستمتعي بيه، انتي تستاهلي.',
+    en: ['Rest day today 🤍', 'Muscles grow while you rest, so enjoy it. You\'ve earned it.'] },
+  { t: 'الراحة جزء من البرنامج', m: 'مش كسل ولا تأخير. سيب جسمك يشتغل في هدوء النهارده.', f: 'مش كسل ولا تأخير. سيبي جسمك يشتغل في هدوء النهارده.',
+    en: ['Rest is part of the program', 'It\'s not laziness and it\'s not falling behind. Let your body work quietly today.'] },
+  { t: 'نام بدري النهارده 😴', tf: 'نامي بدري النهارده 😴', m: 'النوم الكويس هيبان على تمرينتك الجاية.', f: 'النوم الكويس هيبان على تمرينتك الجاية.',
+    en: ['Sleep early tonight 😴', 'Good sleep will show in your next workout.'] },
+  { t: 'كوباية ماية؟ 💧', m: 'يوم الراحة فرصة تشرب كويس وتظبط أكلك.', f: 'يوم الراحة فرصة تشربي كويس وتظبطي أكلك.',
+    en: ['Glass of water? 💧', 'A rest day is a good chance to drink well and eat well.'] },
+  { t: 'اتمشى شوية لو حابب 🚶‍♂️', tf: 'اتمشي شوية لو حابة 🚶‍♀️', m: 'ربع ساعة مشي على راحتك هتفك جسمك من غير ما تتعبه.', f: 'ربع ساعة مشي على راحتك هتفك جسمك من غير ما تتعبه.',
+    en: ['Take a short walk if you like', 'Fifteen easy minutes loosen you up without tiring you.'] },
+  { t: 'أخبار البروتين إيه؟ 🍗', m: 'يوم الراحة محتاج بروتين زي يوم التمرين. ماتنساهوش في وجباتك.', f: 'يوم الراحة محتاج بروتين زي يوم التمرين. ماتنسيهوش في وجباتك.',
+    en: ['How\'s your protein? 🍗', 'Rest days need protein just like training days. Don\'t forget it in your meals.'] },
+  { t: 'جسمك بيصلّح نفسه دلوقتي 🔧', m: 'محتاج منك أكل كويس ونوم كفاية. اديله حقه النهارده.', f: 'محتاج منك أكل كويس ونوم كفاية. اديله حقه النهارده.',
+    en: ['Your body is repairing itself 🔧', 'It needs good food and enough sleep. Give it that today.'] },
+  { t: 'عضلاتك واجعاك شوية؟ عادي', tf: 'عضلاتك واجعاكي شوية؟ عادي', m: 'وجع العضل الخفيف بعد التمرين بيروح لوحده في كام يوم. ولو الوجع شديد، اسأل دكتور.', f: 'وجع العضل الخفيف بعد التمرين بيروح لوحده في كام يوم. ولو الوجع شديد، اسألي دكتور.',
+    en: ['A bit sore? That\'s normal', 'Light soreness after training goes away in a few days. If the pain is strong, see a doctor.'] },
+  { t: 'اقعد مع حبايبك النهارده 🤍', tf: 'اقعدي مع حبايبك النهارده 🤍', m: 'التمرين هيستناك، والوقت ده ليهم.', f: 'التمرين هيستناكي، والوقت ده ليهم.',
+    en: ['Be with your people today 🤍', 'The workout will wait. This time is theirs.'] },
+  { t: 'بص انت كنت فين وبقيت فين 📈', tf: 'بصي انتي كنتي فين وبقيتي فين 📈', m: 'افتح «التقدم» وشوف أرقامك من أول يوم لحد النهارده.', f: 'افتحي «التقدم» وشوفي أرقامك من أول يوم لحد النهارده.', u: '#/progress',
+    en: ['See how far you\'ve come 📈', 'Open Progress and look at your numbers from day one until today.'] },
+  { t: '5 دقايق إطالة وخلاص', m: 'لو جسمك مشدود، اتمدد بهدوء وخد نفسك. مفيش أوزان النهارده.', f: 'لو جسمك مشدود، اتمددي بهدوء وخدي نفسك. مفيش أوزان النهارده.',
+    en: ['Five minutes of stretching, that\'s all', 'If you feel tight, stretch slowly and breathe. No weights today.'] },
+  { t: 'ممنوع التمرين النهارده 😄', m: 'اللي بيعرف يرتاح بيعرف يكمّل. نشوفك في التمرينة الجاية.', f: 'اللي بتعرف ترتاح بتعرف تكمّل. نشوفك في التمرينة الجاية.',
+    en: ['No training allowed today 😄', 'Knowing how to rest is how you keep going. See you next workout.'] },
+  { t: 'جهّز للتمرينة الجاية من دلوقتي', tf: 'جهّزي للتمرينة الجاية من دلوقتي', m: 'بص على تمرينك الجاي وحضّر هدومك. هتلاقي البداية أسهل.', f: 'بصي على تمرينك الجاي وحضّري هدومك. هتلاقي البداية أسهل.',
+    en: ['Get ready for the next one now', 'Look at your next workout and set your clothes out. Starting will be easier.'] },
+  { t: 'مش لازم كل يوم يبقى تمرين', m: 'استمتع بيومك من غير تأنيب ضمير. الراحة محسوبة في الخطة.', f: 'استمتعي بيومك من غير تأنيب ضمير. الراحة محسوبة في الخطة.',
+    en: ['Not every day has to be a workout', 'Enjoy your day without guilt. Rest is counted in the plan.'] }
+];
+// Which of the 14 goes out on a day. Training days are counted one after the other (and rest days on their own),
+// so a person goes through all 14 before any of them comes back, whatever their days are.
+export function variantOf(kind, day, days = []) {
+  const list = kind === 'rest' ? REST_NOTES : REMINDERS;
+  const no = Math.round(Date.parse(`${day}T00:00:00Z`) / 864e5) - 2;          // 0 = Saturday, Jan 3 1970
+  const week = Math.floor(no / 7), pos = ((no % 7) + 7) % 7;
+  const mine = WEEK_ORDER.map((d, i) => [d, i]).filter(([d]) => days.includes(d) === (kind !== 'rest')).map(([, i]) => i);
+  const k = Math.max(0, mine.indexOf(pos));
+  return (((week * mine.length + k) % list.length) + list.length) % list.length;
+}
+
 // { title, body, url } for one notification. lang 'ar' | 'en'; fem = talk to a woman in Arabic.
 export function buildMessage(kind, data = {}, { lang = 'ar', fem = false } = {}) {
   const en = lang === 'en';
   const g = (m, f) => (fem ? f : m);
-  if (kind === 'remind') {
-    const day = data.dayName || '';
+  if (kind === 'remind' || kind === 'rest') {
+    const list = kind === 'rest' ? REST_NOTES : REMINDERS, x = list[data.v] || list[0], day = data.dayName || '';
+    const d = en ? (day ? `${day} workout` : 'workout') : day ? `تمرين ${day}` : 'تمرينك';
     // any = the one-off to everyone, whose day may not be a training day: a title that fits any day.
-    if (en) return { title: data.any ? 'Workout time 💪' : 'Training day today 💪', body: `Don't forget your ${day ? `${day} ` : ''}workout today after work or study. Your body and mind will thank you later.`, url: '#/home' };
-    return {
-      title: data.any ? 'وقت التمرين 💪' : 'النهارده يوم تمرين 💪',
-      body: `${g('متنساش', 'متنسيش')} ${day ? `تمرين ${day}` : 'تمرينك'} النهارده بعد ما ${g('تخلص', 'تخلصي')} شغلك أو دراستك 💪 جسمك ونفسيتك ${g('هيشكروك', 'هيشكروكي')} بعدين.`,
-      url: '#/home'
-    };
-  }
-  if (kind === 'rest') {
-    if (en) return { title: 'Rest day today 🤍', body: 'Muscles grow while you rest, so enjoy it. You\'ve earned it.', url: '#/home' };
-    return { title: 'النهارده يوم راحة 🤍', body: `العضلات بتكبر وانت${g('', 'ي')} ${g('مرتاح', 'مرتاحة')}، ${g('فاستمتع', 'فاستمتعي')} بيه، انت${g('', 'ي')} ${g('تستاهل', 'تستاهلي')}.`, url: '#/home' };
+    const title = data.any ? (en ? 'Workout time 💪' : 'وقت التمرين 💪') : en ? x.en[0] : g(x.t, x.tf || x.t);
+    return { title, body: (en ? x.en[1] : g(x.m, x.f)).split('{d}').join(d), url: x.u || '#/home' };
   }
   if (kind === 'weekly') {
     const { workouts = 0, sets = 0, prs = 0 } = data;

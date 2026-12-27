@@ -1,30 +1,37 @@
 // Live workout screen, set sheet, rest timer, swap/notes menu, and the History "edit workout" screen.
-import { icon, esc, en, n, fmtW, toDisp, fromDisp, unitWord, mmss, toast, cSets, cReps } from '../ui.js';
+import { icon, esc, en, n, fmtW, toDisp, fromDisp, unitWord, mmss, toast, cSets, cReps, dateLong } from '../ui.js';
 import { L, isEn, A } from '../i18n.js';
 import { muscleCard } from '../muscles.js';
 import { machineThumb, machineSheet } from '../machines.js';
-import { go, render, open, close, rerenderOverlays, confirm, topbar } from '../kit.js';
+import { go, render, open, close, rerenderOverlays, confirm, topbar, topOverlay } from '../kit.js';
 import { parseNum, incFor, quickSteps, plateBreakdown, round2, isWorking, weightLabel, setE1rm, warmupAny, RPE_VALUES, rpeToEffort, rirOf } from '../core.js';
 import * as M from '../model.js';
 import * as db from '../db.js';
 import * as push from '../push.js';
 import { openPicker } from './picker.js';
 import { unlockAudio, playFeedbackTone, confetti, sfx } from '../fx.js';
-import { COACH, pick, EFFORT_KEY } from '../coach.js';
+import { COACH, coachFor, pick, EFFORT_KEY } from '../coach.js';
 import { dayFocus, warmupCard } from '../conditioning.js';
 import { podcastCard, pickAnother, todayPick } from '../podcasts.js';
 import { CONFIG as PLAN } from '../plan-config.js';
+import { programKind } from '../plan-update.js';
+import { rungOf } from '../bw-stats.js';
+import { stageLine, noteFor } from '../bw-next.js';
+import { openTimeSheet, clock } from '../time-sheet.js';
+import { openCardioSheet } from '../cardio-sheet.js';
+import { cardioRows } from '../conditioning.js';
+import { applyWhen, isForgotten } from '../when.js';
 
 // Easier swaps (rules version 2): a beginner's program starts with the easier version and can switch back;
 // anyone who logs fewer reps than the bottom of the range on a body-weight move twice in a row is offered the easier one.
 const HOME_OK = new Set(['dumbbell', 'bodyweight']);
 function easierFor(w, it) {
   const ex = M.exById(it.ex);
-  if (it.planOrig || ex?.mode !== 'added_bw' || !PLAN.abilitySubs[it.ex]) return null;
+  if (M.isNoKit(w) || it.planOrig || ex?.mode !== 'added_bw' || !PLAN.abilitySubs[it.ex]) return null;
   const last2 = M.historyFor(it.ex, Date.parse(w.startedAt), w.id).slice(0, 2);
   const low = last2.length === 2 && last2.every((h) => { const ws = h.sets.filter(isWorking); return ws.length && Math.max(...ws.map((s) => s.r || 0)) < it.target.min; });
   if (!low) return null;
-  const pr = M.settings().profile, home = !!pr && pr.equipment !== 'gym', lib = M.exMap();
+  const prog0 = w.programId ? M.program(w.programId) : null, pr = M.settings().profile, home = prog0?.equipment ? programKind(prog0, M.exMap()) !== 'gym' : !!pr && pr.equipment !== 'gym', lib = M.exMap();
   const inDay = new Set(w.items.map((x) => x.ex));
   return PLAN.abilitySubs[it.ex].find((id) => lib[id] && !inDay.has(id) && (!home || HOME_OK.has(lib[id].equipment))) || null;
 }
@@ -81,6 +88,8 @@ export function restLabel(sec) {
   return m[sec] ? m[sec].replace(/\d+/g, (d) => n(d)) : n(mmss(sec));
 }
 const isTime = (ex) => ex.mode === 'time';
+// No-equipment workouts have no weight column.
+const noW = (w) => (M.isNoKit(w) ? ' no-w' : '');
 const wHead = (ex, unit) => ex.mode === 'added_bw' ? L('إضافي', 'Added') : ex.mode === 'assisted_bw' ? L('مساعدة', 'Assist') : isTime(ex) ? L('وزن', 'Weight') : unitWord(unit);
 // A set needs a real weight (above zero) when the weight IS the load: total and per-hand.
 // Body weight (added), assisted and timed exercises can be logged with 0.
@@ -148,8 +157,39 @@ async function keepAwake(on) {
   } catch { wakeLock = null; }
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && location.hash.startsWith('#/workout')) { keepAwake(true); tick(); }
+  if (document.visibilityState === 'visible' && location.hash.startsWith('#/workout')) { keepAwake(true); tick(); askIfForgotten(); }
 });
+
+// ---------------- finishing: check the time and the day, then save ----------------
+const undoneSets = (w) => w.items.reduce((a, it) => a + it.logs.filter((s) => !s.done && s.type !== 'warmup').length, 0);
+// Opens the time sheet for the open workout; saving it finishes the workout and opens the summary.
+// Used by «خلّصت», by the home card of a forgotten workout, and when the app comes back to one.
+export function finishSheet(w) {
+  openTimeSheet({
+    w, undone: undoneSets(w), onSave: (r) => complete(w.id, r),
+    onKeep: () => { const x = M.openWorkout(); if (x && isForgotten(x)) keepTraining(); }
+  });
+}
+export function keepTraining() { const w = M.openWorkout(); if (!w) return; w.resumedAt = new Date().toISOString(); M.saveWorkout(w); }
+function askIfForgotten() { const w = M.openWorkout(); if (w && isForgotten(w) && !topOverlay()) finishSheet(w); }
+function complete(id, r) {
+  const w = M.workout(id); if (!w || w.finishedAt) return;
+  const moved = r.start !== Date.parse(w.startedAt);
+  w.items = w.items.map((it) => ({ ...it, logs: it.logs.filter((s) => s.done) })).filter((it) => it.logs.length);
+  applyWhen(w, r);
+  delete w.cur;
+  M.saveWorkout(w);
+  if (moved) M.recomputePRs();   // it may now sit before or after another workout
+  const saved = M.workout(id);
+  M.advanceNoKit(saved); stopRest(); keepAwake(false);
+  M.playUi('finish');
+  // New records: a notification that stays on the phone (only when the user turned it on).
+  const prItems = saved.items.filter((it) => it.logs.some((s) => s.pr && isWorking(s)));
+  const prCount = saved.items.reduce((a, it) => a + it.logs.filter((s) => s.pr && isWorking(s)).length, 0);
+  if (prCount) push.notifyPR(prCount, M.exName(M.exById(prItems[0].ex)), M.settings().profile?.gender === 'female');
+  push.justFinished(id);
+  go(`/summary/${id}`, true);
+}
 
 // ---------------- helpers ----------------
 function prevSetsFor(exId, w) {
@@ -160,8 +200,10 @@ function setNumbers(logs) {
   let k = 0;
   return logs.map((s) => (s.type === 'warmup' ? null : ++k));
 }
-function prText(pr, log, ex, unit) {
+function prText(pr, log, ex, unit, noKit = false) {
   if (!pr) return '';
+  if (pr === 'rung') return L('درجة جديدة في السلم', 'A new level on the ladder');
+  if (noKit && pr === 'reps') return L('رقم قياسي جديد · أعلى عدّات في الدرجة دي', 'New PR · most reps at this level');
   const e = setE1rm(log, ex, M.bw());
   if (pr === 'time') return L('رقم قياسي جديد · أطول وقت', 'New PR · longest time');
   if (pr === 'reps') return L('رقم قياسي جديد · عدّات أكتر بنفس الوزن', 'New PR · more reps at this weight');
@@ -176,6 +218,7 @@ export function setRows(w, i, { live = true } = {}) {
   const it = w.items[i], ex = M.exById(it.ex), unit = M.settings().unit;
   const nums = setNumbers(it.logs);
   const prev = prevSetsFor(it.ex, w);
+  const plain = M.isNoKit(w), side = plain && rungOf(it.ex)?.uni;
   const activeJ = live ? it.logs.findIndex((s) => !s.done) : -1;
   return it.logs.map((s, j) => {
     const num = nums[j];
@@ -184,13 +227,13 @@ export function setRows(w, i, { live = true } = {}) {
     const cls = [s.done ? 'done' : j === activeJ ? 'active' : 'pending', s.type === 'warmup' ? 'warm' : '', fl ? 'just' : '', fl && flash.pr ? 'pr-flash' : ''].join(' ');
     const wTxt = isTime(ex) && !s.w ? '—' : fmtW(s.w, unit);
     const label = s.type === 'warmup' ? L('إحماء', 'Warm') : s.type === 'drop' ? `${n(num)}<span class="tag" style="display:block;margin-top:2px">${L('دروب', 'Drop')}</span>` : n(num);
-    return `<div class="set-row ${cls}">
+    return `<div class="set-row${noW(w)} ${cls}">
       <span class="n">${label}</span>
-      <span class="prev">${p ? n(isTime(ex) ? `${p.r}s` : `${fmtW(p.w, unit)} × ${p.r}`) : '—'}</span>
-      <button class="box" data-a="edit" data-i="${i}" data-j="${j}" aria-label="${L(`${esc(wTxt)} وزن المجموعة ${j + 1}`, `Set ${j + 1} weight ${esc(wTxt)}`)}">${n(wTxt)}</button>
-      <button class="box" data-a="edit" data-i="${i}" data-j="${j}" aria-label="${L(`${esc(s.r ?? '—')} عدّات المجموعة ${j + 1}`, `Set ${j + 1} reps ${esc(s.r ?? '—')}`)}${s.rpe ? ` RPE ${s.rpe}` : ''}">${n(s.r ?? '—')}${s.rpe ? `<small class="rpe-tag">${n('@' + s.rpe)}</small>` : ''}</button>
+      <span class="prev">${p ? n(isTime(ex) ? `${p.r}s` : plain ? `${p.r}` : `${fmtW(p.w, unit)} × ${p.r}`) : '—'}</span>
+      ${plain ? '' : `<button class="box" data-a="edit" data-i="${i}" data-j="${j}" aria-label="${L(`${esc(wTxt)} وزن المجموعة ${j + 1}`, `Set ${j + 1} weight ${esc(wTxt)}`)}">${n(wTxt)}</button>`}
+      <button class="box" data-a="edit" data-i="${i}" data-j="${j}" aria-label="${L(`${esc(s.r ?? '—')} عدّات المجموعة ${j + 1}${side ? ' لكل ناحية' : ''}`, `Set ${j + 1} reps${side ? ' per side' : ''} ${esc(s.r ?? '—')}`)}${s.rpe ? ` RPE ${s.rpe}` : ''}">${n(s.r ?? '—')}${s.rpe ? `<small class="rpe-tag">${n('@' + s.rpe)}</small>` : ''}</button>
       <button class="ok" data-a="ok" data-i="${i}" data-j="${j}" aria-label="${L('سجّل المجموعة', 'Log set')}">${icon('check', 20, 2.8)}</button>
-    </div>${s.done && s.pr ? `<div class="pr-line">${icon('trophy', 14)}${prText(s.pr, s, ex, unit)}</div>` : ''}`;
+    </div>${s.done && s.pr ? `<div class="pr-line">${icon('trophy', 14)}${prText(s.pr, s, ex, unit, M.isNoKit(w))}</div>` : ''}`;
   }).join('');
 }
 
@@ -205,7 +248,7 @@ export function openSetSheet(ctx) {
     type: log.type, w: log.w == null ? null : toDisp(log.w, unit), r: log.r ?? it.target?.min ?? 8, effort: log.effort ?? null, rpe: log.rpe ?? null
   };
   const pro = M.proOn();
-  if (st.w == null) st.w = ex.equipment === 'barbell' ? s0.barWeight : 0;
+  if (st.w == null) st.w = !M.isNoKit(ctx.w) && ex.equipment === 'barbell' ? s0.barWeight : 0;
   const inc = incFor(ex, s0);
   const steps = quickSteps(ex, s0);
   const prev = prevSetsFor(it.ex, ctx.w)[(nums[ctx.j] || 1) - 1];
@@ -217,15 +260,15 @@ export function openSetSheet(ctx) {
   };
   const sugTxt = it.sug && it.sug.w != null ? `${fmtW(it.sug.w, unit)} × ${it.sug.r}+` : it.sug ? `${it.sug.r}+` : '';
   const title = `${log.type === 'warmup' ? L('إحماء', 'Warm-up') : `${L('المجموعة', 'Set')} ${n(nums[ctx.j])}`} · ${esc(M.exName(ex))}`;
-  const mustW = needsWeight(ex);
+  const plain = M.isNoKit(ctx.w), mustW = !plain && needsWeight(ex);
   let err = '', errMsg = '';
   const timeMode = isTime(ex);
   open({
     render: () => `
       <div class="h3">${title}</div>
-      <div class="small muted mt4">${prev ? `${L('آخر مرة', 'Last time')} ${n(timeMode ? `${prev.r}s` : `${fmtW(prev.w, unit)} × ${prev.r}`)}` : L('أول مرة', 'First time')}${sugTxt ? ` · ${L('الاقتراح', 'Suggested')} ${n(sugTxt)}` : ''}</div>
-      <div class="seg mt16">${[['warmup', L('إحماء', 'Warm-up')], ['normal', L('مجموعة عادية', 'Normal set')], ['drop', L('دروب ست', 'Drop set')]].map(([k, l]) => `<button class="${st.type === k ? 'on' : ''}" data-a="type" data-v="${k}">${l}</button>`).join('')}</div>
-      ${timeMode ? '' : `<div class="small bold muted mt16">${weightLabel(ex, isEn()) || L('الوزن', 'Weight')} (${unitWord(unit)})</div>
+      <div class="small muted mt4">${prev ? `${L('آخر مرة', 'Last time')} ${plain && !timeMode ? cReps(prev.r) : n(timeMode ? `${prev.r}s` : `${fmtW(prev.w, unit)} × ${prev.r}`)}` : L('أول مرة', 'First time')}${sugTxt ? ` · ${L('الاقتراح', 'Suggested')} ${n(sugTxt)}` : ''}</div>
+      <div class="seg mt16">${[['warmup', L('إحماء', 'Warm-up')], ['normal', L('مجموعة عادية', 'Normal set')], ['drop', L('دروب ست', 'Drop set')]].filter(([k]) => !plain || k !== 'drop').map(([k, l]) => `<button class="${st.type === k ? 'on' : ''}" data-a="type" data-v="${k}">${l}</button>`).join('')}</div>
+      ${timeMode || plain ? '' : `<div class="small bold muted mt16">${weightLabel(ex, isEn()) || L('الوزن', 'Weight')} (${unitWord(unit)})</div>
       <div class="stepper mt8"><button data-a="w" data-d="${inc}" aria-label="${L('زوّد', 'Increase')}">${icon('plus', 26, 2.6)}</button>
         <input type="text" inputmode="decimal" data-num="dec" autocomplete="off" step="any" min="0" value="${esc(st.wTxt ?? st.w)}" data-in="wIn" data-keep="setw" aria-label="${L('الوزن', 'Weight')}"${err === 'w' ? ' aria-invalid="true" style="border-color:var(--danger)"' : ''}>
         <button data-a="w" data-d="${-inc}" aria-label="${L('قلّل', 'Decrease')}">${icon('minus', 26, 2.6)}</button></div>
@@ -265,10 +308,10 @@ export function openSetSheet(ctx) {
         if (!timeMode && fromDisp(Number(st.w) || 0, unit) > 700) return bad('w', L('الوزن ده مش مظبوط.. اتأكد من الرقم.', 'That weight doesn\'t look right.. check the number.'));
         if (ctx.live) remember(ctx.w);
         const wasDone = log.done, prevW = log.w;
-        const nl = { ...log, type: st.type, w: timeMode ? (log.w || 0) : fromDisp(Number(st.w) || 0, unit), r, effort: st.type === 'warmup' ? null : st.effort, done: true };
+        const nl = { ...log, type: st.type, w: timeMode || plain ? (log.w || 0) : fromDisp(Number(st.w) || 0, unit), r, effort: st.type === 'warmup' ? null : st.effort, done: true };
         if (st.type !== 'warmup' && st.rpe) nl.rpe = st.rpe; else delete nl.rpe;
         // keep full precision when the shown number did not change
-        if (!timeMode && log.w != null && toDisp(log.w, unit) === Number(st.w)) nl.w = log.w;
+        if (!timeMode && !plain && log.w != null && toDisp(log.w, unit) === Number(st.w)) nl.w = log.w;
         ctx.w.items[ctx.i].logs[ctx.j] = nl;
         close();
         ctx.onSaved(ctx.w, { wasDone, i: ctx.i, j: ctx.j, prevW });
@@ -314,7 +357,7 @@ function unlockClose(it) {
   const done = normal.filter((x) => x.done).length;
   return done > 0 && hit === done && normal.length - done === 1;
 }
-function progressDots(it, i, ex) {
+function progressDots(it, i, ex, plain = false) {
   const { normal, max } = topSets(it);
   if (normal.length < 2 || !max) return '';
   let k = 0;
@@ -325,9 +368,9 @@ function progressDots(it, i, ex) {
     const pop = on && flash && flash.i === i && flash.j === idx;
     return `<i class="${on ? 'on' : ''}${pop ? ' pop' : ''}"></i>`;
   }).join('');
-  const word = isTime(ex) ? secWord() : repsWord();
+  const word = isTime(ex) ? secWord() : plain && max > 10 ? L('عدّة', 'reps') : repsWord();
   return `<div class="dots-row" role="img" aria-label="${L(`${k} من ${normal.length} مجاميع وصلت ${max} ${word}`, `${k} of ${normal.length} sets reached ${max} ${word}`)}">
-    <span class="dots" aria-hidden="true">${dots}</span><span class="xs muted">${k === normal.length ? L('فتحت وزن جديد المرة الجاية', 'Next time you move up in weight') : L(`للوزن الجديد: كل المجاميع ${n(max)} ${word}`, `To move up: every set at ${n(max)} ${word}`)}</span></div>`;
+    <span class="dots" aria-hidden="true">${dots}</span><span class="xs muted">${plain ? (k === normal.length ? L('قفلت المدى، والمرة الجاية أصعب شوية', 'Full marks: next time gets a bit harder') : L(`عشان تطلع: كل المجاميع ${n(max)} ${word}`, `To move up: every set at ${n(max)} ${word}`)) : k === normal.length ? L('فتحت وزن جديد المرة الجاية', 'Next time you move up in weight') : L(`للوزن الجديد: كل المجاميع ${n(max)} ${word}`, `To move up: every set at ${n(max)} ${word}`)}</span></div>`;
 }
 
 // ---------------- after a set is saved in the live workout ----------------
@@ -340,6 +383,7 @@ function afterLiveSave(w, info) {
   }
   // PR flags for this item's working sets (an edit can change later ones too)
   it.logs.forEach((s, j) => { if (s.done) { const pr = M.prFor(w, info.i, j); s.pr = pr ? pr.kind : null; } });
+  if (!info.wasDone) w.lastAt = new Date().toISOString();   // so a forgotten «خلّصت» can still end where the training did
   M.saveWorkout(w);
   if (!info.wasDone) {
     const hasNext = it.logs.some((s) => !s.done) || info.i < w.items.length - 1;
@@ -359,11 +403,11 @@ function afterLiveSave(w, info) {
       toast(pick(COACH.active_workout.pr_celebration_badge));
       confetti();
     } else if (log.type === 'normal' && unlockClose(it)) {
-      toast(pick(COACH.active_workout.unlock_weight_one_set_left));
+      toast(pick(coachFor(M.isNoKit(w)).active_workout.unlock_weight_one_set_left));
     } else if (log.type !== 'warmup' && EFFORT_KEY[log.effort]) {
-      toast(pick(COACH.active_workout.effort_toast[EFFORT_KEY[log.effort]]));
+      toast(pick(coachFor(M.isNoKit(w)).active_workout.effort_toast[EFFORT_KEY[log.effort]]));
     }
-    if ((ex.mode === 'added_bw' || ex.mode === 'assisted_bw') && !M.settings().bodyWeight && !w.skipBW) { render(); askBodyWeight(w); return; }
+    if ((ex.mode === 'added_bw' || ex.mode === 'assisted_bw') && !M.isNoKit(w) && !M.settings().bodyWeight && !w.skipBW) { render(); askBodyWeight(w); return; }
   }
   render();
 }
@@ -409,6 +453,7 @@ export const workoutScreen = {
     if (!M.openWorkout()) { go('/home', true); return; }
     clearInterval(ticker); ticker = setInterval(tick, 250);
     keepAwake(true);
+    setTimeout(() => { if (location.hash.startsWith('#/workout')) askIfForgotten(); }, 0);   // after the screen is drawn
   },
   leave() { clearInterval(ticker); keepAwake(false); document.body.classList.remove('resting'); },
   mount() { tick(); flash = null; },
@@ -431,7 +476,9 @@ export const workoutScreen = {
     const next = w.items[cur + 1] ? M.exName(M.exById(w.items[cur + 1].ex)) : null;
     const doneItem = (x) => x.logs.length && x.logs.every((s) => s.done);
     const noteTxt = M.note(it.ex);
-    const sug = it.sug;
+    const sug = it.sug, plain = M.isNoKit(w), rung = plain ? rungOf(it.ex) : null;
+    const how = rung ? stageLine(it.stage || (rung.slow ? 2 : 0), ['bridge', 'hamB', 'calf1', 'calf2'].includes(rung.fam)) : null, safe = rung ? noteFor(it.ex) : null;
+    const fresh = !it.logs.some((s) => s.done), easier = plain && fresh ? M.shiftRung(w, cur, -1, true) : null, harder = plain && fresh ? M.shiftRung(w, cur, 1, true) : null;
     let sugHTML = '';
     if (sug) {
       const what = isTime(ex) ? `${n(sug.r)} ${secWord()}` : sug.w != null ? `${n(fmtW(sug.w, unit))} ${unitWord(unit)}` : '';
@@ -445,7 +492,7 @@ export const workoutScreen = {
       <div class="mt16"><span class="small muted">${L('تمرين', 'Exercise')} ${n(cur + 1)} ${L('من', 'of')} ${n(total)}${next ? ` · ${L('الجاي:', 'Next:')} ${esc(next)}` : ''}</span>
         <div class="bar mt8"><i style="width:${Math.round(((cur + (allDone ? 1 : 0)) / total) * 100)}%"></i></div></div>
       <div class="chips mt12">${w.items.map((x, k) => `<button class="chip ${k === cur ? 'on' : ''}" style="height:34px;font-size:13px" data-a="goto" data-k="${k}">${doneItem(x) ? icon('check', 14, 3) : n(k + 1)} ${esc(M.exName(M.exById(x.ex)))}${x.ss || w.items[k - 1]?.ss ? ` <span class="ss-mark">${en('SS')}</span>` : ''}</button>`).join('')}</div>
-      ${w.programId && M.program(w.programId)?.suggested && !w.items.some((x) => x.logs.some((s) => s.done)) ? warmupCard(dayFocus(w.items, M.exMap()), M.settings().profile?.gender) : ''}
+      ${w.programId && M.program(w.programId)?.suggested && !w.items.some((x) => x.logs.some((s) => s.done)) ? warmupCard(dayFocus(w.items, M.exMap()), M.settings().profile?.gender, plain) : ''}
       ${!w.podOff && !w.items.some((x) => x.logs.some((s) => s.done)) ? podcastCard(w.pod, M.settings().profile?.gender) : ''}
       <section class="ex-card mt12">
         <div class="row between" style="align-items:flex-start">
@@ -460,14 +507,18 @@ export const workoutScreen = {
             <button class="icon-btn" style="width:36px;height:36px" data-a="menu" aria-label="${L('خيارات التمرين', 'Exercise options')}">${icon('dots', 18)}</button></div>
         </div>
         ${muscleCard(ex)}
-        <div class="row gap6 wrap mt12"><span class="pill sm">${L('الهدف:', 'Target:')} ${cSets(t.sets)} × ${n(`${t.min}–${t.max}`)}${isTime(ex) ? ` ${secWord()}` : ''}</span><span class="pill sm">${L('راحة', 'Rest')} ${restLabel(t.rest)}</span></div>
+        <div class="row gap6 wrap mt12"><span class="pill sm">${L('الهدف:', 'Target:')} ${cSets(t.sets)} × ${n(`${t.min}–${t.max}`)}${isTime(ex) ? ` ${secWord()}` : ''}${rung?.uni ? ` ${L('لكل ناحية', 'per side')}` : ''}</span><span class="pill sm">${L('راحة', 'Rest')} ${restLabel(t.rest)}</span></div>
         ${noteTxt ? `<div class="note-line">${icon('pin', 16)}<span>${L('ملاحظتك:', 'Your note:')} ${esc(noteTxt)}</span></div>` : ''}
+        ${how ? `<div class="note-line">${icon('clock', 16)}<span>${isEn() ? how[1] : A(how[0])}</span></div>` : ''}
+        ${rung?.uni ? `<div class="note-line">${icon('swap', 16)}<span>${L('كمّل عدّات الناحية الأولى، وبعدها التانية على طول، وسجّلهم مجموعة واحدة.', 'Finish one side, then the other right after, and log them as one set.')}</span></div>` : ''}
+        ${safe ? `<div class="note-line">${icon('info', 16)}<span>${isEn() ? safe[1] : A(safe[0])}</span></div>` : ''}
         ${sugHTML}
+        ${easier || harder ? `<div class="row gap8 wrap mt8">${easier ? `<button class="btn btn-soft btn-xs" data-a="rung" data-d="-1">${L('أسهل:', 'Easier:')} ${esc(M.exName(M.exById(easier)))}</button>` : ''}${harder ? `<button class="btn btn-soft btn-xs" data-a="rung" data-d="1">${L('أصعب:', 'Harder:')} ${esc(M.exName(M.exById(harder)))}</button>` : ''}</div>` : ''}
         ${!it.logs.some((s) => s.done) && it.planOrig && M.exMap()[it.planOrig] ? `<button class="link small mt8" data-a="toOrig">${L('رجّع للتمرين الأصلي:', 'Switch back to the original:')} ${esc(M.exName(M.exById(it.planOrig)))}</button>` : ''}
         ${!it.logs.some((s) => s.done) && easierFor(w, it) ? `<p class="small muted2 mt8">${L('آخر مرتين العدات كانت أقل من المدى.', 'Your reps were under the range the last two times.')} <button class="link small" data-a="toEasy">${L('جرّب البديل الأسهل:', 'Try the easier version:')} ${esc(M.exName(M.exById(easierFor(w, it))))}</button></p>` : ''}
-        ${progressDots(it, cur, ex)}
+        ${progressDots(it, cur, ex, plain)}
         <div class="undo-row">${undoBtns(w)}</div>
-        <div class="sets-head"><span>${L('مجموعة', 'Set')}</span><span>${L('آخر مرة', 'Last')}</span><span class="center">${wHead(ex, unit)}</span><span class="center">${isTime(ex) ? secWord() : repsWord()}</span><span></span></div>
+        <div class="sets-head${noW(w)}"><span>${L('مجموعة', 'Set')}</span><span>${L('آخر مرة', 'Last')}</span>${plain ? '' : `<span class="center">${wHead(ex, unit)}</span>`}<span class="center">${isTime(ex) ? secWord() : repsWord()}</span><span></span></div>
         ${setRows(w, cur)}
         <p class="xs muted3 mt12">${L('الأرقام متسجلة بالاقتراح.. دوسة ✓ واحدة وخلصت، ولو عايز تغيّر دوس على الرقم.', 'The numbers are filled with the suggestion.. one tap on ✓ and you\'re done, or tap a number to change it.')}</p>
         <button class="btn btn-ghost" data-a="addSet">${icon('plus', 16, 2.6)}${L('ضيف مجموعة', 'Add set')}</button>
@@ -487,7 +538,7 @@ export const workoutScreen = {
       unlockAudio();
       const w = M.openWorkout(); const i = Number(el.dataset.i), j = Number(el.dataset.j);
       const it = w.items[i], log = it.logs[j], ex = M.exById(it.ex);
-      if (log.done || (needsWeight(ex) && !(log.w > 0)) || !(log.r >= 1)) { openSetSheet({ w, i, j, live: true, onSaved: afterLiveSave }); return; }
+      if (log.done || (!M.isNoKit(w) && needsWeight(ex) && !(log.w > 0)) || !(log.r >= 1)) { openSetSheet({ w, i, j, live: true, onSaved: afterLiveSave }); return; }
       remember(w);
       it.logs[j] = { ...log, done: true };
       afterLiveSave(w, { wasDone: false, i, j });
@@ -519,10 +570,15 @@ export const workoutScreen = {
         const w = M.openWorkout(); const s = M.settings();
         remember(w);
         const start = w.items.length;
-        for (const id of ids) w.items.push(M.buildItem(id, { sets: 3, min: 8, max: 12, rest: s.rest }));
+        for (const id of ids) w.items.push(M.isNoKit(w) ? M.itemFor(w, id, { rest: 60 }) : M.buildItem(id, { sets: 3, min: 8, max: 12, rest: s.rest }));
         w.cur = start; M.saveWorkout(w); render();
       }
     }),
+    rung: (el) => {
+      const w = M.openWorkout(); remember(w);
+      const to = M.shiftRung(w, w.cur || 0, Number(el.dataset.d)); if (!to) return;
+      render(); toast(L(`اتغيّر في برنامجك لـ «${M.exById(to).name_ar}»`, `Changed in your program to ${M.exName(M.exById(to))}`));
+    },
     toOrig: () => {
       const w = M.openWorkout(); const it = w.items[w.cur || 0];
       if (!it.planOrig || it.logs.some((s) => s.done)) return;
@@ -538,14 +594,15 @@ export const workoutScreen = {
     swap: () => {
       const w = M.openWorkout(); const it = w.items[w.cur || 0]; const ex = M.exById(it.ex);
       openPicker({
-        title: L('بدّل التمرين النهارده بس', 'Swap the exercise for today'), muscle: ex.muscle, exclude: [it.ex],
+        title: L('بدّل التمرين النهارده بس', 'Swap the exercise for today'), muscle: ex.muscle, exclude: [it.ex], ...(M.isNoKit(w) ? { only: M.noKitIds() } : {}),
         onDone: async ([id]) => {
           if (it.logs.some((s) => s.done)) {
             const ok = await confirm({ title: L('تبدّل التمرين؟', 'Swap the exercise?'), body: L('المجاميع اللي سجلتها في التمرين ده هتتشال.', 'The sets you logged for this exercise will be removed.'), ok: L('بدّل', 'Swap') });
             if (!ok) return;
           }
           remember(w);
-          const ni = M.buildItem(id, it.target);
+          const sameUnit = (M.exById(id).mode === 'time') === (ex.mode === 'time');
+          const ni = M.itemFor(w, id, M.isNoKit(w) && !sameUnit ? { sets: it.target.sets, rest: it.target.rest } : it.target);
           ni.origEx = it.origEx || it.ex;
           if (ni.origEx === id) delete ni.origEx;
           w.items[w.cur || 0] = ni; M.saveWorkout(w); render();
@@ -585,7 +642,7 @@ export const workoutScreen = {
             openPicker({ multi: true, onDone: (ids) => {
               const ww = M.openWorkout(); const at = (ww.cur || 0) + 1; const s = M.settings();
               remember(ww);
-              ww.items.splice(at, 0, ...ids.map((id) => M.buildItem(id, { sets: 3, min: 8, max: 12, rest: s.rest })));
+              ww.items.splice(at, 0, ...ids.map((id) => (M.isNoKit(ww) ? M.itemFor(ww, id, { rest: 60 }) : M.buildItem(id, { sets: 3, min: 8, max: 12, rest: s.rest }))));
               M.saveWorkout(ww); render();
             } });
           },
@@ -613,22 +670,7 @@ export const workoutScreen = {
         if (ok) { M.deleteWorkout(w.id); stopRest(); go('/home', true); }
         return;
       }
-      const undone = w.items.reduce((a, it) => a + it.logs.filter((s) => !s.done && s.type !== 'warmup').length, 0);
-      if (undone) {
-        const ok = await confirm({ title: L('خلّصت؟', 'Finished?'), body: L(`لسه فيه ${cSets(undone)} مش متسجلة، ومش هتتحسب.`, `${cSets(undone)} not logged yet, and they won't count.`), ok: L('أيوه خلّصت', 'Yes, finish'), cancel: L('كمّل', 'Keep going') });
-        if (!ok) return;
-      }
-      w.items = w.items.map((it) => ({ ...it, logs: it.logs.filter((s) => s.done) })).filter((it) => it.logs.length);
-      w.finishedAt = new Date().toISOString();
-      delete w.cur;
-      M.saveWorkout(w); stopRest(); keepAwake(false);
-      M.playUi('finish');
-      // New records: a notification that stays on the phone (only when the user turned it on).
-      const prItems = w.items.filter((it) => it.logs.some((s) => s.pr && isWorking(s)));
-      const prCount = w.items.reduce((a, it) => a + it.logs.filter((s) => s.pr && isWorking(s)).length, 0);
-      if (prCount) push.notifyPR(prCount, M.exName(M.exById(prItems[0].ex)), M.settings().profile?.gender === 'female');
-      push.justFinished(w.id);
-      go(`/summary/${w.id}`, true);
+      finishSheet(w);
     }
   }
 };
@@ -664,13 +706,19 @@ export const editWorkout = {
       const ex = M.exById(it.ex);
       return `<section class="ex-card mt12"><div class="row between"><div class="col" style="gap:2px"><span class="bold">${esc(M.exName(ex))}</span>${!isEn() && ex.name_en && !ex.custom ? `<span class="xs muted3">${en(ex.name_en)}</span>` : ''}</div>
         <button class="icon-btn plain" data-a="rmItem" data-i="${i}" aria-label="${L('شيل التمرين', 'Remove exercise')}">${icon('trash', 18)}</button></div>
-        <div class="sets-head"><span>${L('مجموعة', 'Set')}</span><span>${L('آخر مرة', 'Last')}</span><span class="center">${wHead(ex, unit)}</span><span class="center">${isTime(ex) ? secWord() : repsWord()}</span><span></span></div>
+        <div class="sets-head${noW(draft)}"><span>${L('مجموعة', 'Set')}</span><span>${L('آخر مرة', 'Last')}</span>${M.isNoKit(draft) ? '' : `<span class="center">${wHead(ex, unit)}</span>`}<span class="center">${isTime(ex) ? secWord() : repsWord()}</span><span></span></div>
         ${setRows(draft, i, { live: false })}
         <button class="btn btn-ghost" data-a="addSet" data-i="${i}">${icon('plus', 16, 2.6)}${L('ضيف مجموعة', 'Add set')}</button></section>`;
     }).join('');
     return `<div class="screen with-bar">
       ${topbar(`${L('عدّل', 'Edit')} <bdi dir="ltr">${esc(draft.name)}</bdi>`, { back: '/history', right: `<button class="btn btn-primary btn-xs" data-a="save">${L('احفظ', 'Save')}</button>` })}
       <p class="small muted mt4">${L('دوس على أي مجموعة تغيّر وزنها أو عدّاتها أو نوعها، أو تمسحها.', 'Tap any set to change its weight, reps or type, or to delete it.')}</p>
+      <div class="card mt12" style="padding:12px 14px"><div class="row between gap8"><div class="col" style="gap:2px"><span class="bold">${dateLong(M.workoutT(draft))}</span>
+        <span class="small muted">${L('من', 'From')} ${clock(draft.startedAt)} ${L('لـ', 'to')} ${clock(draft.finishedAt)} · ${n(M.durationMin(draft))} ${L('دقيقة', 'min')}</span></div>
+        <button class="btn btn-soft btn-xs" data-a="when">${icon('clock', 15)}${L('غيّر الوقت', 'Change time')}</button></div></div>
+      <div class="card mt12" style="padding:12px 14px"><div class="row between gap8"><span class="bold">${L('الكارديو', 'Cardio')}</span>
+        <button class="btn btn-soft btn-xs" data-a="cardioAdd">${icon('plus', 15, 2.6)}${L('ضيف كارديو', 'Add cardio')}</button></div>
+        ${draft.cardio?.length ? cardioRows(draft.cardio, M.kgOn(M.workoutDay(draft)).kg) : ''}</div>
       ${items || `<div class="empty">${L('مفيش تمارين في التمرين ده.', 'No exercises in this workout.')}</div>`}
       <button class="btn btn-outline mt16" data-a="addEx">${icon('plus', 18, 2.6)}${L('ضيف تمرين', 'Add exercise')}</button>
       <button class="btn btn-danger mt12" data-a="delAll">${icon('trash', 18)}${L('امسح التمرين كله', 'Delete the whole workout')}</button>
@@ -697,11 +745,14 @@ export const editWorkout = {
       render();
       if (ids.length) openSetSheet({ w: draft, i: first, j: 0, live: false, onSaved: () => render() });
     } }),
+    when: () => openTimeSheet({ w: draft, onSave: (r) => { applyWhen(draft, r); render(); } }),
+    cardioAdd: () => openCardioSheet({ w: draft, onDone: (c) => { M.setCardio(draft, c, -1, { save: false }); render(); } }),
+    cardioEdit: (el) => { const i = Number(el.dataset.i); openCardioSheet({ w: draft, i, onDone: (c) => { M.setCardio(draft, c, i, { save: false }); render(); } }); },
     save: () => {
       draft.items = draft.items.map((it) => ({ ...it, logs: it.logs.filter((s) => s.done) })).filter((it) => it.logs.length);
       if (!draft.items.length) { toast(L('التمرين فاضي.. لو عايز تمسحه دوس «امسح التمرين كله»', 'The workout is empty.. to delete it, tap "Delete the whole workout"')); render(); return; }
       M.saveWorkout(draft); M.recomputePRs();
-      toast(L('اتحفظت التعديلات', 'Changes saved')); go(`/history?d=${draft.startedAt.slice(0, 10)}`, true);
+      toast(L('اتحفظت التعديلات', 'Changes saved')); go(`/history?d=${M.workoutDay(draft)}`, true);
     },
     delAll: async () => {
       const ok = await confirm({ title: L('تمسح التمرين ده كله؟', 'Delete this whole workout?'), body: L('مش هيرجع تاني، وهيتمسح من كل أجهزتك.', 'It can\'t be brought back, and it will be deleted from all your devices.'), ok: L('امسحه', 'Delete'), danger: true });

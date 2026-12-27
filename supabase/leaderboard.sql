@@ -4,7 +4,7 @@
 -- The leaderboard is opt-in: nobody appears on it until they join from the app with a display name
 -- they choose. It never shows an email. Leaving removes them at once.
 -- Scores are counted on the server from each member's own synced workouts:
---   days   = days with at least one finished workout
+--   days   = days with at least one finished workout (lb_day)
 --   prs    = personal records (at most 20 counted per workout)
 --   sets   = working sets logged (at most 60 counted per workout)
 -- Profile photos (Dec 23 2026, his rule): a man's small profile photo shows next to his name.
@@ -28,6 +28,17 @@ begin
   return x::timestamptz;
 exception when others then
   return null;
+end $$;
+
+-- The day a workout counts for: the one the person confirmed in the app (Dec 26 2026), else the day it started
+-- on in Riyadh time. It was the UTC day, so 1 PM and 1 AM the next day counted as one day.
+create or replace function public.lb_day(d text, at timestamptz)
+returns date language plpgsql stable as $$
+begin
+  if d ~ '^\d{4}-\d{2}-\d{2}$' then return d::date; end if;
+  return (at at time zone 'Asia/Riyadh')::date;
+exception when others then
+  return (at at time zone 'Asia/Riyadh')::date;
 end $$;
 
 create or replace function public.lb_arr(x jsonb)
@@ -104,7 +115,7 @@ begin
   ), ok as (
     select * from w where w.at is not null and w.at >= since and w.at <= now() + interval '1 day'
   ), per as (
-    select ok.user_id, ok.at,
+    select ok.user_id, ok.at, public.lb_day(ok.data->>'day', ok.at) as day,
       (select count(*) from jsonb_array_elements(public.lb_arr(ok.data->'items')) it,
               jsonb_array_elements(public.lb_arr(it->'logs')) l
         where coalesce(l->>'pr', '') <> '' and coalesce(l->>'done', 'true') <> 'false') as prs,
@@ -115,7 +126,7 @@ begin
   ), sc as (
     select m.user_id, m.display_name,
       coalesce(case metric
-        when 'days' then (select count(distinct (per.at at time zone 'UTC')::date) from per where per.user_id = m.user_id)
+        when 'days' then (select count(distinct per.day) from per where per.user_id = m.user_id)
         when 'prs'  then (select sum(least(per.prs, 20)) from per where per.user_id = m.user_id)
         else             (select sum(least(per.sets, 60)) from per where per.user_id = m.user_id)
       end, 0)::int as score

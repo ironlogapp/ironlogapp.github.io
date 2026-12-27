@@ -26,7 +26,7 @@ function csvExport() {
   const ws = M.finished().map((w) => ({ ...w, name: safeCell(w.name), items: (w.items || []).map((it) => ({ ...it, logs: (it.logs || []).map((l) => ({ ...l, w: toDisp(l.w, s.unit) })) })) }));
   return toCSV(ws, exMap, s.unit, toDisp(M.bw(), s.unit));
 }
-import { PLAN_VERSION } from '../plan.js';
+import { isOldPlan } from '../plan-update.js';
 import { openShareSheet, openChangeProgram, parsePlanInput, importPlan, finishImport } from './programs.js';
 
 const CFG = window.IRONLOG_CONFIG || {};
@@ -94,7 +94,8 @@ export const settings = {
         <div class="row between"><div class="col" style="gap:2px"><span class="small muted">${L('البرنامج النشط', 'Active program')}</span><span class="bold" style="font-size:17px">${act ? en(act.name) : L('مفيش', 'None')}</span></div>
           ${act ? `<button class="btn btn-soft btn-xs" data-a="editProg">${icon('edit', 15)}${L('عدّل', 'Edit')}</button>` : ''}</div>
         <button class="row between mt12" style="width:100%;height:48px;border-top:1px solid var(--surface2)" data-a="change"><span>${L('غيّر البرنامج', 'Change program')}</span><span class="small muted row gap4">${L(`${n(STARTER_PROGRAMS.length)} جاهز · ${mine.length === 1 ? 'واحد محفوظ' : mine.length === 2 ? 'اتنين محفوظين' : `${n(mine.length)} محفوظين`}`, `${STARTER_PROGRAMS.length} ready · ${mine.length} saved`)}${icon('chevR', 16)}</span></button>
-        ${act && act.suggested && (act.planVersion || 1) < PLAN_VERSION && s.profile ? `<button class="row between" style="width:100%;height:48px;border-top:1px solid var(--surface2)" data-a="progUpdate"><span class="accent bold">${L('فيه نسخة أحدث من برنامجك', 'A newer version of your program')}</span>${icon('chevR', 16)}</button>` : ''}
+        ${s.profile ? `<button class="row between" style="width:100%;min-height:56px;padding:8px 0;border-top:1px solid var(--surface2);text-align:start" data-a="place"><span class="col" style="gap:2px"><span>${L('غيّر مكان تمرينك', 'Change where you train')}</span><span class="small muted">${L('جيم، أو البيت بدمبلز، أو البيت من غير أدوات', 'Gym, home with dumbbells, or home with no equipment')}</span></span>${icon('chevR', 16)}</button>` : ''}
+        ${isOldPlan(act, M.exMap()) && s.profile ? `<button class="row between" style="width:100%;height:48px;border-top:1px solid var(--surface2)" data-a="progUpdate"><span class="accent bold">${L('فيه نسخة أحدث من برنامجك', 'A newer version of your program')}</span>${icon('chevR', 16)}</button>` : ''}
         ${act ? `<button class="row between" style="width:100%;height:48px;border-top:1px solid var(--surface2)" data-a="share"><span>${L('شارك برنامجي', 'Share my program')}</span>${icon('share', 18)}</button>` : ''}
         <div class="small muted mt12"><label for="paste-code">${L('عندك كود برنامج؟ الصقه هنا', 'Got a program code? Paste it here')}</label></div>
         <div class="row gap8 mt8"><input id="paste-code" class="ltr${pasted.err ? ' invalid' : ''}" dir="ltr" placeholder="IRON1-…" value="${esc(pasted.v)}" data-in="paste" data-keep="paste" data-enter="addCode" style="height:48px"${pasted.err ? ' aria-invalid="true" aria-describedby="err-paste"' : ''}>
@@ -213,6 +214,7 @@ export const settings = {
     },
     contact: () => openContact(),
     profile: () => go('/onboard?redo=1'),
+    place: () => go('/onboard?redo=place'),
     progUpdate: () => { const a = M.activeProgram(); if (a) go(`/program/${a.id}`); },
     editProg: () => { const a = M.activeProgram(); if (a) go(`/program-edit/${a.id}`); },
     change: () => openChangeProgram(),
@@ -331,7 +333,7 @@ function pushCard(isAdmin) {
   const guideBtn = `<button class="row between" style="width:100%;height:44px;margin-top:8px" data-a="pushGuide"><span class="accent">${L(isFemUser() ? 'إزاي أشغّل الإشعارات؟ شوفي الخطوات' : 'إزاي أشغّل الإشعارات؟ شوف الخطوات', 'How to turn on notifications')}</span>${icon('chevR', 16)}</button>`;
   const note = (t) => `${head}<div class="card"><p class="small muted2">${t}</p>${guideBtn}</div>`;
   if (st === 'inapp') return note(L(isFemUser() ? 'انتي فاتحة Iron Log من جوه تطبيق تاني (زي Instagram أو Facebook)، ومن هنا الإشعارات مش بتشتغل. افتحيه في Chrome أو Safari.' : 'انت فاتح Iron Log من جوه تطبيق تاني (زي Instagram أو Facebook)، ومن هنا الإشعارات مش بتشتغل. افتحه في Chrome أو Safari.', 'You opened Iron Log inside another app (like Instagram or Facebook), where notifications don\'t work. Open it in Chrome or Safari.'));
-  if (st === 'ios-install') return note(L('على الآيفون الإشعارات بتشتغل بس لما تفتح Iron Log من الشاشة الرئيسية: دوس زرار المشاركة في Safari، واختار «إضافة إلى الشاشة الرئيسية»، وافتح البرنامج من الأيقونة وارجع هنا.', 'On iPhone, notifications work only when you open Iron Log from the Home Screen: tap Share in Safari, choose "Add to Home Screen", then open the app from its icon and come back here.'));
+  if (st === 'ios-install') return note(L('على الآيفون الإشعارات بتشتغل بس لما تفتح Iron Log من الشاشة الرئيسية: ضيفه للشاشة الرئيسية، وافتحه من الأيقونة وارجع هنا. الخطوات بالصور تحت.', 'On iPhone, notifications work only when you open Iron Log from the Home Screen: add it to your Home Screen, open it from its icon and come back here. The steps, with pictures, are below.'));
   if (st === 'unsupported') return note(L('الموبايل أو المتصفح ده مش بيدعم الإشعارات. على الآيفون محتاج iOS 16.4 أو أحدث، وعلى الأندرويد افتح البرنامج من Chrome.', 'This phone or browser doesn\'t support notifications. iPhone needs iOS 16.4 or newer; on Android, open the app in Chrome.'));
   if (st === 'denied') return note(L(isFemUser() ? 'الإشعارات مقفولة لـ Iron Log من إعدادات الموبايل. افتحي الإعدادات وشغّليها، وبعدين ارجعي هنا.' : 'الإشعارات مقفولة لـ Iron Log من إعدادات الموبايل. افتح الإعدادات وشغّلها، وبعدين ارجع هنا.', 'Notifications are blocked for Iron Log in your phone\'s settings. Turn them on there, then come back here.'));
   if (st === 'off') {

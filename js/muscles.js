@@ -1,6 +1,7 @@
 // Iron Log — body map: which part of which muscle each exercise works, drawn as a small front/back figure.
 import { isEn } from './i18n.js';
 import { MORE_ROWS } from './seed-more.js';
+import { HOME_REGIONS } from './seed-home.js';
 
 // Region names (Arabic, English).
 export const REGIONS = {
@@ -45,6 +46,7 @@ const T = {
   cable_crunch: ['abs', 'obliques'], hanging_leg_raise: ['abs', 'obliques'], ab_wheel_rollout: ['abs', 'obliques lats'], plank: ['abs', 'obliques'], floor_crunch: ['abs', '']
 };
 for (const r of MORE_ROWS) T[r[0]] = [r[7], r[8]];
+for (const [id, r] of Object.entries(HOME_REGIONS)) T[id] = r;
 // A custom exercise lights its whole muscle group.
 const GROUP = {
   chest: 'chest_upper chest_mid chest_lower', back: 'lats upper_back lower_back traps', shoulders: 'delt_front delt_side delt_rear',

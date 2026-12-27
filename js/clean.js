@@ -51,7 +51,14 @@ function workout(d) {
     logs: arr(it.logs, 60).map(log).filter(Boolean)
   }));
   const fin = d.finishedAt == null ? null : (date(d.finishedAt) || startedAt);
-  return { ...d, name: str(d.name, 60, 'تمرين') || 'تمرين', startedAt, finishedAt: fin, cur: int(d.cur, 0, 59, 0), items,
+  const out = { ...d };
+  // The day it counts for, the time of its last set, and the cardio done after it.
+  if (!(typeof d.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.day) && date(d.day))) delete out.day;
+  for (const k of ['lastAt', 'resumedAt']) if (d[k] != null && !date(d[k])) delete out[k];
+  const cardio = arr(d.cardio, 6).filter((c) => isObj(c) && typeof c.id === 'string' && /^[a-z]{2,20}$/.test(c.id) && num(c.min, 1, 300, null) != null)
+    .map((c) => ({ id: c.id, min: Math.round(c.min) }));
+  if (cardio.length) out.cardio = cardio; else delete out.cardio;
+  return { ...out, name: str(d.name, 60, 'تمرين') || 'تمرين', startedAt, finishedAt: fin, cur: int(d.cur, 0, 59, 0), items,
     programId: typeof d.programId === 'string' ? d.programId : null, dayId: typeof d.dayId === 'string' ? d.dayId : null };
 }
 
@@ -121,6 +128,9 @@ function profile(p) {
     focus: arr(p.focus, 3).filter((x) => ['balanced', ...MUSCLES, 'glutes'].includes(x)),
     at: date(p.at) || new Date(0).toISOString()
   };
+  // No equipment: how many full push-ups, and the 30-minute choice. session itself stays one every version of the app knows.
+  if (['p0', 'p1', 'p2', 'p3'].includes(p.push)) o.push = p.push;
+  if (p.short === true) o.short = true;
   if (!o.name || Object.values(o).some((v) => v == null) || !o.injuries.length || !o.focus.length) return null;
   return o;
 }

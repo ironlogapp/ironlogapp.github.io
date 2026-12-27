@@ -4,6 +4,7 @@
 import { icon, esc } from './ui.js';
 import { L } from './i18n.js';
 import { iosShareStep } from './push-guide.js';
+import { PICS } from './guide-pics.js';
 
 const SHARE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0A84FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>';
 const ADD = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ddd" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>';
@@ -20,7 +21,7 @@ export function askSheet(kind, fem = false, busy = false, b = { name: 'safari', 
       <h2 class="h2 ask-title">${L(F('عايز توصلك الإشعارات؟', 'عايزة توصلك الإشعارات؟'), 'Want notifications?')}</h2>
       <p class="ask-sub">${L(F('على الآيفون، ضيف Iron Log للشاشة الرئيسية الأول. 3 خطوات بس:', 'على الآيفون، ضيفي Iron Log للشاشة الرئيسية الأول. 3 خطوات بس:'), 'On iPhone, add Iron Log to your Home Screen first. Just 3 steps:')}</p>
       ${step(1, esc(iosShareStep(b, { fem })),
-        b.app === 'chrome'
+        b.name === 'safari' && b.ver >= 26 ? `<div class="mt8">${PICS.iosShare({ b })}</div>` : b.app === 'chrome'
           ? `<div class="ask-pic ask-safari ask-chrome" aria-hidden="true"><span class="ask-url">ironlogapp.github.io</span><span class="hl">${SHARE}</span></div>`
           : b.app && b.app !== 'safari' ? ''
             : `<div class="ask-pic ask-safari" aria-hidden="true"><span>‹</span><span>›</span><span class="hl">${SHARE}</span><span>▢</span><span>⧉</span></div>`)}
